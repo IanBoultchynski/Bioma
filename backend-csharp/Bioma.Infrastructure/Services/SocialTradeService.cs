@@ -9,7 +9,8 @@ namespace Bioma.Infrastructure.Services;
 
 /// <summary>
 /// Épique 9 : Social &amp; Échanges (US-52 à US-54).
-/// - US-52 : demandes d'amis (envoi, acceptation, refus) et suppression d'un ami
+/// - US-52 : recherche de joueurs par pseudo, demandes d'amis (envoi, acceptation, refus) et suppression d'un ami.
+///           Seul le pseudo des autres joueurs est visible : leur e-mail n'est jamais utilisé ni renvoyé.
 /// - US-53 : échange sécurisé d'une carte contre une carte, validé par les deux joueurs
 /// - US-54 : cadeau direct d'une carte à un ami
 ///
@@ -20,6 +21,8 @@ namespace Bioma.Infrastructure.Services;
 public class SocialTradeService : ISocialTradeService
 {
     private const int HistorySize = 10;
+    public const int MaxSuggestions = 6;
+    public const int MinSearchLength = 2;
 
     private readonly BiomaDbContext _db;
 
@@ -133,23 +136,106 @@ public class SocialTradeService : ISocialTradeService
     }
 
     // ========================================================================
+    // NOTIFICATIONS (pastille du menu)
+    // ========================================================================
+
+    /// <summary>
+    /// Ce qui attend le joueur : demandes d'ami reçues, propositions d'échange reçues,
+    /// et cadeaux reçus depuis sa dernière visite de la page Social (giftsSeenUntil, null = jamais).
+    /// </summary>
+    public async Task<SocialNotificationSummaryDto> GetNotificationSummaryAsync(Guid playerId, DateTimeOffset? giftsSeenUntil, CancellationToken ct = default)
+    {
+        int friendRequests = await _db.Friendships
+            .CountAsync(f => f.AddresseePlayerId == playerId && !f.IsAccepted, ct);
+
+        int tradeOffers = await _db.TradeOffers
+            .CountAsync(t => t.ReceiverPlayerId == playerId &&
+                             t.Status == TradeStatus.EnAttente &&
+                             t.RequestedPlayerCardId != null, ct);
+
+        var gifts = _db.TradeOffers
+            .Where(t => t.ReceiverPlayerId == playerId &&
+                        t.RequestedPlayerCardId == null &&
+                        t.Status == TradeStatus.Accepte);
+
+        if (giftsSeenUntil is DateTimeOffset seenUntil)
+        {
+            var seenUntilUtc = seenUntil.ToUniversalTime();
+            gifts = gifts.Where(t => t.CreatedAt > seenUntilUtc);
+        }
+
+        int newGifts = await gifts.CountAsync(ct);
+
+        return new SocialNotificationSummaryDto(friendRequests, tradeOffers, newGifts);
+    }
+
+    // ========================================================================
     // US-52 : AMIS
     // ========================================================================
 
-    public async Task<SocialActionResultDto> SendFriendRequestAsync(Guid playerId, string usernameOrEmail, CancellationToken ct = default)
+    /// <summary>
+    /// Propose des joueurs dont le pseudo contient le texte tapé (les pseudos qui commencent par ce texte d'abord).
+    /// La recherche se fait uniquement sur le pseudo : l'e-mail des autres joueurs n'est jamais lu ni renvoyé.
+    /// </summary>
+    public async Task<List<PlayerSuggestionDto>> SearchPlayersAsync(Guid playerId, string query, int limit = MaxSuggestions, CancellationToken ct = default)
     {
-        var search = (usernameOrEmail ?? string.Empty).Trim().ToLower();
-        if (search.Length == 0)
+        var search = (query ?? string.Empty).Trim().ToLower();
+        if (search.Length < MinSearchLength)
         {
-            return Fail("Entrez le pseudo ou l'e-mail de votre ami.");
+            return new List<PlayerSuggestionDto>();
         }
 
+        limit = Math.Clamp(limit, 1, MaxSuggestions);
+
+        // On ne charge que les colonnes publiques, jamais l'e-mail
+        var matches = await _db.Players
+            .AsNoTracking()
+            .Where(p => p.Id != playerId && p.Username.ToLower().Contains(search))
+            .Select(p => new { p.Id, p.Username, p.AvatarUrl, p.Level })
+            .Take(50)
+            .ToListAsync(ct);
+
+        var matchIds = matches.Select(m => m.Id).ToList();
+        var links = await _db.Friendships
+            .AsNoTracking()
+            .Where(f => (f.RequesterPlayerId == playerId && matchIds.Contains(f.AddresseePlayerId)) ||
+                        (f.AddresseePlayerId == playerId && matchIds.Contains(f.RequesterPlayerId)))
+            .ToListAsync(ct);
+
+        return matches
+            .OrderByDescending(m => m.Username.ToLower().StartsWith(search))
+            .ThenBy(m => m.Username, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(m =>
+            {
+                var link = links.FirstOrDefault(f => OtherPlayerId(f, playerId) == m.Id);
+                var relation = link switch
+                {
+                    null => SocialRelation.Aucune,
+                    { IsAccepted: true } => SocialRelation.Ami,
+                    _ when link.RequesterPlayerId == playerId => SocialRelation.DemandeEnvoyee,
+                    _ => SocialRelation.DemandeRecue
+                };
+                return new PlayerSuggestionDto(m.Id, m.Username, m.AvatarUrl, m.Level, relation, link?.Id);
+            })
+            .ToList();
+    }
+
+    public async Task<SocialActionResultDto> SendFriendRequestAsync(Guid playerId, string username, CancellationToken ct = default)
+    {
+        var search = (username ?? string.Empty).Trim().ToLower();
+        if (search.Length == 0)
+        {
+            return Fail("Entrez le pseudo de votre ami.");
+        }
+
+        // Recherche par pseudo uniquement (jamais par e-mail)
         var target = await _db.Players
-            .FirstOrDefaultAsync(p => p.Username.ToLower() == search || p.Email.ToLower() == search, ct);
+            .FirstOrDefaultAsync(p => p.Username.ToLower() == search, ct);
 
         if (target is null)
         {
-            return Fail($"Aucun joueur ne correspond à « {usernameOrEmail!.Trim()} ».");
+            return Fail($"Aucun joueur ne s'appelle « {username!.Trim()} ».");
         }
 
         if (target.Id == playerId)

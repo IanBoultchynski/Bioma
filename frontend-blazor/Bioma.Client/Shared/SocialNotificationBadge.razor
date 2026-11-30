@@ -1,0 +1,140 @@
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject ISocialTradeService SocialService
+@inject UserSessionState Session
+@inject SocialNotificationState NotificationState
+@inject ProtectedLocalStorage LocalStorage
+
+@*
+    Pastille du menu « Amis & Échanges » (US-52 à US-54) :
+    nombre de demandes d'ami et de propositions d'échange reçues, plus les nouveaux cadeaux.
+    Elle interroge la base toutes les 10 secondes, ce qui fonctionne même si chaque membre de l'équipe
+    lance son propre serveur, tant que tout le monde est branché sur la même base Supabase.
+    Masquée si le joueur a désactivé les notifications (US-66).
+*@
+
+@if (_summary is { Total: > 0 })
+{
+    <span class="social-badge" title="@Tooltip" aria-label="@Tooltip">@(_summary.Total > 9 ? "9+" : _summary.Total.ToString())</span>
+}
+
+@code {
+    /// <summary>Clé du stockage navigateur : date de la dernière visite de la page Social (pour les cadeaux).</summary>
+    public const string GiftsSeenKeyPrefix = "bioma_social_gifts_seen_";
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
+
+    private SocialNotificationSummaryDto? _summary;
+    private System.Threading.Timer? _timer;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private bool _refreshAgain;
+    private bool _disposed;
+
+    private string Tooltip
+    {
+        get
+        {
+            if (_summary is null) return string.Empty;
+
+            var parts = new List<string>();
+            if (_summary.FriendRequests > 0) parts.Add($"{_summary.FriendRequests} demande(s) d'ami");
+            if (_summary.TradeOffers > 0) parts.Add($"{_summary.TradeOffers} proposition(s) d'échange");
+            if (_summary.NewGifts > 0) parts.Add($"{_summary.NewGifts} nouveau(x) cadeau(x)");
+            return string.Join(" · ", parts);
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += OnRefreshNeeded;
+        NotificationState.RefreshRequested += OnRefreshNeeded;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        // Le stockage navigateur n'est utilisable qu'après le premier rendu
+        await RefreshAsync();
+        _timer = new System.Threading.Timer(_ => OnRefreshNeeded(), null, PollInterval, PollInterval);
+    }
+
+    private void OnRefreshNeeded()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(RefreshAsync);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_disposed) return;
+
+        // Une actualisation est déjà en cours : on en relancera une juste après
+        if (!await _refreshLock.WaitAsync(0))
+        {
+            _refreshAgain = true;
+            return;
+        }
+
+        try
+        {
+            var previous = _summary;
+
+            if (Session.CurrentProfile is not { } profile || !profile.PushNotificationsEnabled)
+            {
+                _summary = null;
+            }
+            else
+            {
+                DateTimeOffset? giftsSeenUntil = null;
+                try
+                {
+                    var stored = await LocalStorage.GetAsync<DateTimeOffset>(GiftsSeenKeyPrefix + profile.Id);
+                    if (stored.Success)
+                    {
+                        giftsSeenUntil = stored.Value;
+                    }
+                }
+                catch
+                {
+                    // Stockage navigateur indisponible : on compte tous les cadeaux reçus
+                }
+
+                _summary = await SocialService.GetNotificationSummaryAsync(profile.Id, giftsSeenUntil);
+            }
+
+            if (_summary != previous)
+            {
+                StateHasChanged();
+
+                // Quelque chose de nouveau : la page Social (si elle est ouverte) se recharge
+                if (previous is not null && _summary is not null)
+                {
+                    NotificationState.NotifySummaryChanged();
+                }
+            }
+        }
+        catch
+        {
+            // Base momentanément injoignable : on réessaiera au prochain passage du minuteur
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        if (_refreshAgain && !_disposed)
+        {
+            _refreshAgain = false;
+            await RefreshAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+        Session.OnChange -= OnRefreshNeeded;
+        NotificationState.RefreshRequested -= OnRefreshNeeded;
+    }
+}

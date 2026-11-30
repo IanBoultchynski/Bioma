@@ -363,6 +363,29 @@ public class UserProfileService : IUserProfileService
         }
     }
 
+    public async Task<UserProfileDto?> UpdateNotificationSettingsAsync(Guid playerId, bool pushNotificationsEnabled, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
+            if (player is null)
+            {
+                return null;
+            }
+
+            player.PushNotificationsEnabled = pushNotificationsEnabled;
+            player.LastCloudSyncAt = DateTimeOffset.UtcNow;
+            await _db.SaveChangesAsync(ct);
+
+            return await GetProfileWithInventoryCoreAsync(playerId, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<UserProfileDto?> ToggleCardInActiveDeckAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);

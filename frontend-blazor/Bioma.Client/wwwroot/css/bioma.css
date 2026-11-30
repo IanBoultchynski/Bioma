@@ -1236,3 +1236,47 @@ a {
     border-color: var(--figma-gold);
     box-shadow: 0 0 0 2px var(--figma-gold);
 }
+
+/* Recherche d'amis par pseudo avec suggestions */
+.social-search {
+    margin-bottom: 0.5rem;
+}
+
+.social-suggestions {
+    margin-top: 0.4rem;
+    border: 1px solid var(--figma-border-strong);
+    border-radius: 8px;
+    background: var(--figma-surface-deep);
+    overflow: hidden;
+}
+
+.social-suggestion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--figma-border);
+}
+
+.social-suggestion:last-child {
+    border-bottom: none;
+}
+
+/* Pastille de notifications du menu « Amis & Échanges » */
+.social-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 9px;
+    background: #E24B4A;
+    color: #FFFFFF;
+    font-size: 0.66rem;
+    font-weight: 700;
+    line-height: 1;
+    vertical-align: middle;
+}

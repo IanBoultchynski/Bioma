@@ -135,6 +135,14 @@ else
                     }
                 </div>
 
+                <button type="button"
+                        class="btn-outline"
+                        style="padding: 0.42rem 0.85rem; font-size: 0.76rem;"
+                        aria-pressed="@profile.PushNotificationsEnabled"
+                        title="Afficher ou masquer la pastille de notifications du menu"
+                        @onclick="ToggleNotificationsAsync">
+                    <span>@(profile.PushNotificationsEnabled ? "Notifications : activées" : "Notifications : désactivées")</span>
+                </button>
                 <button type="button" class="btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.76rem;" @onclick="LogoutAsync">
                     <span>Changer de compte</span>
                 </button>
@@ -419,6 +427,23 @@ else
         try { await LocalStorage.DeleteAsync("bioma_cloud_player_id"); } catch { }
         _feedbackSuccess = true;
         _feedbackMessage = "Vous êtes déconnecté. Choisissez un compte ci-dessous.";
+    }
+
+    // US-66 : activer ou désactiver les notifications
+    private async Task ToggleNotificationsAsync()
+    {
+        if (Session.CurrentProfile is null) return;
+
+        bool enable = !Session.CurrentProfile.PushNotificationsEnabled;
+        var updated = await UserService.UpdateNotificationSettingsAsync(Session.CurrentProfile.Id, enable);
+        if (updated is not null)
+        {
+            Session.SetSession(updated, Session.AuthToken);
+            _feedbackSuccess = true;
+            _feedbackMessage = enable
+                ? "Notifications activées."
+                : "Notifications désactivées : vous ne serez plus dérangé.";
+        }
     }
 
     private async Task SelectEmblemAvatarAsync(string emblemDataUri)

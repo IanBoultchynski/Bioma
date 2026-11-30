@@ -10,6 +10,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options => options.DetailedErrors = true);
 
 builder.Services.AddScoped<UserSessionState>();
+builder.Services.AddScoped<SocialNotificationState>();
 
 builder.Services.AddDbContext<BiomaDbContext>(options =>
 {

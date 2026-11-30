@@ -1,13 +1,18 @@
 @page "/social"
 @implements IDisposable
 @using Bioma.Domain.Enums
+@using Bioma.Infrastructure.Services
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject ISocialTradeService SocialService
 @inject IUserProfileService UserService
 @inject UserSessionState Session
+@inject SocialNotificationState NotificationState
+@inject ProtectedLocalStorage LocalStorage
 
 @*
     Épique 9 : Social & Échanges
-    - US-52 : ajouter des amis (demande, acceptation, refus, suppression)
+    - US-52 : rechercher des joueurs par pseudo (suggestions pendant la frappe) et ajouter des amis
+              (demande, acceptation, refus, suppression). Seul le pseudo des autres joueurs est affiché.
     - US-53 : proposer un échange sécurisé d'une carte contre une carte
     - US-54 : offrir directement une carte à un ami
 *@
@@ -52,16 +57,64 @@ else
                 <h2 class="figma-section-title">Mes amis (@_overview.Friends.Count)</h2>
             </div>
 
-            <div class="social-add-row">
-                <input type="text"
-                       class="bioma-input"
-                       placeholder="Pseudo ou e-mail de votre ami"
-                       @bind="_friendQuery"
-                       @bind:event="oninput"
-                       @onkeydown="OnAddFriendKeyDownAsync" />
-                <button type="button" class="btn-sand" style="width: auto; white-space: nowrap;" disabled="@_busy" @onclick="SendFriendRequestAsync">
-                    <span>Ajouter</span>
-                </button>
+            <div class="social-search">
+                <div class="social-add-row">
+                    <input type="text"
+                           class="bioma-input"
+                           placeholder="Rechercher un joueur par pseudo"
+                           autocomplete="off"
+                           value="@_friendQuery"
+                           @oninput="OnFriendQueryChangedAsync"
+                           @onkeydown="OnAddFriendKeyDownAsync" />
+                    <button type="button" class="btn-sand" style="width: auto; white-space: nowrap;" disabled="@_busy" @onclick="() => SendFriendRequestAsync(_friendQuery)">
+                        <span>Ajouter</span>
+                    </button>
+                </div>
+
+                @if (_friendQuery.Trim().Length >= SocialTradeService.MinSearchLength)
+                {
+                    <div class="social-suggestions">
+                        @if (_suggestions.Count == 0)
+                        {
+                            <div class="social-empty" style="padding: 0.5rem 0.7rem;">
+                                @(_searching ? "Recherche…" : "Aucun joueur ne correspond à ce pseudo.")
+                            </div>
+                        }
+                        @foreach (var player in _suggestions)
+                        {
+                            <div class="social-suggestion">
+                                <div class="social-row-main">
+                                    <img class="social-avatar" src="@player.AvatarUrl" alt="" />
+                                    <div>
+                                        <div class="social-name">@player.Username</div>
+                                        <div class="social-meta">Niveau @player.Level</div>
+                                    </div>
+                                </div>
+                                @switch (player.Relation)
+                                {
+                                    case SocialRelation.Ami:
+                                        <span class="social-status accepte">Déjà ami</span>
+                                        break;
+                                    case SocialRelation.DemandeEnvoyee:
+                                        <span class="social-status annule">Demande envoyée</span>
+                                        break;
+                                    case SocialRelation.DemandeRecue:
+                                        <button type="button" class="btn-sand social-btn" disabled="@_busy"
+                                                @onclick="() => AcceptFromSuggestionAsync(player)">
+                                            <span>Accepter sa demande</span>
+                                        </button>
+                                        break;
+                                    default:
+                                        <button type="button" class="btn-sand social-btn" disabled="@_busy"
+                                                @onclick="() => SendFriendRequestAsync(player.Username)">
+                                            <span>Ajouter</span>
+                                        </button>
+                                        break;
+                                }
+                            </div>
+                        }
+                    </div>
+                }
             </div>
 
             @if (incomingRequests.Count > 0)
@@ -322,17 +375,85 @@ else
     private Guid? _selectedMine;
     private Guid? _selectedTheirs;
 
+    // Recherche d'amis par pseudo, avec suggestions pendant la frappe
+    private List<PlayerSuggestionDto> _suggestions = new();
+    private bool _searching;
+    private CancellationTokenSource? _searchCts;
+
+    // Le service garde le même DbContext pendant toute la vie de la page :
+    // ce verrou empêche deux requêtes en même temps (par exemple une recherche pendant un échange)
+    private readonly SemaphoreSlim _dbLock = new(1, 1);
+
     private Guid? PlayerId => Session.CurrentProfile?.Id;
 
     protected override async Task OnInitializedAsync()
     {
         Session.OnChange += HandleSessionChanged;
+        NotificationState.SummaryChanged += HandleNewNotifications;
         await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await MarkGiftsAsSeenAsync();
+        }
+    }
+
+    /// <summary>
+    /// La pastille du menu a détecté du nouveau (demande, échange, cadeau) : on recharge la page sans attendre.
+    /// </summary>
+    private void HandleNewNotifications()
+    {
+        if (_busy) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            await MarkGiftsAsSeenAsync();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Les cadeaux reçus sont considérés comme vus quand la page Social est affichée :
+    /// on retient la date dans le navigateur, puis la pastille du menu se recalcule.
+    /// </summary>
+    private async Task MarkGiftsAsSeenAsync()
+    {
+        if (PlayerId is not Guid id) return;
+
+        try
+        {
+            await LocalStorage.SetAsync(SocialNotificationBadge.GiftsSeenKeyPrefix + id, DateTimeOffset.UtcNow);
+        }
+        catch
+        {
+            // Stockage navigateur indisponible : la pastille continuera simplement d'afficher les cadeaux
+        }
+
+        NotificationState.RequestRefresh();
     }
 
     public void Dispose()
     {
         Session.OnChange -= HandleSessionChanged;
+        NotificationState.SummaryChanged -= HandleNewNotifications;
+        _searchCts?.Cancel();
+    }
+
+    private async Task<T> WithDbAsync<T>(Func<Task<T>> work)
+    {
+        await _dbLock.WaitAsync();
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            _dbLock.Release();
+        }
     }
 
     private void HandleSessionChanged()
@@ -355,7 +476,7 @@ else
             return;
         }
 
-        _overview = await SocialService.GetOverviewAsync(id);
+        _overview = await WithDbAsync(() => SocialService.GetOverviewAsync(id));
     }
 
     /// <summary>
@@ -369,7 +490,7 @@ else
 
         try
         {
-            var result = await action(id);
+            var result = await WithDbAsync(() => action(id));
             _feedback = result.Message;
             _feedbackSuccess = result.Success;
 
@@ -383,6 +504,7 @@ else
             }
 
             await LoadAsync();
+            NotificationState.RequestRefresh();
         }
         catch (Exception ex)
         {
@@ -395,21 +517,73 @@ else
         }
     }
 
-    private async Task SendFriendRequestAsync()
+    private async Task OnFriendQueryChangedAsync(ChangeEventArgs e)
     {
-        string query = _friendQuery;
-        await RunAsync(id => SocialService.SendFriendRequestAsync(id, query));
-        if (_feedbackSuccess)
+        _friendQuery = e.Value?.ToString() ?? string.Empty;
+
+        // On annule la recherche précédente : seule la dernière frappe compte
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+        var token = _searchCts.Token;
+
+        if (_friendQuery.Trim().Length < SocialTradeService.MinSearchLength)
         {
-            _friendQuery = string.Empty;
+            _suggestions = new();
+            _searching = false;
+            return;
         }
+
+        _searching = true;
+        try
+        {
+            // Petite pause pour ne pas interroger la base à chaque lettre tapée
+            await Task.Delay(250, token);
+            await RefreshSuggestionsAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Une frappe plus récente a pris le relais
+        }
+    }
+
+    private async Task RefreshSuggestionsAsync(CancellationToken token = default)
+    {
+        if (PlayerId is not Guid id || _friendQuery.Trim().Length < SocialTradeService.MinSearchLength)
+        {
+            _suggestions = new();
+            _searching = false;
+            return;
+        }
+
+        string query = _friendQuery;
+        var results = await WithDbAsync(() => SocialService.SearchPlayersAsync(id, query, ct: token));
+
+        if (!token.IsCancellationRequested)
+        {
+            _suggestions = results;
+            _searching = false;
+        }
+    }
+
+    private async Task SendFriendRequestAsync(string username)
+    {
+        await RunAsync(id => SocialService.SendFriendRequestAsync(id, username));
+        await RefreshSuggestionsAsync();
+    }
+
+    private async Task AcceptFromSuggestionAsync(PlayerSuggestionDto player)
+    {
+        if (player.FriendshipId is not Guid friendshipId) return;
+
+        await RunAsync(id => SocialService.RespondToFriendRequestAsync(id, friendshipId, true));
+        await RefreshSuggestionsAsync();
     }
 
     private async Task OnAddFriendKeyDownAsync(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
         {
-            await SendFriendRequestAsync();
+            await SendFriendRequestAsync(_friendQuery);
         }
     }
 
@@ -424,10 +598,10 @@ else
             _composerIsGift = isGift;
             _selectedMine = null;
             _selectedTheirs = null;
-            _myCards = await SocialService.GetTradeableCardsAsync(id, id);
+            _myCards = await WithDbAsync(() => SocialService.GetTradeableCardsAsync(id, id));
             _friendCards = isGift
                 ? new List<TradeCardDto>()
-                : await SocialService.GetTradeableCardsAsync(id, friend.PlayerId);
+                : await WithDbAsync(() => SocialService.GetTradeableCardsAsync(id, friend.PlayerId));
         }
         finally
         {

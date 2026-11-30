@@ -1,3 +1,4 @@
+using Bioma.Application.DTOs;
 using Bioma.Domain.Entities;
 using Bioma.Domain.Enums;
 using Bioma.Infrastructure.Data;
@@ -60,6 +61,49 @@ public class SocialTradeServiceTests
         Assert.False((await service.SendFriendRequestAsync(IanId, "Ian")).Success);
         Assert.False((await service.SendFriendRequestAsync(IanId, "joueur-qui-n-existe-pas")).Success);
         Assert.Equal(0, await db.Friendships.CountAsync());
+    }
+
+    [Fact]
+    public async Task FriendRequest_ByEmail_IsRejected()
+    {
+        var (service, db) = Create(nameof(FriendRequest_ByEmail_IsRejected));
+
+        // L'e-mail des autres joueurs ne doit jamais permettre de les trouver
+        var result = await service.SendFriendRequestAsync(IanId, "arfaoumo@bioma.fr");
+
+        Assert.False(result.Success);
+        Assert.Equal(0, await db.Friendships.CountAsync());
+    }
+
+    [Fact]
+    public async Task SearchPlayers_FindsByPartialUsername_AndShowsRelation()
+    {
+        var (service, _) = Create(nameof(SearchPlayers_FindsByPartialUsername_AndShowsRelation));
+
+        var before = await service.SearchPlayersAsync(IanId, "arf");
+        var arfaoumo = Assert.Single(before, p => p.PlayerId == ArfaoumoId);
+        Assert.Equal("Arfaoumo", arfaoumo.Username);
+        Assert.Equal(SocialRelation.Aucune, arfaoumo.Relation);
+
+        await service.SendFriendRequestAsync(IanId, "Arfaoumo");
+
+        var forIan = await service.SearchPlayersAsync(IanId, "ARF");
+        Assert.Equal(SocialRelation.DemandeEnvoyee, Assert.Single(forIan, p => p.PlayerId == ArfaoumoId).Relation);
+
+        var forArfaoumo = await service.SearchPlayersAsync(ArfaoumoId, "ia");
+        var ian = Assert.Single(forArfaoumo, p => p.PlayerId == IanId);
+        Assert.Equal(SocialRelation.DemandeRecue, ian.Relation);
+        Assert.NotNull(ian.FriendshipId);
+    }
+
+    [Fact]
+    public async Task SearchPlayers_ExcludesSelf_AndNeverMatchesEmails()
+    {
+        var (service, _) = Create(nameof(SearchPlayers_ExcludesSelf_AndNeverMatchesEmails));
+
+        Assert.DoesNotContain(await service.SearchPlayersAsync(IanId, "ian"), p => p.PlayerId == IanId);
+        Assert.Empty(await service.SearchPlayersAsync(IanId, "bioma.fr"));
+        Assert.Empty(await service.SearchPlayersAsync(IanId, "a")); // moins de 2 caractères
     }
 
     [Fact]
@@ -168,6 +212,44 @@ public class SocialTradeServiceTests
         Assert.False(card.IsInActiveDeck);
         Assert.Equal("Cadeau", card.ObtainedVia);
         Assert.Contains((await service.GetOverviewAsync(ArfaoumoId)).History, h => h.IsGift && h.IsIncoming);
+    }
+
+    // ---------------------------------------------------------------- Notifications
+
+    [Fact]
+    public async Task NotificationSummary_CountsRequestsTradesAndNewGifts()
+    {
+        var (service, db) = Create(nameof(NotificationSummary_CountsRequestsTradesAndNewGifts));
+
+        // Demande d'ami reçue par Arfaoumo
+        await service.SendFriendRequestAsync(IanId, "Arfaoumo");
+        var summary = await service.GetNotificationSummaryAsync(ArfaoumoId, giftsSeenUntil: null);
+        Assert.Equal(1, summary.FriendRequests);
+        Assert.Equal(1, summary.Total);
+
+        // Une fois acceptée, la demande ne compte plus
+        var request = Assert.Single((await service.GetOverviewAsync(ArfaoumoId)).PendingRequests);
+        await service.RespondToFriendRequestAsync(ArfaoumoId, request.FriendshipId, accept: true);
+        Assert.Equal(0, (await service.GetNotificationSummaryAsync(ArfaoumoId, null)).Total);
+
+        // Proposition d'échange puis cadeau reçus par Arfaoumo
+        var ianCards = await db.PlayerCards
+            .Where(pc => pc.PlayerId == IanId && pc.State == CardState.Disponible)
+            .Take(2)
+            .ToListAsync();
+        var arfaoumoCard = await FirstAvailableCardAsync(db, ArfaoumoId);
+        await service.ProposeTradeAsync(IanId, ArfaoumoId, ianCards[0].Id, arfaoumoCard.Id);
+        await service.SendGiftAsync(IanId, ArfaoumoId, ianCards[1].Id);
+
+        summary = await service.GetNotificationSummaryAsync(ArfaoumoId, null);
+        Assert.Equal(1, summary.TradeOffers);
+        Assert.Equal(1, summary.NewGifts);
+        Assert.Equal(2, summary.Total);
+
+        // Après une visite de la page Social, le cadeau n'est plus « nouveau »
+        var seen = await service.GetNotificationSummaryAsync(ArfaoumoId, DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.Equal(0, seen.NewGifts);
+        Assert.Equal(1, seen.Total);
     }
 
     [Fact]

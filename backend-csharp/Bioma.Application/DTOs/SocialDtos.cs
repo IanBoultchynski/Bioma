@@ -26,6 +26,30 @@ public record FriendRequestDto(
 );
 
 /// <summary>
+/// Lien entre le joueur connecté et un joueur proposé dans la recherche d'amis (US-52).
+/// </summary>
+public enum SocialRelation
+{
+    Aucune = 0,
+    Ami = 1,
+    DemandeEnvoyee = 2,
+    DemandeRecue = 3
+}
+
+/// <summary>
+/// Joueur proposé pendant la recherche d'amis (US-52).
+/// Ne contient volontairement que des informations publiques : jamais l'e-mail.
+/// </summary>
+public record PlayerSuggestionDto(
+    Guid PlayerId,
+    string Username,
+    string AvatarUrl,
+    int Level,
+    SocialRelation Relation,
+    Guid? FriendshipId
+);
+
+/// <summary>
 /// Carte affichée dans un échange ou un cadeau (US-53, US-54).
 /// </summary>
 public record TradeCardDto(
@@ -72,3 +96,15 @@ public record SocialActionResultDto(
     bool Success,
     string Message
 );
+
+/// <summary>
+/// Compteurs de la pastille du menu « Amis &amp; Échanges » (US-52 à US-54, désactivable via US-66).
+/// </summary>
+public record SocialNotificationSummaryDto(
+    int FriendRequests,
+    int TradeOffers,
+    int NewGifts
+)
+{
+    public int Total => FriendRequests + TradeOffers + NewGifts;
+}

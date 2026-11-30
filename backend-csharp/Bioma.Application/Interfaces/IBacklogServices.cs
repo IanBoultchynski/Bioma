@@ -31,6 +31,9 @@ public interface IUserProfileService
     /// <summary>US-05 : Modifier son avatar de profil afin de personnaliser son compte.</summary>
     Task<UserProfileDto?> UpdateAvatarAsync(Guid playerId, string newAvatarUrl, CancellationToken ct = default);
 
+    /// <summary>US-66 : activer ou désactiver les notifications afin de ne pas être dérangé.</summary>
+    Task<UserProfileDto?> UpdateNotificationSettingsAsync(Guid playerId, bool pushNotificationsEnabled, CancellationToken ct = default);
+    
     /// <summary>US-03 : Basculer une carte de l'inventaire dans ou hors du deck actif.</summary>
     Task<UserProfileDto?> ToggleCardInActiveDeckAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
 
@@ -153,12 +156,17 @@ public interface IAuctionMarketService
 /// </summary>
 public interface ISocialTradeService
 {
+    /// <summary>US-52 à US-54 : compteurs de la pastille du menu (demandes, échanges et nouveaux cadeaux reçus).</summary>
+    Task<SocialNotificationSummaryDto> GetNotificationSummaryAsync(Guid playerId, DateTimeOffset? giftsSeenUntil, CancellationToken ct = default);
+
     /// <summary>US-52 à US-54 : amis, demandes en attente, échanges reçus/envoyés et historique.</summary>
     Task<SocialOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
 
-    /// <summary>US-52 : envoyer une demande d'ami par pseudo ou e-mail.</summary>
-    Task<SocialActionResultDto> SendFriendRequestAsync(Guid playerId, string usernameOrEmail, CancellationToken ct = default);
+    /// <summary>US-52 : proposer des joueurs dont le pseudo contient le texte tapé (jamais par e-mail).</summary>
+    Task<List<PlayerSuggestionDto>> SearchPlayersAsync(Guid playerId, string query, int limit = 6, CancellationToken ct = default);
 
+    /// <summary>US-52 : envoyer une demande d'ami par pseudo.</summary>
+    Task<SocialActionResultDto> SendFriendRequestAsync(Guid playerId, string username, CancellationToken ct = default);
     /// <summary>US-52 : accepter ou refuser une demande d'ami reçue.</summary>
     Task<SocialActionResultDto> RespondToFriendRequestAsync(Guid playerId, Guid friendshipId, bool accept, CancellationToken ct = default);
 

@@ -1,7 +1,7 @@
 # BIOMA — SAE S5.A.01 (Collection Scientifique & Biodiversité par IA)
 
 Application complète de collection de cartes Polaroïd d'espèces réelles (**GBIF** & **iNaturalist**) développée selon l'architecture tri-applicative exigée :
-1. **Back-Office C# (.NET 9 / ASP.NET Core / EF Core / SignalR)** : `backend-csharp/` — Logique métier, persistance relationnelle PostgreSQL (UUID `Guid`, `DateTimeOffset`, verrouillage optimiste `RowVersion`), Marché aux Enchères temps réel via WebSockets (`SignalR`), Quiz chronométré côté serveur (10s) et Batailles 1v1 scientifiques.
+1. **Back-Office C# (.NET 9 / ASP.NET Core / EF Core / SignalR)** : `backend-csharp/` — Logique métier, persistance relationnelle PostgreSQL (UUID `Guid`, `DateTimeOffset`, verrouillage optimiste `RowVersion`), Marché aux Enchères temps réel via WebSockets (`SignalR`), Quiz chronométré côté serveur (12s) et Batailles 1v1 scientifiques.
 2. **Back-Office Python (FastAPI / Pandas / Scikit-Learn DBSCAN / PyTorch)** : `backend-python/` — Pipeline d'acquisition et nettoyage des données scientifiques, clustering spatial DBSCAN pour le Globe 3D, reconnaissance d'images (Capture IRL) et fusion générative au Laboratoire.
 3. **Frontend Blazor (.NET 9 Interactive Razor Components)** : `frontend-blazor/Bioma.Client/` — Interface fidèle aux maquettes **Figma** du Cahier des Charges (Refuge, Tirages *Échos du vivant*, Vitrines 3D *Mes biomes*, Collection & Progression XP, Quiz Chronométré, Globe 3D d'Expéditions, Laboratoire IA et Marché aux Enchères).
 
@@ -39,24 +39,32 @@ done
 ---
 
 
+### Configuration des comptes et de la base
+
+Les deux applications .NET utilisent la même base PostgreSQL. Configurez les secrets Azure Container Apps `bioma-postgres` (chaîne de connexion) et `bioma-signing-key` (clé aléatoire de 32 octets ou plus) sur les deux services. Renouvelez le mot de passe PostgreSQL précédemment publié avant le déploiement. Le changement de clé invalide les anciennes sessions. Pour Compose, fournissez `BIOMA_DB_PASSWORD`, `BIOMA_ADMIN_PASSWORD` et `BIOMA_SIGNING_KEY` dans votre environnement.
+
+En développement local, définissez `ASPNETCORE_ENVIRONMENT=Development` pour utiliser SQLite. Pour tester les deux hôtes ensemble, fournissez la même `BIOMA_SIGNING_KEY`. Les comptes de démonstration locaux nécessitent un mot de passe `BIOMA_DEMO_PASSWORD` à leur création. Connectez-vous avec votre propre compte sur chaque appareil pour récupérer vos cartes et votre progression.
+
+Les opérations privées de l’API exigent `Authorization: Bearer <jeton>`. Chaque nouveau tirage payant utilise un GUID dans l’en-tête `Idempotency-Key`. Réutilisez le même GUID en cas de nouvelle tentative.
+
 ### Lancer l'interface Blazor (avec données  pré-chargées)
 ```powershell
-dotnet run --project w:\bioma\frontend-blazor\Bioma.Client\Bioma.Client.csproj --urls "http://localhost:5000"
+dotnet run --project .\frontend-blazor\Bioma.Client\Bioma.Client.csproj --urls "http://localhost:5000"
 ```
 
 ### Lancer le Back-Office C# (.NET API + SignalR)
 ```powershell
-dotnet run --project w:\bioma\backend-csharp\Bioma.Api\Bioma.Api.csproj --urls "http://localhost:5080"
+dotnet run --project .\backend-csharp\Bioma.Api\Bioma.Api.csproj --urls "http://localhost:5080"
 ```
 
 ### Lancer le Back-Office Python (FastAPI Data & AI)
 ```powershell
-cd w:\bioma\backend-python
+cd .\backend-python
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
 ### Exécuter les Tests Unitaires (.NET xUnit)
 ```powershell
-dotnet test w:\bioma\Bioma.sln
+dotnet test .\Bioma.sln
 ```

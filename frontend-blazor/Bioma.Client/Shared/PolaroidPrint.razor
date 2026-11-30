@@ -2,7 +2,7 @@
 @using Bioma.Domain.Enums
 
 <div class="polaroid-print rarity-@RarityCss(Card.Rarity) @(Developed ? "is-developed" : "") @(HasStamp ? "with-stamp" : "") @Class"
-     title="@Card.CommonName (@Card.ScientificName) · @Card.RarityLabel · @Card.NaturalOccurrencesCount.ToString("N0") observations">
+     title="@Card.CommonName (@Card.ScientificName) · @Card.RarityLabel · @Card.NaturalOccurrencesCount.ToString("N0") (@Card.ObservationSource) observations">
         <div class="polaroid-print-window">
         <img src="@Card.ImageUrl" alt="@Card.CommonName" />
         <span class="rarity-badge @RarityCss(Card.Rarity)">
@@ -23,7 +23,7 @@
         <div class="legendary-stamp @(StampInstant ? "is-instant" : "")" aria-label="Espèce menacée">
             <span class="legendary-stamp-line">Espèce</span>
             <span class="legendary-stamp-line">menacée</span>
-            <span class="legendary-stamp-obs">@Card.NaturalOccurrencesCount.ToString("N0") obs.</span>
+            <span class="legendary-stamp-obs">@Card.NaturalOccurrencesCount.ToString("N0") (@Card.ObservationSource) obs.</span>
         </div>
     }
 </div>

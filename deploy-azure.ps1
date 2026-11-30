@@ -64,13 +64,17 @@ if (-not $isLoggedIn) {
 foreach ($app in $Apps) {
     $image = "ghcr.io/$RegistryOwner/${app}:latest"
     Write-Host "Mise a jour de $app ($image)..." -ForegroundColor Green
-    Invoke-Az @(
+    $updateArgs = @(
         "containerapp", "update",
         "--name", $app,
         "--resource-group", $ResourceGroup,
         "--image", $image,
         "--set-env-vars", "DEPLOY_TS=$Timestamp"
     )
+    if ($app -in @("bioma-api", "bioma-blazor")) {
+        $updateArgs += @("ConnectionStrings__Postgres=secretref:bioma-postgres", "BIOMA_SIGNING_KEY=secretref:bioma-signing-key")
+    }
+    Invoke-Az $updateArgs
 }
 
 Write-Host ""

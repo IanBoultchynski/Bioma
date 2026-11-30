@@ -6,14 +6,7 @@ using Npgsql;
 
 namespace Bioma.Infrastructure.Data;
 
-/// <summary>
-/// Configuration résiliente et universelle de la base de données Bioma.
-/// - Supporte nativement Supabase Cloud (PostgreSQL 16) sous format URI (postgresql://...) et Clé-Valeur Npgsql.
-/// - Prise en charge transparente IPv6 directe et passerelle Pooler IPv4 (aws-0-eu-west-3.pooler.supabase.com).
-/// - Si Supabase est joignable, configure Npgsql avec SSL.
-/// - En cas de coupure réseau, d'absence de configuration ou de travail hors-ligne, bascule automatiquement
-///   et de façon 100% transparente vers une base SQLite locale sans aucun crash.
-/// </summary>
+/// <summary>Selects the configured shared database or the explicit local development store.</summary>
 public static class BiomaDbConfiguration
 {
     public static string ResolveSqlitePath(string contentRootPath)
@@ -30,183 +23,34 @@ public static class BiomaDbConfiguration
         return Path.Combine(dataDir, "bioma.db");
     }
 
-    /// <summary>
-    /// Convertit et normalise la chaîne de connexion PostgreSQL :
-    /// Prend en charge indifféremment les URI Supabase (postgresql://user:pass@host:5432/db)
-    /// et le format clé-valeur standard Npgsql (Host=...;Port=5432;...).
-    /// </summary>
-    public static string NormalizePostgresConnectionString(string connectionString)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = connectionString.Trim();
-
-        // 1. Support du format URI Supabase / Postgres (postgresql://... ou postgres://...)
-        if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                var uri = new Uri(trimmed);
-                var userInfo = uri.UserInfo.Split(':');
-                var username = Uri.UnescapeDataString(userInfo[0]);
-                var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
-                var host = uri.Host;
-                var port = uri.Port > 0 ? uri.Port : 5432;
-                var database = uri.AbsolutePath.TrimStart('/');
-                if (string.IsNullOrWhiteSpace(database))
-                {
-                    database = "postgres";
-                }
-
-                return $"Host={host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true;Pooling=true;Minimum Pool Size=1;Maximum Pool Size=20;Keepalive=30;Timeout=5;Command Timeout=30;";
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[Bioma] Format URI détecté mais non analysable : {ex.Message}");
-                return trimmed;
-            }
-        }
-
-        // 2. Format Clé-Valeur standard Npgsql : ajout automatique de SSL pour Supabase si manquant
-        if (!trimmed.Contains("SSL Mode=", StringComparison.OrdinalIgnoreCase) &&
-            (trimmed.Contains("supabase.co", StringComparison.OrdinalIgnoreCase) || !trimmed.Contains("localhost", StringComparison.OrdinalIgnoreCase)))
-        {
-            if (!trimmed.EndsWith(';')) trimmed += ";";
-            trimmed += "SSL Mode=Require;Trust Server Certificate=true;";
-        }
-
-        return trimmed;
-    }
-
-    /// <summary>
-    /// Tente de router vers le pooler Supavisor IPv4 si le DNS direct IPv6 n'est pas joignable sur le réseau local.
-    /// </summary>
-    public static string? TryResolveSupabasePooler(string connectionString, int timeoutSeconds = 2)
-    {
-        try
-        {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            var host = builder.Host ?? string.Empty;
-            if (!host.StartsWith("db.", StringComparison.OrdinalIgnoreCase) || !host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            var refEnd = host.IndexOf(".supabase.co", StringComparison.OrdinalIgnoreCase);
-            var projectRef = host.Substring(3, refEnd - 3);
-            var originalUser = builder.Username ?? "postgres";
-            var poolerUser = originalUser.Contains('.') ? originalUser : $"{originalUser}.{projectRef}";
-
-            var clusters = new[] { "aws-1", "aws-0" };
-            var regions = new[] { "eu-west-3", "eu-central-1", "eu-west-1" };
-            foreach (var cluster in clusters)
-            {
-                foreach (var region in regions)
-                {
-                    foreach (var port in new[] { 5432, 6543 })
-                    {
-                        var candidate = $"Host={cluster}-{region}.pooler.supabase.com;Port={port};Database={builder.Database ?? "postgres"};Username={poolerUser};Password={builder.Password};SSL Mode=Require;Trust Server Certificate=true;Pooling=true;Minimum Pool Size=1;Maximum Pool Size=20;Keepalive=30;Timeout={timeoutSeconds};Command Timeout=15;";
-                        try
-                        {
-                            var probeBuilder = new NpgsqlConnectionStringBuilder(candidate)
-                            {
-                                Timeout = timeoutSeconds,
-                                CommandTimeout = timeoutSeconds
-                            };
-                            using var conn = new NpgsqlConnection(probeBuilder.ConnectionString);
-                            conn.Open();
-                            Console.WriteLine($"[Bioma] Passerelle IPv4 Supabase Pooler ({cluster}-{region}:{port}) connectée avec succès !");
-                            return candidate;
-                        }
-                        catch
-                        {
-                            // Ignore et teste le cluster/région/port suivant
-                        }
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Erreur de parsing, fallback standard
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Teste la connectivité réseau et l'authentification avec la base PostgreSQL / Supabase
-    /// en appliquant un timeout strict pour ne jamais bloquer l'application.
-    /// </summary>
-    public static bool CanConnectToPostgres(string connectionString, int timeoutSeconds = 3)
-    {
-        try
-        {
-            var normalized = NormalizePostgresConnectionString(connectionString);
-            var builder = new NpgsqlConnectionStringBuilder(normalized)
-            {
-                Timeout = timeoutSeconds,
-                CommandTimeout = timeoutSeconds
-            };
-            using var conn = new NpgsqlConnection(builder.ConnectionString);
-            conn.Open();
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    public const string DefaultSupabaseUri = "postgresql://postgres:Bioma2026!!!!!@db.zpapxhfdkreivqtjgoku.supabase.co:5432/postgres";
-    private static string? _cachedPostgresConnectionString;
-    private static bool _postgresChecked;
-
     public static void Configure(DbContextOptionsBuilder options, IConfiguration configuration, string contentRootPath)
     {
-        var rawPostgresConn = configuration.GetConnectionString("Postgres");
-        if (string.IsNullOrWhiteSpace(rawPostgresConn))
+        var connection = configuration.GetConnectionString("Postgres");
+        if (!string.IsNullOrWhiteSpace(connection))
         {
-            rawPostgresConn = DefaultSupabaseUri;
+            if (Uri.TryCreate(connection, UriKind.Absolute, out var uri) && uri.Scheme is "postgres" or "postgresql")
+            {
+                var credentials = uri.UserInfo.Split(':', 2);
+                connection = new NpgsqlConnectionStringBuilder
+                {
+                    Host = uri.Host, Port = uri.Port > 0 ? uri.Port : 5432,
+                    Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
+                    Username = Uri.UnescapeDataString(credentials[0]),
+                    Password = credentials.Length == 2 ? Uri.UnescapeDataString(credentials[1]) : "",
+                    SslMode = SslMode.VerifyFull
+                }.ConnectionString;
+            }
+            options.UseNpgsql(connection);
+            return;
         }
-        var normalizedConn = NormalizePostgresConnectionString(rawPostgresConn);
-
-        if (!string.IsNullOrWhiteSpace(normalizedConn))
+        if (configuration["Database:Provider"] == "Sqlite")
         {
-            if (!_postgresChecked)
-            {
-                if (CanConnectToPostgres(normalizedConn, timeoutSeconds: 3))
-                {
-                    Console.WriteLine("[Bioma] >>> Synchronisation active avec Supabase PostgreSQL (db.zpapxhfdkreivqtjgoku.supabase.co) ! <<<");
-                    _cachedPostgresConnectionString = normalizedConn;
-                }
-                else
-                {
-                    var poolerConn = TryResolveSupabasePooler(normalizedConn, timeoutSeconds: 2);
-                    if (!string.IsNullOrWhiteSpace(poolerConn))
-                    {
-                        Console.WriteLine("[Bioma] >>> Synchronisation active avec Supabase PostgreSQL via Passerelle IPv4 (db.zpapxhfdkreivqtjgoku.supabase.co) ! <<<");
-                        _cachedPostgresConnectionString = poolerConn;
-                    }
-                }
-                _postgresChecked = true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(_cachedPostgresConnectionString))
-            {
-                options.UseNpgsql(_cachedPostgresConnectionString);
-                return;
-            }
+            options.UseSqlite(configuration.GetConnectionString("Sqlite") ?? $"Data Source={ResolveSqlitePath(contentRootPath)}");
+            return;
         }
-
-        // 3. Fallback transparent vers SQLite local sans aucun plantage
-        var sqliteFile = ResolveSqlitePath(contentRootPath);
-        options.UseSqlite($"Data Source={sqliteFile}");
+        throw new InvalidOperationException("Configure ConnectionStrings__Postgres or select SQLite for local development.");
     }
+
 }
 
 /// <summary>
@@ -218,6 +62,8 @@ public class BiomaDbContext : DbContext
     public BiomaDbContext(DbContextOptions<BiomaDbContext> options) : base(options)
     {
     }
+
+    public DbSet<PlayerOperation> PlayerOperations => Set<PlayerOperation>();
 
     // Core
     public DbSet<SpeciesCard> Cards => Set<SpeciesCard>();

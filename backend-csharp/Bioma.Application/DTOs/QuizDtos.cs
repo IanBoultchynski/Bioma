@@ -13,7 +13,8 @@ public record QuizDailyStatusDto(
     int TotalCurrencyEarnedToday,
     int TotalXpEarnedToday,
     string NextResetCountdownText,
-    List<QuizHistoryItemDto> RecentAttempts
+    List<QuizHistoryItemDto> RecentAttempts,
+    bool HasActiveQuestion = false
 );
 
 /// <summary>
@@ -33,7 +34,8 @@ public record QuizQuestionViewDto(
     int RewardCurrency,
     int RewardXp,
     int CurrentQuestionNumber,
-    int DailyMaxQuestions
+    int DailyMaxQuestions,
+    DateTimeOffset DeadlineUtc
 );
 
 /// <summary>

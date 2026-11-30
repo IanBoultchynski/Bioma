@@ -1,7 +1,6 @@
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bioma.Application.DTOs;
 using Bioma.Application.Interfaces;
@@ -17,22 +16,20 @@ namespace Bioma.Infrastructure.Services;
 /// - US-01 : Connexion sécurisée (hachage PBKDF2-SHA256 100k itérations + jeton signé HMAC-SHA256 avec expiration)
 /// - US-02 : Création d'un profil utilisateur avec identité unique directement sur Supabase (validation regex, email, mot de passe fort)
 /// - US-03 : Consultation et gestion du deck actif et de l'inventaire complet des cartes
-/// - US-04 : Sauvegarde et restauration Cloud fonctionnelle (snapshots JSON signés + synchronisation temps réel)
+/// - US-04 : Sauvegarde et restauration Cloud fonctionnelle (connexion authentifiée à la base partagée)
 /// - US-05 : Modification de l'avatar de profil (import fichier, URL ou emblèmes botaniques)
 /// - US-06 : Consultation des statistiques globales (nombre de cartes, victoires, taux de victoire, Elo)
 /// </summary>
 public class UserProfileService : IUserProfileService
 {
     private const string LegacyUnsplashAvatar = "https://images.unsplash.com/photo-1534528741775-53994a69daeb";
-    private static readonly byte[] TokenSecret = Encoding.UTF8.GetBytes("Bioma-Cloud-Security-Hmac-Key-2026-Secret!");
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
-    public const int DefaultPbkdf2Iterations = 100_000;
-    private static readonly Regex UsernameRegex = new(@"^[a-zA-Z0-9_\-\.]{3,30}$", RegexOptions.Compiled);
+    private const int DefaultPbkdf2Iterations = 100_000;
+    private static readonly Regex UsernameRegex = new(@"^[a-zA-Z0-9_.-]{3,30}$", RegexOptions.Compiled);
     private static readonly HashSet<string> ReservedUsernames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "admin", "administrator", "system", "bioma", "moderator", "root", "support", "api"
-    };
+        { "admin", "administrator", "root", "system", "bioma", "moderator", "support", "Ian", "Arfaoumo" };
+    private static readonly byte[] LocalSigningKey = RandomNumberGenerator.GetBytes(32);
+    private static byte[] TokenSecret => Environment.GetEnvironmentVariable("BIOMA_SIGNING_KEY") is { Length: >= 32 } key
+        ? Encoding.UTF8.GetBytes(key) : LocalSigningKey;
 
     // Hash factice pour neutraliser les attaques par analyse temporelle (timing attacks) sur les comptes inexistants
     private static readonly string DummyHash = HashPassword("BiomaSafetyDummyPassword2026!");
@@ -181,6 +178,7 @@ public class UserProfileService : IUserProfileService
         }
         catch (DbUpdateException)
         {
+            _db.Entry(newPlayer).State = EntityState.Detached;
             return new AuthResponseDto(false, "Ce pseudonyme ou cette adresse e-mail est déjà enregistré sur la base de données.", null, null);
         }
 
@@ -189,7 +187,7 @@ public class UserProfileService : IUserProfileService
 
         return new AuthResponseDto(
             true,
-            $"Profil « {newPlayer.Username} » créé et enregistré avec succès sur la base de données Supabase !",
+            $"Profil « {newPlayer.Username} » créé et enregistré avec succès en base !",
             token,
             profileDto
         );
@@ -216,7 +214,9 @@ public class UserProfileService : IUserProfileService
             ? VerifyPassword(password, player.PasswordHash)
             : VerifyPassword(password, DummyHash);
 
-        if (player is null || !passwordMatches)
+        if (player is null || !passwordMatches || (BiomaDbSeeder.IsDemoPlayer(player.Id)
+            && (!string.Equals(Environment.GetEnvironmentVariable("BIOMA_DEMO_PASSWORD"), password, StringComparison.Ordinal)
+                || !_db.Database.IsSqlite())))
         {
             return new AuthResponseDto(false, "Identifiants incorrects. Vérifiez votre pseudonyme/e-mail et votre mot de passe.", null, null);
         }
@@ -390,257 +390,88 @@ public class UserProfileService : IUserProfileService
         }
     }
 
-    public async Task<CloudSyncResultDto?> SyncProgressionToCloudAsync(Guid playerId, CancellationToken ct = default)
+    public async Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default)
     {
-        var player = await _db.Players
-            .Include(p => p.InventoryCards)
-                .ThenInclude(pc => pc.SpeciesCard)
-            .FirstOrDefaultAsync(p => p.Id == playerId, ct);
-
-        if (player is null)
-        {
-            return null;
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        player.LastCloudSyncAt = now;
-        await _db.SaveChangesAsync(ct);
-
-        var (cloudToken, snapshotJson) = await WriteCloudSnapshotAsync(playerId, ct);
-        int totalCards = player.InventoryCards.Count;
-        int activeDeck = player.InventoryCards.Count(c => c.IsInActiveDeck);
-
-        return new CloudSyncResultDto(
-            player.Id,
-            player.Username,
-            now,
-            totalCards,
-            activeDeck,
-            player.ExperiencePoints,
-            player.VirtualCurrency,
-            cloudToken,
-            snapshotJson,
-            $"Sauvegarde Cloud confirmée ({totalCards} carte(s), {activeDeck} dans le Deck). Code de transfert : {cloudToken}"
-        );
-    }
-
-    public async Task<AuthResponseDto> RestoreProgressionFromCloudAsync(string cloudTokenOrJson, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(cloudTokenOrJson))
-        {
-            return new AuthResponseDto(false, "Veuillez saisir un code de transfert Cloud (ex: CLOUD-...) ou un fichier JSON de sauvegarde.", null, null);
-        }
-
-        string trimmed = cloudTokenOrJson.Trim();
-        string? jsonContent = null;
-
-        if (trimmed.StartsWith("{", StringComparison.Ordinal))
-        {
-            jsonContent = trimmed;
-        }
-        else
-        {
-            // Recherche directe dans la base relationnelle (sans dépendance aux fichiers JSON locaux)
-            var cleanId = trimmed.ToLowerInvariant();
-            var existingDbPlayer = await _db.Players
-                .Include(p => p.InventoryCards)
-                    .ThenInclude(pc => pc.SpeciesCard)
-                .FirstOrDefaultAsync(p => p.Username.ToLower() == cleanId
-                    || p.Email.ToLower() == cleanId
-                    || p.Id.ToString() == cleanId, ct);
-
-            if (existingDbPlayer is not null)
-            {
-                existingDbPlayer.LastCloudSyncAt = DateTimeOffset.UtcNow;
-                await _db.SaveChangesAsync(ct);
-
-                var profileDto = await GetProfileWithInventoryAsync(existingDbPlayer.Id, ct);
-                var token = GenerateAuthToken(existingDbPlayer.Id, existingDbPlayer.Username);
-                return new AuthResponseDto(
-                    true,
-                    $"Progression Cloud de « {existingDbPlayer.Username} » restaurée avec succès depuis la base de données relationnelle.",
-                    token,
-                    profileDto
-                );
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(jsonContent))
-        {
-            return new AuthResponseDto(false, $"Aucune sauvegarde Cloud trouvée pour l'identifiant « {trimmed} ».", null, null);
-        }
-
+        await _gate.WaitAsync(ct);
         try
         {
-            var snapshot = JsonSerializer.Deserialize<CloudBackupSnapshotModel>(jsonContent);
-            if (snapshot is null || snapshot.PlayerId == Guid.Empty)
-            {
-                return new AuthResponseDto(false, "Le format de la sauvegarde Cloud est invalide.", null, null);
-            }
+            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
+            if (player is null) return null;
 
-            var player = await _db.Players
-                .Include(p => p.InventoryCards)
-                .FirstOrDefaultAsync(p => p.Id == snapshot.PlayerId || p.Username.ToLower() == snapshot.Username.ToLower(), ct);
-
-            if (player is null)
-            {
-                player = new PlayerProfile
-                {
-                    Id = snapshot.PlayerId,
-                    Username = snapshot.Username,
-                    Email = snapshot.Email,
-                    PasswordHash = snapshot.PasswordHash,
-                    AvatarUrl = snapshot.AvatarUrl,
-                    Level = snapshot.Level,
-                    ExperiencePoints = snapshot.ExperiencePoints,
-                    VirtualCurrency = snapshot.VirtualCurrency,
-                    Energy = snapshot.Energy,
-                    EloRating = snapshot.EloRating,
-                    TotalVictories = snapshot.TotalVictories,
-                    TotalDefeats = snapshot.TotalDefeats,
-                    CreatedAt = snapshot.CreatedAt,
-                    LastCloudSyncAt = DateTimeOffset.UtcNow
-                };
-                _db.Players.Add(player);
-            }
-            else
-            {
-                player.AvatarUrl = snapshot.AvatarUrl;
-                player.Level = snapshot.Level;
-                player.ExperiencePoints = snapshot.ExperiencePoints;
-                player.VirtualCurrency = snapshot.VirtualCurrency;
-                player.EloRating = snapshot.EloRating;
-                player.TotalVictories = snapshot.TotalVictories;
-                player.TotalDefeats = snapshot.TotalDefeats;
-                player.LastCloudSyncAt = DateTimeOffset.UtcNow;
-            }
-
-            foreach (var cardSnap in snapshot.Cards)
-            {
-                var species = await _db.Cards.FirstOrDefaultAsync(c => c.Id == cardSnap.SpeciesCardId, ct);
-                if (species is null)
-                {
-                    species = new SpeciesCard
-                    {
-                        Id = cardSnap.SpeciesCardId,
-                        CommonName = cardSnap.CommonName,
-                        ScientificName = cardSnap.ScientificName,
-                        Family = cardSnap.Family,
-                        ImageUrl = cardSnap.ImageUrl,
-                        SourceApi = cardSnap.ObtainedVia,
-                        BaseAttack = cardSnap.CurrentAttack,
-                        BaseDefense = cardSnap.CurrentDefense,
-                        BaseSpeed = cardSnap.CurrentSpeed,
-                        AverageWeightKg = cardSnap.WeightKg
-                    };
-                    _db.Cards.Add(species);
-                }
-
-                var existingPlayerCard = await _db.PlayerCards.FirstOrDefaultAsync(pc => pc.Id == cardSnap.PlayerCardId, ct);
-                if (existingPlayerCard is null)
-                {
-                    _db.PlayerCards.Add(new PlayerCard
-                    {
-                        Id = cardSnap.PlayerCardId,
-                        PlayerId = player.Id,
-                        SpeciesCardId = species.Id,
-                        CustomNickname = cardSnap.CustomNickname,
-                        Level = cardSnap.Level,
-                        ExperiencePoints = cardSnap.ExperiencePoints,
-                        IsInActiveDeck = cardSnap.IsInActiveDeck,
-                        CurrentAttack = cardSnap.CurrentAttack,
-                        CurrentDefense = cardSnap.CurrentDefense,
-                        CurrentSpeed = cardSnap.CurrentSpeed,
-                        WeightKg = cardSnap.WeightKg,
-                        PolaroidFinish = cardSnap.PolaroidFinish,
-                        ObtainedVia = cardSnap.ObtainedVia,
-                        AcquiredAt = cardSnap.AcquiredAt
-                    });
-                }
-                else
-                {
-                    existingPlayerCard.IsInActiveDeck = cardSnap.IsInActiveDeck;
-                    existingPlayerCard.Level = cardSnap.Level;
-                    existingPlayerCard.ExperiencePoints = cardSnap.ExperiencePoints;
-                }
-            }
-
+            player.PushNotificationsEnabled = enabled;
+            player.LastCloudSyncAt = DateTimeOffset.UtcNow;
             await _db.SaveChangesAsync(ct);
 
-            var profileDto = await GetProfileWithInventoryAsync(player.Id, ct);
-            var token = GenerateAuthToken(player.Id, player.Username);
-
-            return new AuthResponseDto(
-                true,
-                $"Progression Cloud de « {player.Username} » restaurée avec succès ({snapshot.Cards.Count} carte(s) récupérée(s)).",
-                token,
-                profileDto
-            );
+            return await GetProfileWithInventoryCoreAsync(playerId, ct);
         }
-        catch (Exception ex)
+        finally
         {
-            return new AuthResponseDto(false, $"Erreur lors de la restauration Cloud : {ex.Message}", null, null);
+            _gate.Release();
         }
     }
 
-    private async Task<(string CloudToken, string SnapshotJson)> WriteCloudSnapshotAsync(Guid playerId, CancellationToken ct)
+    public async Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default)
     {
-        var player = await _db.Players
-            .AsNoTracking()
-            .Include(p => p.InventoryCards)
-                .ThenInclude(pc => pc.SpeciesCard)
-            .FirstOrDefaultAsync(p => p.Id == playerId, ct);
-
-        if (player is null)
+        await _gate.WaitAsync(ct);
+        try
         {
-            return (string.Empty, "{}");
-        }
+            var playerCard = await _db.PlayerCards
+                .Include(pc => pc.SpeciesCard)
+                .FirstOrDefaultAsync(pc => pc.Id == playerCardId && pc.PlayerId == playerId, ct);
 
-        string rawKey = $"{player.Id}:{player.Username}";
-        string tokenHash = Convert.ToHexString(HMACSHA256.HashData(TokenSecret, Encoding.UTF8.GetBytes(rawKey)))[..10];
-        string cloudToken = $"CLOUD-{tokenHash}";
+            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
 
-        var snapshot = new CloudBackupSnapshotModel
-        {
-            CloudBackupToken = cloudToken,
-            SyncedAt = player.LastCloudSyncAt,
-            PlayerId = player.Id,
-            Username = player.Username,
-            Email = player.Email,
-            PasswordHash = player.PasswordHash,
-            AvatarUrl = player.AvatarUrl,
-            Level = player.Level,
-            ExperiencePoints = player.ExperiencePoints,
-            VirtualCurrency = player.VirtualCurrency,
-            Energy = player.Energy,
-            EloRating = player.EloRating,
-            TotalVictories = player.TotalVictories,
-            TotalDefeats = player.TotalDefeats,
-            CreatedAt = player.CreatedAt,
-            Cards = player.InventoryCards.Select(pc => new CloudCardSnapshotModel
+            if (playerCard is null || player is null)
             {
-                PlayerCardId = pc.Id,
-                SpeciesCardId = pc.SpeciesCardId,
-                CommonName = pc.SpeciesCard?.CommonName ?? "Espèce",
-                ScientificName = pc.SpeciesCard?.ScientificName ?? "Species",
-                Family = pc.SpeciesCard?.Family ?? "Animalia",
-                ImageUrl = pc.SpeciesCard?.ImageUrl ?? string.Empty,
-                CustomNickname = pc.CustomNickname,
-                Level = pc.Level,
-                ExperiencePoints = pc.ExperiencePoints,
-                IsInActiveDeck = pc.IsInActiveDeck,
-                CurrentAttack = pc.CurrentAttack,
-                CurrentDefense = pc.CurrentDefense,
-                CurrentSpeed = pc.CurrentSpeed,
-                WeightKg = pc.WeightKg,
-                PolaroidFinish = pc.PolaroidFinish,
-                ObtainedVia = pc.ObtainedVia,
-                AcquiredAt = pc.AcquiredAt
-            }).ToList()
-        };
+                return new CardCareResultDto(false, "Carte ou joueur introuvable.", false, null);
+            }
 
-        string json = JsonSerializer.Serialize(snapshot, JsonOptions);
-        return (cloudToken, json);
+            var now = DateTimeOffset.UtcNow;
+            const int careXp = 35;
+            const int careCost = 25;
+            if (player.VirtualCurrency < careCost)
+            {
+                return new CardCareResultDto(
+                    false,
+                    $"Crédits insuffisants ({careCost} crédits requis pour soigner une carte, vous avez {player.VirtualCurrency}).",
+                    false,
+                    await GetProfileWithInventoryCoreAsync(playerId, ct));
+            }
+
+            player.VirtualCurrency -= careCost;
+            playerCard.LastDailyCareAt = now;
+            playerCard.ExperiencePoints += careXp;
+            playerCard.Level = 1 + (playerCard.ExperiencePoints / 100);
+
+            bool evolved = false;
+            if (playerCard.Stage == LifeStage.Juvenile && playerCard.ExperiencePoints >= 100)
+            {
+                playerCard.Stage = LifeStage.Adulte;
+                playerCard.CurrentAttack = (int)Math.Ceiling(playerCard.CurrentAttack * 1.25);
+                playerCard.CurrentDefense = (int)Math.Ceiling(playerCard.CurrentDefense * 1.25);
+                playerCard.CurrentSpeed = (int)Math.Ceiling(playerCard.CurrentSpeed * 1.25);
+                if (playerCard.PolaroidFinish == "Standard")
+                {
+                    playerCard.PolaroidFinish = "Or";
+                }
+                evolved = true;
+            }
+
+            player.LastCloudSyncAt = now;
+            await _db.SaveChangesAsync(ct);
+
+            var updated = await GetProfileWithInventoryCoreAsync(playerId, ct);
+            string name = playerCard.SpeciesCard?.CommonName ?? "Votre créature";
+            string msg = evolved
+                ? $"{name} a reçu +{careXp} XP (-{careCost} crédits) et évolue au stade Adulte ! (+25% stats, finition Polaroïd Or)"
+                : $"Soin appliqué à {name} (+{careXp} XP, -{careCost} crédits · {playerCard.ExperiencePoints % 100}/100 XP).";
+
+            return new CardCareResultDto(true, msg, evolved, updated);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public static string HashPassword(string password)
@@ -721,34 +552,15 @@ public class UserProfileService : IUserProfileService
         {
             var raw = Encoding.UTF8.GetString(Convert.FromBase64String(token));
             var parts = raw.Split(':');
-            if (parts.Length < 4) return false;
+            if (parts.Length != 5) return false;
 
             var idStr = parts[0];
             var userStr = parts[1];
-            var issuedStr = parts[2];
-            var expiresStr = parts.Length >= 5 ? parts[3] : "0";
-            var expectedSig = parts[^1];
-
-            var data = parts.Length >= 5
-                ? $"{idStr}:{userStr}:{issuedStr}:{expiresStr}"
-                : $"{idStr}:{userStr}:{issuedStr}";
-
-            var actualSig = Convert.ToHexString(HMACSHA256.HashData(TokenSecret, Encoding.UTF8.GetBytes(data)));
-
-            if (!CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(actualSig),
-                Encoding.UTF8.GetBytes(expectedSig)))
-            {
-                return false;
-            }
-
-            if (parts.Length >= 5 && long.TryParse(expiresStr, out var expiresAt) && expiresAt > 0)
-            {
-                if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() > expiresAt)
-                {
-                    return false; // Jeton expiré
-                }
-            }
+            var data = string.Join(":", parts, 0, 4);
+            var actualSig = HMACSHA256.HashData(TokenSecret, Encoding.UTF8.GetBytes(data));
+            if (!CryptographicOperations.FixedTimeEquals(actualSig, Convert.FromHexString(parts[4]))
+                || !long.TryParse(parts[3], out var expiresAt)
+                || DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= expiresAt) return false;
 
             if (Guid.TryParse(idStr, out playerId))
             {
@@ -821,50 +633,18 @@ public class UserProfileService : IUserProfileService
             pc.ObtainedVia,
             pc.AcquiredAt,
             GachaService.RarityLabel(rarityEnum),
-            GachaService.GetEstimatedNaturalOccurrences(sciName, rarityEnum),
+            species?.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(sciName, rarityEnum),
             GachaService.DropRateForRarity(rarityEnum),
-            Showcase3DService.GetBiomeLabel(biomeEnum)
+            Showcase3DService.GetBiomeLabel(biomeEnum),
+            species?.ObservationSource ?? "Estimation",
+            pc.LastDailyCareAt,
+            string.IsNullOrWhiteSpace(species?.BiologicalDescription)
+                ? $"{species?.CommonName ?? "Cette espèce"} ({sciName}) appartient à la famille des {species?.Family ?? "Animalia"} et évolue principalement dans le biome {Showcase3DService.GetBiomeLabel(biomeEnum)}."
+                : species!.BiologicalDescription,
+            string.IsNullOrWhiteSpace(species?.HabitatDescription)
+                ? $"Habitat naturel : {Showcase3DService.GetBiomeLabel(biomeEnum)} ({species?.CountryOrPlace ?? "Distribution mondiale"})."
+                : species!.HabitatDescription
         );
     }
 
-    private sealed class CloudBackupSnapshotModel
-    {
-        public string CloudBackupToken { get; set; } = string.Empty;
-        public DateTimeOffset SyncedAt { get; set; }
-        public Guid PlayerId { get; set; }
-        public string Username { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string PasswordHash { get; set; } = string.Empty;
-        public string AvatarUrl { get; set; } = string.Empty;
-        public int Level { get; set; }
-        public int ExperiencePoints { get; set; }
-        public int VirtualCurrency { get; set; }
-        public int Energy { get; set; }
-        public int EloRating { get; set; }
-        public int TotalVictories { get; set; }
-        public int TotalDefeats { get; set; }
-        public DateTimeOffset CreatedAt { get; set; }
-        public List<CloudCardSnapshotModel> Cards { get; set; } = new();
-    }
-
-    private sealed class CloudCardSnapshotModel
-    {
-        public Guid PlayerCardId { get; set; }
-        public Guid SpeciesCardId { get; set; }
-        public string CommonName { get; set; } = string.Empty;
-        public string ScientificName { get; set; } = string.Empty;
-        public string Family { get; set; } = string.Empty;
-        public string ImageUrl { get; set; } = string.Empty;
-        public string? CustomNickname { get; set; }
-        public int Level { get; set; }
-        public int ExperiencePoints { get; set; }
-        public bool IsInActiveDeck { get; set; }
-        public int CurrentAttack { get; set; }
-        public int CurrentDefense { get; set; }
-        public int CurrentSpeed { get; set; }
-        public double WeightKg { get; set; }
-        public string PolaroidFinish { get; set; } = "Standard";
-        public string ObtainedVia { get; set; } = "GBIF";
-        public DateTimeOffset AcquiredAt { get; set; }
-    }
 }

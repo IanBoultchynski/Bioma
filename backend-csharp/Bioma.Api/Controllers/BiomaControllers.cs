@@ -60,14 +60,8 @@ public class BiomaControllers : ControllerBase
     [HttpPost("cards")]
     public async Task<ActionResult<CardDto>> SaveCard([FromBody] ExternalObservationDto observation)
     {
-        var saved = await _service.SaveObservationToBackOfficeAsync(observation);
+        var saved = await _service.SaveObservationToBackOfficeAsync(observation, Guid.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value));
         return Ok(saved);
     }
 
-    [HttpDelete("cards/{id:guid}")]
-    public async Task<IActionResult> DeleteCard(Guid id)
-    {
-        var deleted = await _service.DeleteCardAsync(id);
-        return deleted ? NoContent() : NotFound();
-    }
 }

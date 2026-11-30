@@ -18,6 +18,14 @@ public class UserProfileController : ControllerBase
         _userService = userService;
     }
 
+    [HttpGet("/api/database/status")]
+    public async Task<IActionResult> GetDatabaseStatus(CancellationToken ct)
+    {
+        var owner = Guid.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+        var profile = await _userService.GetProfileWithInventoryAsync(owner, ct);
+        return profile == null ? NotFound() : Ok(new { profile.Id, profile.LastCloudSyncAt, profile.Stats.TotalCardsOwned });
+    }
+
     /// <summary>
     /// US-02 : Créer un profil utilisateur afin d'avoir une identité unique dans le jeu.
     /// </summary>
@@ -40,16 +48,6 @@ public class UserProfileController : ControllerBase
     {
         var result = await _userService.LoginAsync(request, ct);
         return result.Success ? Ok(result) : Unauthorized(result);
-    }
-
-    /// <summary>
-    /// Liste des profils utilisateurs existants.
-    /// </summary>
-    [HttpGet]
-    public async Task<ActionResult<List<UserProfileSummaryDto>>> GetAll(CancellationToken ct = default)
-    {
-        var list = await _userService.GetAllProfilesAsync(ct);
-        return Ok(list);
     }
 
     /// <summary>
@@ -98,25 +96,4 @@ public class UserProfileController : ControllerBase
         return updated is null ? NotFound() : Ok(updated);
     }
 
-    /// <summary>
-    /// US-04 : Sauvegarder et synchroniser automatiquement sa progression sur le cloud.
-    /// </summary>
-    [HttpPost("{playerId:guid}/cloud-sync")]
-    public async Task<ActionResult<CloudSyncResultDto>> SyncCloud(Guid playerId, CancellationToken ct = default)
-    {
-        var synced = await _userService.SyncProgressionToCloudAsync(playerId, ct);
-        return synced is null ? NotFound() : Ok(synced);
-    }
-
-    /// <summary>
-    /// US-04 : Restaurer son compte et sa progression depuis le Cloud (changement de téléphone / appareil).
-    /// </summary>
-    [HttpPost("cloud-restore")]
-    public async Task<ActionResult<AuthResponseDto>> RestoreFromCloud(
-        [FromBody] RestoreCloudRequestDto request,
-        CancellationToken ct = default)
-    {
-        var restored = await _userService.RestoreProgressionFromCloudAsync(request.CloudTokenOrJson, ct);
-        return restored.Success ? Ok(restored) : BadRequest(restored);
-    }
 }

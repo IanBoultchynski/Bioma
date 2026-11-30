@@ -38,11 +38,6 @@
             <span class="bioma-stat-number">@(_banner?.PlayerCurrency ?? 0)</span>
             <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
                 <div>crédits disponibles</div>
-                <button type="button"
-                        @onclick="GrantCreditsAsync"
-                        style="background: none; border: none; padding: 0; color: var(--figma-gold); font-size: 0.72rem; font-weight: 600; cursor: pointer; text-decoration: underline;">
-                    +500 crédits (Mission)
-                </button>
             </div>
         </div>
     </div>
@@ -273,7 +268,7 @@ else
                                 @_featured.CommonName <span style="font-weight: 400; font-style: italic; font-size: 0.9rem; color: var(--figma-text-soft);">(@_featured.ScientificName)</span>
                             </div>
                             <div style="font-size: 0.74rem; color: var(--figma-text-soft); margin-top: 0.2rem;">
-                                <strong>@_featured.NaturalOccurrencesCount.ToString("N0")</strong> observations dans la nature · Probabilité : <strong>@_featured.DropRatePercent %</strong>
+                                <strong>@_featured.NaturalOccurrencesCount.ToString("N0")</strong> observations (@_featured.ObservationSource) · Probabilité : <strong>@_featured.DropRatePercent %</strong>
                             </div>
                         </div>
 
@@ -365,7 +360,7 @@ else
                             <div class="polaroid-scientific" title="@card.ScientificName">@card.ScientificName</div>
 
                             <div style="font-size: 0.62rem; color: #3D5647; margin-bottom: 5px; font-weight: 600;">
-                                @card.NaturalOccurrencesCount.ToString("N0") obs. · ATK @card.CurrentAttack · DEF @card.CurrentDefense
+                                @card.NaturalOccurrencesCount.ToString("N0") (@card.ObservationSource) obs. · ATK @card.CurrentAttack · DEF @card.CurrentDefense
                             </div>
                         </div>
 
@@ -382,7 +377,6 @@ else
 }
 
 @code {
-    private static readonly Guid DemoPlayerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
     private UserProfileDto? _activeProfile;
     private UserProfileDto? _pendingUpdatedProfile;
@@ -404,7 +398,7 @@ else
     private DateTimeOffset? _freePullsFullAtUtc;
     private System.Threading.Timer? _regenTimer;
 
-    private Guid ActivePlayerId => Session.CurrentProfile?.Id ?? _activeProfile?.Id ?? DemoPlayerId;
+    private Guid ActivePlayerId => Session.PlayerId;
 
     protected override void OnInitialized()
     {
@@ -429,20 +423,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (Session.CurrentProfile is not null)
-        {
-            _activeProfile = Session.CurrentProfile;
-        }
-        else
-        {
-            var profile = await UserService.GetProfileWithInventoryAsync(DemoPlayerId);
-            if (profile is not null)
-            {
-                _activeProfile = profile;
-                Session.SetSession(profile, Session.AuthToken);
-            }
-        }
-
+        _activeProfile = Session.CurrentProfile;
         _banner = await Gacha.GetBannerAsync(ActivePlayerId);
         SyncFreePullStateFromBanner(_banner.FreePullsAvailable, _banner.SecondsUntilNextFreePull, _banner.FreePullsFullAtUtc);
         StartRegenTicker();
@@ -512,33 +493,18 @@ else
     {
         CardRarity.Commune    => "Espèces abondantes dans la nature (≥ 100 000 observations)",
         CardRarity.PeuCommune => "Espèces localisées ou discrètes (20 000 à 99 999 observations)",
-        CardRarity.Rare       => "Grands prédateurs et espèces vulnérables (3 500 à 19 999 observations)",
-        CardRarity.Legendaire => "Espèces menacées d'extinction (< 3 500 observations dans le monde)",
+        CardRarity.Rare       => "Espèces moins souvent observées (3 500 à 19 999 observations)",
+        CardRarity.Legendaire => "Espèces rarement observées (< 3 500 observations dans le monde)",
         _ => ""
     };
 
-    private async Task GrantCreditsAsync()
+    private readonly Dictionary<(bool Free, int Count), Guid> _pendingDraws = new();
+
+    private Guid DrawId(bool free, int count)
     {
-        if (_isBusy) return;
-        _isBusy = true;
-        try
-        {
-            var newBalance = await Gacha.GrantExplorationCreditsAsync(ActivePlayerId, 500);
-            if (_banner is not null)
-            {
-                _banner = _banner with { PlayerCurrency = newBalance };
-            }
-            var updatedProfile = await UserService.GetProfileWithInventoryAsync(ActivePlayerId);
-            if (updatedProfile is not null)
-            {
-                _activeProfile = updatedProfile;
-                Session.SetSession(updatedProfile, Session.AuthToken);
-            }
-        }
-        finally
-        {
-            _isBusy = false;
-        }
+        if (!_pendingDraws.TryGetValue((free, count), out var id))
+            _pendingDraws[(free, count)] = id = Guid.NewGuid();
+        return id;
     }
 
     private async Task PullFreeAsync(int count)
@@ -549,7 +515,7 @@ else
 
         try
         {
-            var result = await Gacha.PullFreeAsync(ActivePlayerId, count);
+            var result = await Gacha.PullFreeAsync(ActivePlayerId, count, requestId: DrawId(true, count));
             if (!result.Success)
             {
                 _error = result.Message;
@@ -559,6 +525,7 @@ else
 
             SyncFreePullStateFromBanner(result.RemainingFreePulls, result.SecondsUntilNextFreePull, result.FreePullsFullAtUtc);
             await PrepareRevealFromResultAsync(result);
+            _pendingDraws.Remove((true, count));
         }
         catch (Exception ex)
         {
@@ -575,7 +542,7 @@ else
 
         try
         {
-            var result = await Gacha.PullAsync(ActivePlayerId, count);
+            var result = await Gacha.PullAsync(ActivePlayerId, count, requestId: DrawId(false, count));
             if (!result.Success)
             {
                 _error = result.Message;
@@ -584,6 +551,7 @@ else
             }
 
             await PrepareRevealFromResultAsync(result);
+            _pendingDraws.Remove((false, count));
         }
         catch (Exception ex)
         {

@@ -88,6 +88,7 @@ jobs:
         run: |
           az containerapp update \
             --name bioma-api \
+            --set-env-vars ConnectionStrings__Postgres=secretref:bioma-postgres BIOMA_SIGNING_KEY=secretref:bioma-signing-key \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-api:${{ github.sha }}
 
@@ -95,5 +96,6 @@ jobs:
         run: |
           az containerapp update \
             --name bioma-blazor \
+            --set-env-vars ConnectionStrings__Postgres=secretref:bioma-postgres BIOMA_SIGNING_KEY=secretref:bioma-signing-key \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
             --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-blazor:${{ github.sha }}

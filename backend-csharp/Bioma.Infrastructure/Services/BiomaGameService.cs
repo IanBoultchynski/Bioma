@@ -40,7 +40,8 @@ public class BiomaGameService : IBiomaGameService
         string CommonNameFr,
         string Family,
         long GlobalObservationsCount,
-        string? DefaultPhotoUrl
+        string? DefaultPhotoUrl,
+        string ObservationSource = "Estimation"
     );
 
     public async Task<ApiSearchResultDto> SearchApisAsync(string query, int limitPerSource = 4, CancellationToken ct = default)
@@ -155,7 +156,7 @@ public class BiomaGameService : IBiomaGameService
 
                     GachaService.RegisterLiveOccurrenceCount(sciName, obsCount);
 
-                    return new ResolvedTaxonInfo(taxonId, sciName, commonFr, family, obsCount, defaultPhoto);
+                    return new ResolvedTaxonInfo(taxonId, sciName, commonFr, family, obsCount, defaultPhoto, oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation");
                 }
             }
         }
@@ -377,9 +378,7 @@ public class BiomaGameService : IBiomaGameService
     public async Task<CardDto> SaveObservationToBackOfficeAsync(ExternalObservationDto observation, Guid? playerId = null)
     {
         var taxon = await ResolveTaxonFromApiAsync(observation.ScientificName, CancellationToken.None);
-        long occurrences = observation.NaturalOccurrencesCount > 0
-            ? observation.NaturalOccurrencesCount
-            : taxon.GlobalObservationsCount;
+        long occurrences = taxon.GlobalObservationsCount;
         var rarity = GachaService.ComputeRarityFromOccurrences(occurrences);
         var (atk, def, spd, weight) = GachaService.ComputeStatsFromRarity(rarity, taxon.ScientificName);
 
@@ -406,6 +405,8 @@ public class BiomaGameService : IBiomaGameService
                 Longitude = observation.Longitude,
                 CountryOrPlace = observation.CountryOrPlace,
                 ObservedDate = observation.ObservedDate,
+                ObservationCount = occurrences,
+                ObservationSource = taxon.ObservationSource,
                 Rarity = rarity,
                 Biome = resolvedBiome,
                 BaseAttack = atk,
@@ -482,7 +483,7 @@ public class BiomaGameService : IBiomaGameService
 
     private static CardDto MapToCardDto(SpeciesCard card)
     {
-        long occurrences = GachaService.GetEstimatedNaturalOccurrences(card.ScientificName, card.Rarity);
+        long occurrences = card.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(card.ScientificName, card.Rarity);
         return MapToCardDto(card, occurrences);
     }
 
@@ -512,7 +513,7 @@ public class BiomaGameService : IBiomaGameService
             card.BaseDefense,
             card.BaseSpeed,
             biome,
-            Showcase3DService.GetBiomeLabel(biome)
+            Showcase3DService.GetBiomeLabel(biome), card.ObservationSource ?? "Estimation"
         );
     }
 

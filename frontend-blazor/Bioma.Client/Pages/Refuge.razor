@@ -1,283 +1,362 @@
 @page "/"
 @page "/refuge"
-@implements IDisposable
+@implements IAsyncDisposable
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
-@using Bioma.Domain.Enums
-@inject IBiomaGameService BiodiversityService
-@inject IUserProfileService UserService
 @inject UserSessionState Session
+@inject IShowcase3DService ShowcaseService
+@inject IBiomaGameService BiodiversityService
+@inject IJSRuntime JS
 
-<div class="bioma-page-header">
+<section class="refuge-hero">
     <div>
-        <h1 class="bioma-title">Explorateur &amp; Catalogue d'Espèces</h1>
-        <p class="bioma-subtitle">
-            Interrogation directe des APIs scientifiques GBIF et iNaturalist : photographies vérifiées, taxonomie et rareté naturelle.
+        <h1 class="refuge-hero-title">Votre refuge</h1>
+        <p class="refuge-hero-sub">
+            Bonjour @(Session.CurrentProfile?.Username ?? "Explorateur"). Ouvrez des packs, gérez vos cartes et aménagez vos biomes.
         </p>
     </div>
 
-    <div style="display: flex; align-items: center; gap: 0.75rem;">
-        <div class="bioma-stat-counter">
-            <span class="bioma-stat-number">@_savedCards.Count</span>
-            <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.3;">
-                <div>espèces au catalogue</div>
-                <div style="color: var(--figma-green-accent); font-size: 0.68rem;">Synchronisé Supabase</div>
-            </div>
+    <div class="refuge-hero-counter">
+        <span class="refuge-hero-count-num">@SpeciesCount</span>
+        <div class="refuge-hero-count-meta">
+            <div>espèces · @SpecimensCount spécimens</div>
+            <a href="/profil" class="refuge-hero-count-link">Votre collection →</a>
         </div>
-        <a href="/tirage" class="btn-sand" style="width: auto; padding: 0.6rem 1.15rem;">
-            <span>Ouvrir le Tirage</span>
-        </a>
     </div>
-</div>
+</section>
 
-@if (!string.IsNullOrEmpty(_notification))
-{
-    <div style="padding: 0.65rem 1rem; margin-bottom: 1.25rem; border-radius: 8px; background: rgba(46, 158, 91, 0.22); border: 1px solid rgba(72, 187, 120, 0.55); font-size: 0.82rem; color: var(--figma-text); display: flex; justify-content: space-between; align-items: center;">
-        <span>@_notification</span>
-        <button type="button" @onclick="() => _notification = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
-    </div>
-}
-
-<div class="refuge-grid" style="grid-template-columns: 1.15fr 1fr; gap: 1.75rem; align-items: start;">
-    <!-- COLONNE GAUCHE : Recherche directe GBIF & iNaturalist -->
-    <section class="bioma-panel">
-        <div class="figma-section-header" style="margin-bottom: 0.9rem;">
-            <h2 class="figma-section-title">Rechercher une espèce (API GBIF &amp; iNaturalist)</h2>
-            <span style="font-size: 0.72rem; color: var(--figma-gold);">Données temps réel</span>
+<section class="refuge-main-grid">
+    <!-- COLONNE GAUCHE : PACK DE CARTES -->
+    <div>
+        <div class="refuge-section-head">
+            <h2 class="refuge-section-title">Pack de cartes</h2>
+            <a href="/tirage" class="refuge-section-tag">TIRAGES</a>
         </div>
 
-        <div style="display: flex; gap: 0.55rem; margin-bottom: 0.75rem;">
-            <input type="text"
-                   class="bioma-input"
-                   @bind="_searchQuery"
-                   @bind:event="oninput"
-                   @onkeydown="@(async e => { if (e.Key == "Enter") await ExecuteSearchAsync(); })"
-                   placeholder="Nom d'espèce (ex: Panthera uncia, Canis lupus, Lutra lutra, Vulpes vulpes...)" />
+        <div class="refuge-pack-layout">
+            <a href="/tirage" class="refuge-pack-cover" title="Ouvrir un pack Échos du vivant">
+                <div>
+                    <div class="refuge-pack-brand">bioma</div>
+                    <div class="refuge-pack-subbrand">COLLECTION BIODIVERSITÉ</div>
+                </div>
 
-            <button class="btn-sand" style="width: auto; white-space: nowrap;" @onclick="ExecuteSearchAsync" disabled="@_isLoading">
-                <span>@(_isLoading ? "Recherche..." : "Rechercher")</span>
-            </button>
-        </div>
+                <div style="margin: 0.65rem auto; display: flex; align-items: center; justify-content: center;">
+                    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#EAE1CA" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                    </svg>
+                </div>
 
-        <!-- Sélection rapide depuis les espèces du catalogue (non codé en dur) -->
-        @if (_savedCards.Count > 0)
-        {
-            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
-                @foreach (var sample in _savedCards
-                    .GroupBy(c => c.Rarity)
-                    .SelectMany(g => g.Take(2)))
+                <div>
+                    <div class="refuge-pack-name-cover">Échos<br />du vivant</div>
+                    <div class="refuge-pack-foot-cover">FAUNE &amp; FLORE · POLAROÏDS</div>
+                </div>
+            </a>
+
+            <div class="refuge-pack-info">
+                <div class="refuge-pack-kicker">PACK MIXTE</div>
+                <h3 class="refuge-pack-heading">Échos du vivant</h3>
+                <p class="refuge-pack-desc">
+                    Animaux et plantes.<br />
+                    3 cartes aléatoires.
+                </p>
+
+                <div class="refuge-pack-price">
+                    <span class="refuge-pack-price-val">180</span>
+                    <span class="refuge-pack-price-unit">monnaie de jeu</span>
+                </div>
+
+                <a href="/tirage" class="refuge-btn-cream" style="width: 100%; max-width: 240px;">
+                    <span>Ouvrir un pack</span>
+                    <span>→</span>
+                </a>
+
+                <div style="margin-top: 0.75rem;">
+                    <a href="/tirage" style="font-size: 0.8rem; color: var(--figma-text-soft);">
+                        Raretés &amp; probabilités →
+                    </a>
+                </div>
+
+                @if (_sampleThumbnails.Count > 0)
                 {
-                    string rCss = PolaroidPrint.RarityCss(sample.Rarity);
-                    <button type="button"
-                            @onclick="() => SelectPresetAsync(sample.ScientificSubtitle)"
-                            style="display: inline-flex; align-items: center; gap: 0.4rem; background: rgba(15, 32, 22, 0.75); color: var(--figma-text); border: 1px solid var(--figma-border-strong); border-radius: 999px; padding: 0.22rem 0.65rem; font-size: 0.72rem; cursor: pointer;">
-                        <span class="polaroid-dot @rCss" style="margin: 0;"></span>
-                        <span>@sample.Name</span>
-                    </button>
-                }
-            </div>
-        }
-
-        <div style="display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap;">
-            <div style="display: flex; gap: 0.45rem; align-items: center;">
-                <select class="bioma-select" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.75rem;" @bind="_sortMode">
-                    <option value="rarity_desc">Trier : Plus rare dans la nature</option>
-                    <option value="rarity_asc">Trier : Plus abondant dans la nature</option>
-                    <option value="date_desc">Trier : Date d'observation</option>
-                </select>
-            </div>
-
-            <div style="display: flex; gap: 0.3rem;">
-                @foreach (var src in new[] { "TOUS", "iNaturalist", "GBIF" })
-                {
-                    <button type="button"
-                            class="pill-tab @(_sourceFilter == src ? "active" : "")"
-                            style="padding: 0.22rem 0.6rem; font-size: 0.71rem;"
-                            @onclick="() => _sourceFilter = src">
-                        @src
-                    </button>
-                }
-            </div>
-        </div>
-
-        @if (_searchResult != null)
-        {
-            <div style="padding: 0.55rem 0.8rem; margin-bottom: 0.9rem; border-radius: 6px; background: rgba(12, 26, 18, 0.55); border: 1px solid var(--figma-border); font-size: 0.74rem; color: var(--figma-text-soft);">
-                @_searchResult.StatusMessage
-            </div>
-
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.95rem;">
-                @foreach (var obs in FilteredObservations)
-                {
-                    string rCss = PolaroidPrint.RarityCss(obs.Rarity);
-                    <div style="background: rgba(15, 32, 22, 0.78); border: 1px solid var(--figma-border-strong); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;">
-                        <div style="height: 140px; position: relative; background: #0d1b13;">
-                            <img src="@obs.ImageUrl" alt="@obs.ScientificName" style="width: 100%; height: 100%; object-fit: cover;" />
-                            <span style="position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 4px; font-size: 0.62rem; font-weight: 700; background: @(obs.SourceApi == "GBIF" ? "#2E6F40" : "#B46914"); color: #fff;">
-                                @obs.SourceApi
-                            </span>
-                            <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.58rem; padding: 2px 7px;">
-                                @obs.RarityLabel
-                            </span>
+                    <div class="refuge-pack-mini-row">
+                        <div class="refuge-pack-mini-thumbs">
+                            @foreach (var thumb in _sampleThumbnails)
+                            {
+                                <img src="@thumb.Url" alt="@thumb.Name" />
+                            }
                         </div>
-
-                        <div style="padding: 0.75rem; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div>
-                                <div style="font-weight: 700; font-size: 0.9rem; color: var(--figma-text);">@obs.CommonName</div>
-                                <div style="font-style: italic; font-size: 0.73rem; color: var(--figma-text-soft); margin-bottom: 0.45rem;">@obs.ScientificName</div>
-
-                                <div style="font-size: 0.68rem; color: var(--figma-cream); margin-bottom: 0.3rem;">
-                                    <strong>@obs.NaturalOccurrencesCount.ToString("N0")</strong> observations · Taux Gacha <strong>@obs.DropRatePercent %</strong>
-                                </div>
-                                <div style="font-size: 0.66rem; color: var(--figma-text-muted);">
-                                    @obs.CountryOrPlace · @obs.ObservedDate · ATK @obs.BaseAttack
-                                </div>
-                            </div>
-
-                            <button type="button"
-                                    class="btn-sand"
-                                    style="margin-top: 0.65rem; padding: 0.42rem 0.65rem; font-size: 0.74rem;"
-                                    @onclick="() => SaveToBackOfficeAsync(obs)">
-                                <span>Ajouter à ma collection</span>
-                            </button>
-                        </div>
+                        <span style="font-size: 0.76rem; color: var(--figma-text-soft); line-height: 1.3;">
+                            Cartes tirées<br />au hasard.
+                        </span>
                     </div>
                 }
+
+                <div style="margin-top: 0.75rem; font-size: 0.72rem; color: var(--figma-text-muted);">
+                    3 cartes ajoutées à votre collection.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- COLONNE DROITE : VOTRE BIOME ACTIF (MODÈLE 3D RÉEL) -->
+    <div>
+        <div class="refuge-section-head">
+            <h2 class="refuge-section-title">Votre biome actif</h2>
+            <a href="/vitrine" class="refuge-section-tag" style="text-transform: none; letter-spacing: normal; font-size: 0.82rem; color: var(--figma-text-soft);">
+                Mes biomes →
+            </a>
+        </div>
+
+        @if (_activeShowcase is not null)
+        {
+            <div class="refuge-biome-stage">
+                <canvas id="@CanvasId" class="refuge-biome-canvas"></canvas>
+                <div id="@OverlayId" class="refuge-biome-overlay"></div>
+                <span class="refuge-biome-badge">Votre vitrine</span>
+            </div>
+
+            <div class="refuge-biome-footer">
+                <div>
+                    <div class="refuge-biome-title">@_activeShowcase.ActiveBiomeLabel</div>
+                    <div class="refuge-biome-meta">
+                        @DisplayedCardsCount @(DisplayedCardsCount > 1 ? "cartes exposées" : "carte exposée") · @_activeShowcase.ActiveBiomeLabel
+                    </div>
+                </div>
+
+                <a href="/vitrine" class="refuge-btn-cream">
+                    <span>Entrer dans ma vitrine</span>
+                    <span>→</span>
+                </a>
             </div>
         }
-    </section>
+        else
+        {
+            <div class="refuge-biome-stage" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem;">
+                <div style="font-family: var(--font-serif); font-size: 1.35rem; color: var(--figma-cream); margin-bottom: 0.45rem;">
+                    Aucun biome actif pour le moment
+                </div>
+                <p style="font-size: 0.82rem; color: var(--figma-text-soft); max-width: 360px; margin-bottom: 1.25rem;">
+                    Créez votre premier biome en 3D et placez-y vos cartes pour l'admirer ici en direct.
+                </p>
+                <a href="/vitrine" class="refuge-btn-cream">
+                    <span>Créer mon premier biome</span>
+                    <span>→</span>
+                </a>
+            </div>
+        }
+    </div>
+</section>
 
-    <!-- COLONNE DROITE : Catalogue Gacha & Espèces synchronisé -->
-    <section class="bioma-panel">
-        <div class="figma-section-header" style="margin-bottom: 0.75rem;">
-            <h2 class="figma-section-title">Catalogue Gacha &amp; Espèces (@FilteredCatalogCards.Count())</h2>
-            <span style="font-size: 0.72rem; color: var(--figma-gold);">Synchronisé API</span>
-        </div>
+<!-- VOS DERNIÈRES CARTES -->
+<section class="refuge-recent-strip">
+    <div style="min-width: 170px;">
+        <h2 class="refuge-section-title" style="font-size: 1.25rem;">Vos dernières cartes</h2>
+        <a href="/profil" style="font-size: 0.78rem; color: var(--figma-text-soft);">Voir la collection →</a>
+    </div>
 
-        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 1rem;">
-            @foreach (var tab in new[]
+    <div class="refuge-recent-cards">
+        @if (_recentCards.Count == 0)
+        {
+            <span style="font-size: 0.82rem; color: var(--figma-text-muted);">
+                Aucune carte obtenue pour l'instant. Ouvrez un pack pour commencer votre collection !
+            </span>
+        }
+        else
+        {
+            @foreach (var card in _recentCards)
             {
-                ("ALL", $"Toutes ({_savedCards.Count})", ""),
-                ("Legendaire", $"Légendaire ({_savedCards.Count(c => c.Rarity == CardRarity.Legendaire)})", "legendaire"),
-                ("Rare", $"Rare ({_savedCards.Count(c => c.Rarity == CardRarity.Rare)})", "rare"),
-                ("PeuCommune", $"Peu commune ({_savedCards.Count(c => c.Rarity == CardRarity.PeuCommune)})", "peu-commune"),
-                ("Commune", $"Commune ({_savedCards.Count(c => c.Rarity == CardRarity.Commune)})", "commune")
-            })
-            {
-                <button type="button"
-                        class="pill-tab @(_catalogRarityFilter == tab.Item1 ? "active" : "")"
-                        style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.65rem; font-size: 0.72rem;"
-                        @onclick="() => _catalogRarityFilter = tab.Item1">
-                    @if (!string.IsNullOrEmpty(tab.Item3))
-                    {
-                        <span class="polaroid-dot @tab.Item3" style="margin: 0;"></span>
-                    }
-                    <span>@tab.Item2</span>
-                </button>
+                <a href="/profil" class="refuge-recent-item">
+                    <img src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
+                    <div>
+                        <div class="refuge-recent-name">@card.CommonName</div>
+                        <div class="refuge-recent-meta">@card.RarityLabel · @card.BiomeLabel</div>
+                    </div>
+                </a>
             }
-        </div>
+        }
+    </div>
+</section>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 0.9rem; max-height: 700px; overflow-y: auto; padding-right: 0.25rem;">
-            @foreach (var card in FilteredCatalogCards)
-            {
-                <PolaroidCard Card="card" OnSelect="(c) => SelectPresetAsync(c.ScientificSubtitle)" />
-            }
+<!-- BARRE D'ACTIONS RAPIDES -->
+<section class="refuge-actions-bar">
+    <a href="/quiz" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">QUIZ</div>
+            <div class="refuge-action-title">Répondre au quiz</div>
         </div>
-    </section>
-</div>
+        <span>→</span>
+    </a>
+
+    <a href="/combat" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">BOSS ANIMAL · PvE</div>
+            <div class="refuge-action-title">Jouer en solo</div>
+        </div>
+        <span>→</span>
+    </a>
+
+    <a href="/laboratoire" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">LABORATOIRE</div>
+            <div class="refuge-action-title">Créer un hybride</div>
+        </div>
+        <span>→</span>
+    </a>
+</section>
+
+<footer class="refuge-footer">
+    <span>BIOMA · Collection d'animaux et de plantes</span>
+    <a href="/explorateur" style="color: var(--figma-text-soft);">Photographies &amp; attributions (Explorateur) →</a>
+</footer>
 
 @code {
-    private string _searchQuery = "Panthera uncia";
-    private string _sourceFilter = "TOUS";
-    private string _sortMode = "rarity_desc";
-    private string _catalogRarityFilter = "ALL";
-    private bool _isLoading;
-    private string? _notification;
+    private const string CanvasId = "bioma-refuge-biome-canvas";
+    private const string OverlayId = "bioma-refuge-biome-overlay";
 
-    private ApiSearchResultDto? _searchResult;
-    private List<CardDto> _savedCards = new();
+    private ShowcaseViewDto? _activeShowcase;
+    private List<PlayerCardDto> _recentCards = new();
+    private List<(string Name, string Url)> _sampleThumbnails = new();
+    private bool _jsInitialized;
+    private bool _needsJsInit;
 
-    private IEnumerable<ExternalObservationDto> FilteredObservations
-    {
-        get
-        {
-            var query = _searchResult?.Observations.AsEnumerable() ?? Enumerable.Empty<ExternalObservationDto>();
+    private int SpeciesCount => Session.CurrentProfile?.Stats.UniqueSpeciesCount ?? 0;
+    private int SpecimensCount => Session.CurrentProfile?.Stats.TotalCardsOwned ?? 0;
+    private int DisplayedCardsCount => _activeShowcase?.Pedestals.Count(p => p.DisplayedCard is not null) ?? 0;
 
-            if (_sourceFilter != "TOUS")
-            {
-                query = query.Where(o => o.SourceApi.Equals(_sourceFilter, StringComparison.OrdinalIgnoreCase));
-            }
+    private string PackCoverImageUrl =>
+        _sampleThumbnails.FirstOrDefault().Url
+        ?? _activeShowcase?.ActivePreviewImageUrl
+        ?? "/models/biomes/BiomeSapins.png";
 
-            return _sortMode switch
-            {
-                "rarity_asc" => query.OrderBy(o => o.Rarity).ThenByDescending(o => o.NaturalOccurrencesCount),
-                "date_desc"  => query.OrderByDescending(o => o.ObservedDate),
-                _            => query.OrderByDescending(o => o.Rarity).ThenBy(o => o.NaturalOccurrencesCount)
-            };
-        }
-    }
-
-    private IEnumerable<CardDto> FilteredCatalogCards =>
-        _catalogRarityFilter == "ALL" || !Enum.TryParse<CardRarity>(_catalogRarityFilter, out var r)
-            ? _savedCards
-            : _savedCards.Where(c => c.Rarity == r);
-
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Session.OnChange += HandleSessionChanged;
+        await LoadDashboardDataAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_activeShowcase is not null && _needsJsInit)
+        {
+            _needsJsInit = false;
+            try
+            {
+                bool ok = await JS.InvokeAsync<bool>(
+                    "BiomaVitrine3D.init",
+                    CanvasId,
+                    OverlayId,
+                    null,
+                    BuildJsSceneState());
+                _jsInitialized = ok;
+                if (ok)
+                {
+                    await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", CanvasId, new { autoRotate = true });
+                }
+            }
+            catch
+            {
+                _jsInitialized = false;
+            }
+        }
     }
 
     private void HandleSessionChanged()
     {
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    public void Dispose()
-    {
-        Session.OnChange -= HandleSessionChanged;
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        _savedCards = await BiodiversityService.GetSavedCardsAsync();
-        await ExecuteSearchAsync();
-    }
-
-    private async Task SelectPresetAsync(string presetQuery)
-    {
-        _searchQuery = presetQuery;
-        await ExecuteSearchAsync();
-    }
-
-    private async Task ExecuteSearchAsync()
-    {
-        _isLoading = true;
-        try
+        _ = InvokeAsync(async () =>
         {
-            _searchResult = await BiodiversityService.SearchApisAsync(_searchQuery, limitPerSource: 3);
-        }
-        finally
-        {
-            _isLoading = false;
-        }
+            await DisposeJsCanvasAsync();
+            await LoadDashboardDataAsync();
+            StateHasChanged();
+        });
     }
 
-    private async Task SaveToBackOfficeAsync(ExternalObservationDto obs)
+    private async Task LoadDashboardDataAsync()
     {
-        var saved = await BiodiversityService.SaveObservationToBackOfficeAsync(obs, Session.CurrentProfile?.Id);
-        _savedCards = await BiodiversityService.GetSavedCardsAsync();
-        if (Session.CurrentProfile is not null)
+        var inventory = Session.CurrentProfile?.Inventory ?? new List<PlayerCardDto>();
+        _recentCards = inventory
+            .OrderByDescending(c => c.AcquiredAt)
+            .Take(4)
+            .ToList();
+
+        var thumbs = inventory
+            .Where(c => !string.IsNullOrWhiteSpace(c.ImageUrl))
+            .Take(2)
+            .Select(c => (c.CommonName, c.ImageUrl))
+            .ToList();
+
+        if (thumbs.Count < 2)
         {
-            var refreshed = await UserService.GetProfileWithInventoryAsync(Session.CurrentProfile.Id);
-            if (refreshed is not null)
+            var catalog = await BiodiversityService.GetSavedCardsAsync();
+            foreach (var c in catalog.Where(c => !string.IsNullOrWhiteSpace(c.ImageUrl)))
             {
-                Session.SetSession(refreshed);
+                if (thumbs.Count >= 2) break;
+                if (thumbs.All(t => t.ImageUrl != c.ImageUrl))
+                {
+                    thumbs.Add((c.Name, c.ImageUrl));
+                }
             }
-            _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée à l'inventaire de {Session.CurrentProfile.Username} et synchronisée sur Supabase.";
+        }
+        _sampleThumbnails = thumbs;
+
+        var overview = await ShowcaseService.GetPlayerBiomesOverviewAsync(Session.PlayerId);
+        var activeBiome = overview.CreatedBiomes.FirstOrDefault();
+        if (activeBiome is not null)
+        {
+            _activeShowcase = await ShowcaseService.GetPlayerShowcaseAsync(Session.PlayerId, activeBiome.Biome);
+            _needsJsInit = _activeShowcase is not null;
         }
         else
         {
-            _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée au catalogue Supabase.";
+            _activeShowcase = null;
+            _needsJsInit = false;
         }
+    }
+
+    private object BuildJsSceneState() => new
+    {
+        glbUrl = _activeShowcase?.IsActiveBiomeAvailable == true ? _activeShowcase.ActiveGlbModelUrl : null,
+        selectedSlotIndex = -1,
+        placementMode = false,
+        pedestals = _activeShowcase?.Pedestals.Select(p => new
+        {
+            localSlotIndex = p.LocalSlotIndex,
+            slotLabel = p.SlotLabel,
+            positionX = p.PositionX,
+            positionY = p.PositionY,
+            positionZ = p.PositionZ,
+            displayedCard = p.DisplayedCard is null ? null : new
+            {
+                id = p.DisplayedCard.Id,
+                commonName = p.DisplayedCard.CommonName,
+                scientificName = p.DisplayedCard.ScientificName,
+                rarity = p.DisplayedCard.Rarity,
+                rarityLabel = p.DisplayedCard.RarityLabel,
+                biomeLabel = p.DisplayedCard.BiomeLabel,
+                imageUrl = p.DisplayedCard.ImageUrl,
+                currentAttack = p.DisplayedCard.CurrentAttack,
+                currentDefense = p.DisplayedCard.CurrentDefense,
+                currentSpeed = p.DisplayedCard.CurrentSpeed,
+                level = p.DisplayedCard.Level,
+                stage = p.DisplayedCard.Stage
+            }
+        }).ToList()
+    };
+
+    private async Task DisposeJsCanvasAsync()
+    {
+        if (!_jsInitialized) return;
+        _jsInitialized = false;
+        try
+        {
+            await JS.InvokeVoidAsync("BiomaVitrine3D.dispose", CanvasId);
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.OnChange -= HandleSessionChanged;
+        await DisposeJsCanvasAsync();
     }
 }

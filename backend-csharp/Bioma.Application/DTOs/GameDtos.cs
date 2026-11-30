@@ -63,5 +63,6 @@ public record CardDto(
     int BaseDefense = 35,
     int BaseSpeed = 45,
     BiomeType Biome = BiomeType.Taiga,
-    string BiomeLabel = "Forêt de Sapins (Taïga)"
+    string BiomeLabel = "Forêt de Sapins (Taïga)",
+    string ObservationSource = "Estimation"
 );

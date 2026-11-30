@@ -29,12 +29,17 @@ builder.Services.AddCors(options =>
         policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
 });
 
+if (!builder.Environment.IsDevelopment() && Environment.GetEnvironmentVariable("BIOMA_SIGNING_KEY") is not { Length: >= 32 })
+    throw new InvalidOperationException("Set BIOMA_SIGNING_KEY to a deployment secret of at least 32 characters.");
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BiomaDbContext>();
-    await BiomaDbSeeder.SeedAsync(db);
+    await BiomaDbSeeder.SeedAsync(db, builder.Environment.IsDevelopment() && db.Database.IsSqlite()
+        && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BIOMA_DEMO_PASSWORD")),
+        builder.Configuration["Database:SyncCatalogue"] != "false");
 }
 
 app.UseCors();
@@ -57,58 +62,34 @@ app.MapGet("/health", async (BiomaDbContext db) => Results.Ok(new
     connectors = new[] { "GBIF API v1", "iNaturalist API v1" }
 }));
 
-app.MapGet("/api/database/status", async (BiomaDbContext db) =>
+app.UseRouting();
+app.Use(async (context, next) =>
 {
-    var players = await db.Players
-        .Include(p => p.InventoryCards)
-            .ThenInclude(pc => pc.SpeciesCard)
-        .Select(p => new
-        {
-            p.Id,
-            p.Username,
-            p.Email,
-            p.Level,
-            p.ExperiencePoints,
-            p.VirtualCurrency,
-            p.Energy,
-            p.EloRating,
-            p.TotalVictories,
-            p.TotalDefeats,
-            p.PushNotificationsEnabled,
-            Cards = p.InventoryCards.Select(pc => new
-            {
-                pc.Id,
-                Species = pc.SpeciesCard != null ? pc.SpeciesCard.CommonName : "",
-                ScientificName = pc.SpeciesCard != null ? pc.SpeciesCard.ScientificName : "",
-                pc.CustomNickname,
-                pc.Level,
-                pc.ExperiencePoints,
-                Stage = pc.Stage.ToString(),
-                State = pc.State.ToString(),
-                pc.IsInActiveDeck,
-                pc.CurrentAttack,
-                pc.CurrentDefense,
-                pc.CurrentSpeed,
-                pc.PolaroidFinish,
-                pc.ObtainedVia
-            })
-        })
-        .ToListAsync();
-
-    return Results.Ok(new
+    var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
+    if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register")
+        || (action.ControllerName == "BiomaControllers" && HttpMethods.IsGet(context.Request.Method)))
     {
-        provider = db.Database.ProviderName,
-        tables = new[]
-        {
-            "Players", "SpeciesCards", "PlayerCards", "CaptureAttempts",
-            "BiodiversityHotspots", "ExpeditionMissions", "BiologyQuizQuestions",
-            "QuizAttempts", "GachaPulls", "LaboratoryFusions", "AuctionListings",
-            "AuctionBids", "Friendships", "TradeOffers", "BattleMatches", "ShowcasePedestals"
-        },
-        players
-    });
+        await next();
+        return;
+    }
+    string authorization = context.Request.Headers.Authorization.ToString();
+    if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+        || !UserProfileService.ValidateAuthToken(authorization[7..], out var owner, out _))
+    {
+        context.Response.StatusCode = 401;
+        return;
+    }
+    if (context.Request.RouteValues["playerId"] is { } id && Guid.Parse(id.ToString()!) != owner)
+    {
+        context.Response.StatusCode = 403;
+        return;
+    }
+    if (context.Request.RouteValues.ContainsKey("playerId"))
+        context.Request.RouteValues["playerId"] = owner.ToString();
+    context.User = new(new System.Security.Claims.ClaimsIdentity(
+        [new(System.Security.Claims.ClaimTypes.NameIdentifier, owner.ToString())], "Bearer"));
+    await next();
 });
-
 app.MapControllers();
 
 app.Run();

@@ -13,7 +13,7 @@
     <div>
         <h1 class="bioma-title">Mon Deck &amp; Mon Inventaire</h1>
         <p class="bioma-subtitle">
-            Consultez toutes vos cartes possédées, composez votre Deck actif et synchronisez votre profil sur Supabase.
+            Consultez toutes vos cartes possédées, composez votre Deck actif et synchronisez votre profil en base.
         </p>
     </div>
 
@@ -21,7 +21,7 @@
         @if (Session.CurrentProfile is not null)
         {
             <span class="bioma-currency-pill" style="border-color: rgba(104, 197, 135, 0.45); color: #68C587;">
-                Synchronisé Supabase (@Session.CurrentProfile.LastCloudSyncAt.ToLocalTime().ToString("HH:mm:ss"))
+                Sauvegardé (@Session.CurrentProfile.LastCloudSyncAt.ToLocalTime().ToString("HH:mm:ss"))
             </span>
         }
         <a href="/tirage" class="btn-sand" style="width: auto; padding: 0.55rem 1.15rem;">
@@ -40,23 +40,6 @@
 
 @if (Session.CurrentProfile is null)
 {
-    <section class="bioma-panel" style="margin-bottom: 1.5rem;">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
-            <div>
-                <div style="font-weight: 700; font-size: 0.95rem; color: var(--figma-cream);">Accès rapide aux comptes explorateurs</div>
-                <div style="font-size: 0.78rem; color: var(--figma-text-soft);">Sélectionnez un compte pour consulter son Deck et son inventaire :</div>
-            </div>
-            <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-                <button type="button" class="btn-sand" style="width: auto;" @onclick='() => QuickLoginAsync("Ian")'>
-                    <span>Continuer en tant que Ian</span>
-                </button>
-                <button type="button" class="btn-outline" style="width: auto;" @onclick='() => QuickLoginAsync("Arfaoumo")'>
-                    <span>Continuer en tant que Arfaoumo</span>
-                </button>
-            </div>
-        </div>
-    </section>
-
     <div class="refuge-grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">
         <section class="bioma-panel">
             <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Se connecter</h2>
@@ -91,7 +74,7 @@
                     <input type="password" class="bioma-input" @bind="_regPassword" placeholder="Ex : Bioma2026!" />
                 </div>
                 <button class="btn-outline" style="width: 100%;" @onclick="ExecuteRegisterAsync" disabled="@_isSubmitting">
-                    <span>@(_isSubmitting ? "Création..." : "Créer mon profil sur Supabase")</span>
+                    <span>@(_isSubmitting ? "Création..." : "Créer mon profil en base")</span>
                 </button>
             </div>
         </section>
@@ -134,6 +117,14 @@ else
                         </button>
                     }
                 </div>
+
+                <button type="button"
+                        class="btn-outline"
+                        style="padding: 0.42rem 0.85rem; font-size: 0.76rem; border-color: @(profile.PushNotificationsEnabled ? "rgba(104, 197, 135, 0.55)" : "var(--figma-border-strong)"); color: @(profile.PushNotificationsEnabled ? "#68C587" : "var(--figma-text-muted)");"
+                        @onclick="TogglePushNotificationsAsync"
+                        title="Activer ou désactiver les notifications push">
+                    <span>Notifications : @(profile.PushNotificationsEnabled ? "Activées" : "Désactivées")</span>
+                </button>
 
                 <button type="button" class="btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.76rem;" @onclick="LogoutAsync">
                     <span>Changer de compte</span>
@@ -258,21 +249,29 @@ else
                 @foreach (var card in displayedCards)
                 {
                     string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
+                    bool isGoldFinish = card.PolaroidFinish.Equals("Or", StringComparison.OrdinalIgnoreCase);
                     <div class="polaroid-card rarity-border-@rCss @(card.IsInActiveDeck ? "selected" : "")"
-                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between;">
+                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between; @(isGoldFinish ? "box-shadow: 0 0 0 2px #DEB861, 0 10px 24px rgba(222, 184, 97, 0.25);" : "")">
                         <div>
                             <div class="polaroid-photo-wrap">
                                 <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
                                 <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.56rem; padding: 2px 7px;">
                                     @card.RarityLabel
                                 </span>
+                                <span style="position: absolute; bottom: 6px; left: 6px; background: @(card.Stage == "Adulte" ? "rgba(222, 184, 97, 0.95)" : "rgba(17, 36, 27, 0.85)"); color: @(card.Stage == "Adulte" ? "#15291E" : "#F5F1E6"); font-size: 0.56rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                                    Niv. @card.Level · @card.Stage
+                                </span>
                             </div>
 
                             <div class="polaroid-name" title="@card.CommonName">@card.CommonName</div>
                             <div class="polaroid-scientific" title="@card.ScientificName">@card.ScientificName</div>
 
-                            <div style="font-size: 0.62rem; color: #3D5647; margin-bottom: 0.4rem; font-weight: 600;">
-                                @card.NaturalOccurrencesCount.ToString("N0") obs. · ATK @card.CurrentAttack · DEF @card.CurrentDefense
+                            <div style="font-size: 0.62rem; color: #3D5647; margin-bottom: 0.3rem; font-weight: 600;">
+                                @card.NaturalOccurrencesCount.ToString("N0") (@card.ObservationSource) obs. · ATK @card.CurrentAttack · DEF @card.CurrentDefense
+                            </div>
+
+                            <div style="font-size: 0.6rem; color: #4A6654; margin-bottom: 0.4rem;">
+                                XP : @card.ExperiencePoints pts · Finition @card.PolaroidFinish
                             </div>
 
                             <div class="polaroid-footer" style="margin-bottom: 0.5rem;">
@@ -284,16 +283,57 @@ else
                             </div>
                         </div>
 
-                        <button type="button"
-                                @onclick="() => ToggleDeckStatusAsync(card.Id)"
-                                style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 5px; border: none; font-size: 0.73rem; font-weight: 700; cursor: pointer; background: @(card.IsInActiveDeck ? "#1E3B2B" : "#DEB861"); color: @(card.IsInActiveDeck ? "#F5F1E6" : "#15291E");">
-                            @(card.IsInActiveDeck ? "Dans le Deck (Retirer)" : "Équiper dans le Deck")
-                        </button>
+                        <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+                            <div style="display: flex; gap: 0.35rem;">
+                                <button type="button"
+                                        @onclick="() => GiveCareAsync(card.Id)"
+                                        style="flex: 1; padding: 0.38rem 0.45rem; border-radius: 5px; border: 1px solid #2D5A3F; font-size: 0.68rem; font-weight: 700; cursor: pointer; background: #EAE1CA; color: #15291E;">
+                                    Soigner (+35 XP · 25 cr.)
+                                </button>
+                                <button type="button"
+                                        @onclick="() => _inspectedCard = card"
+                                        style="padding: 0.38rem 0.55rem; border-radius: 5px; border: 1px solid #2D5A3F; font-size: 0.68rem; font-weight: 700; cursor: pointer; background: #F6F2E7; color: #15291E;">
+                                    Fiche bio
+                                </button>
+                            </div>
+                            <button type="button"
+                                    @onclick="() => ToggleDeckStatusAsync(card.Id)"
+                                    style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 5px; border: none; font-size: 0.73rem; font-weight: 700; cursor: pointer; background: @(card.IsInActiveDeck ? "#1E3B2B" : "#DEB861"); color: @(card.IsInActiveDeck ? "#F5F1E6" : "#15291E");">
+                                @(card.IsInActiveDeck ? "Dans le Deck (Retirer)" : "Équiper dans le Deck")
+                            </button>
+                        </div>
                     </div>
                 }
             </div>
         }
     </section>
+
+    @if (_inspectedCard is not null)
+    {
+        <div style="position: fixed; inset: 0; background: rgba(8, 18, 12, 0.78); backdrop-filter: blur(6px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem;"
+             @onclick="() => _inspectedCard = null">
+            <div class="bioma-panel" style="max-width: 520px; width: 100%; padding: 1.5rem;" @onclick:stopPropagation="true">
+                <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1rem;">
+                    <div>
+                        <h3 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-text);">@_inspectedCard.CommonName</h3>
+                        <div style="font-style: italic; font-size: 0.82rem; color: var(--figma-text-soft);">@_inspectedCard.ScientificName · @_inspectedCard.Family</div>
+                    </div>
+                    <button type="button" class="btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.75rem;" @onclick="() => _inspectedCard = null">Fermer</button>
+                </div>
+
+                <img src="@_inspectedCard.ImageUrl" alt="@_inspectedCard.CommonName" style="width: 100%; height: 210px; object-fit: cover; border-radius: 6px; margin-bottom: 1rem;" />
+
+                <p style="font-size: 0.85rem; color: var(--figma-text); line-height: 1.55; margin-bottom: 0.75rem;">
+                    @_inspectedCard.BiologicalDescription
+                </p>
+                <p style="font-size: 0.8rem; color: var(--figma-text-soft); margin-bottom: 1rem;">
+                    <strong>Habitat :</strong> @_inspectedCard.HabitatDescription<br />
+                    <strong>Poids moyen :</strong> @_inspectedCard.WeightKg.ToString("0.0") kg · <strong>Stade :</strong> @_inspectedCard.Stage (Niv. @_inspectedCard.Level, @_inspectedCard.ExperiencePoints XP)<br />
+                    <strong>Combat :</strong> ATK @_inspectedCard.CurrentAttack · DEF @_inspectedCard.CurrentDefense · VIT @_inspectedCard.CurrentSpeed
+                </p>
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -312,6 +352,7 @@ else
     private bool _isSubmitting;
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
+    private PlayerCardDto? _inspectedCard;
 
     protected override void OnInitialized()
     {
@@ -326,18 +367,6 @@ else
     public void Dispose()
     {
         Session.OnChange -= HandleSessionChanged;
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        if (Session.CurrentProfile is null)
-        {
-            var defaultProfile = await UserService.GetProfileWithInventoryAsync(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
-            if (defaultProfile is not null)
-            {
-                Session.SetSession(defaultProfile);
-            }
-        }
     }
 
     private static BotanicalEmblem[] GetBotanicalEmblems(string username) =>
@@ -357,18 +386,6 @@ else
     private static string BuildVectorIconSvg(string innerSvgContent, string bgColorHex, string ringColorHex) =>
         $"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><circle cx='80' cy='80' r='77' fill='{bgColorHex}' stroke='{ringColorHex}' stroke-width='3'/>{innerSvgContent}</svg>";
 
-    private async Task QuickLoginAsync(string username)
-    {
-        var res = await UserService.RestoreProgressionFromCloudAsync(username);
-        if (res.Success && res.Profile is not null)
-        {
-            Session.SetSession(res.Profile, res.AuthToken);
-            await SaveSessionToBrowserAsync(res.Profile.Id);
-            _feedbackSuccess = true;
-            _feedbackMessage = $"Connecté en tant que {res.Profile.Username} (synchronisé avec Supabase PostgreSQL).";
-        }
-    }
-
     private async Task ExecuteLoginAsync()
     {
         _isSubmitting = true;
@@ -377,10 +394,10 @@ else
             var res = await UserService.LoginAsync(new LoginRequestDto(_loginIdentifier.Trim(), _loginPassword));
             _feedbackSuccess = res.Success;
             _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null)
+            if (res.Success && res.Profile is not null && res.AuthToken is not null)
             {
                 Session.SetSession(res.Profile, res.AuthToken);
-                await SaveSessionToBrowserAsync(res.Profile.Id);
+                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
                 _loginPassword = string.Empty;
             }
         }
@@ -398,10 +415,10 @@ else
             var res = await UserService.RegisterAsync(new RegisterUserRequestDto(_regUsername.Trim(), _regEmail.Trim(), _regPassword));
             _feedbackSuccess = res.Success;
             _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null)
+            if (res.Success && res.Profile is not null && res.AuthToken is not null)
             {
                 Session.SetSession(res.Profile, res.AuthToken);
-                await SaveSessionToBrowserAsync(res.Profile.Id);
+                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
                 _regUsername = string.Empty;
                 _regEmail = string.Empty;
                 _regPassword = string.Empty;
@@ -416,7 +433,7 @@ else
     private async Task LogoutAsync()
     {
         Session.ClearSession();
-        try { await LocalStorage.DeleteAsync("bioma_cloud_player_id"); } catch { }
+        await LocalStorage.DeleteAsync("bioma_session");
         _feedbackSuccess = true;
         _feedbackMessage = "Vous êtes déconnecté. Choisissez un compte ci-dessous.";
     }
@@ -429,7 +446,7 @@ else
         {
             Session.SetSession(updated);
             _feedbackSuccess = true;
-            _feedbackMessage = "Avatar mis à jour et synchronisé sur Supabase PostgreSQL.";
+            _feedbackMessage = "Avatar mis à jour et synchronisé en base.";
         }
     }
 
@@ -443,8 +460,32 @@ else
         }
     }
 
-    private async Task SaveSessionToBrowserAsync(Guid playerId)
+    private async Task TogglePushNotificationsAsync()
     {
-        try { await LocalStorage.SetAsync("bioma_cloud_player_id", playerId); } catch { }
+        if (Session.CurrentProfile is null) return;
+        var updated = await UserService.UpdatePushNotificationsAsync(
+            Session.CurrentProfile.Id,
+            !Session.CurrentProfile.PushNotificationsEnabled);
+        if (updated is not null)
+        {
+            Session.SetSession(updated);
+            _feedbackSuccess = true;
+            _feedbackMessage = updated.PushNotificationsEnabled
+                ? "Notifications push activées."
+                : "Notifications push désactivées.";
+        }
     }
+
+    private async Task GiveCareAsync(Guid playerCardId)
+    {
+        if (Session.CurrentProfile is null) return;
+        var res = await UserService.GiveDailyCareAsync(Session.CurrentProfile.Id, playerCardId);
+        _feedbackSuccess = res.Success;
+        _feedbackMessage = res.Message;
+        if (res.Profile is not null)
+        {
+            Session.SetSession(res.Profile);
+        }
+    }
+
 }

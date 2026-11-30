@@ -51,6 +51,10 @@ else if (!_dailyStatus.CanPlayToday && _currentQuestion is null && _lastResult i
             SESSION QUOTIDIENNE TERMINÉE (@_dailyStatus.QuestionsAnsweredToday / @_dailyStatus.DailyMaxQuestions)
         </div>
 
+        @if (Bioma.Infrastructure.Data.BiomaDbSeeder.IsDemoPlayer(Session.PlayerId))
+        {
+            <button class="btn-outline" @onclick="ResetDemoAsync">Rejouer la démonstration</button>
+        }
         <h2 style="font-family: var(--font-serif); font-size: 1.85rem; margin-bottom: 0.45rem;">
             Rendez-vous demain pour un nouveau Quiz
         </h2>
@@ -86,9 +90,6 @@ else if (!_dailyStatus.CanPlayToday && _currentQuestion is null && _lastResult i
             <a href="/tirage" class="btn-sand" style="width: auto; padding: 0.65rem 1.3rem;">
                 <span>Dépenser mes crédits au Tirage</span>
             </a>
-            <button type="button" class="btn-outline" @onclick="ResetDailyQuotaForDemoAsync">
-                <span>Réinitialiser le quota quotidien (Mode Démo)</span>
-            </button>
         </div>
     </section>
 }
@@ -142,7 +143,7 @@ else if (!_hasStartedQuiz && _currentQuestion is null && _lastResult is null)
                     @_dailyStatus.QuestionsAnsweredToday / @_dailyStatus.DailyMaxQuestions faites
                 </div>
                 <div style="font-size: 0.74rem; color: var(--figma-text-muted); line-height: 1.4;">
-                    Session quotidienne unique renouvelée chaque jour à minuit.
+                    Session quotidienne unique renouvelée chaque jour à minuit UTC.
                 </div>
             </div>
         </div>
@@ -157,7 +158,7 @@ else if (!_hasStartedQuiz && _currentQuestion is null && _lastResult is null)
 }
 else if (_currentQuestion is not null)
 {
-    string rarityCss = PolaroidPrint.RarityCss(_currentQuestion.SpeciesRarity);
+    string rarityCss = _lastResult is null ? "" : PolaroidPrint.RarityCss(_currentQuestion.SpeciesRarity);
     double percentRemaining = Math.Clamp((_remainingSeconds / _currentQuestion.TimeLimitSeconds) * 100.0, 0, 100);
     string timerColor = _remainingSeconds <= 3.5
         ? "#EF4444"
@@ -193,7 +194,7 @@ else if (_currentQuestion is not null)
                         </span>
                     </div>
                     <div style="font-size: 0.74rem; color: var(--figma-text-soft); margin-top: 0.2rem;">
-                        Famille : @_lastResult.CatalogueCard.FamilyName · @_lastResult.CatalogueCard.NaturalOccurrencesCount.ToString("N0") observations mondiales · ATK @_lastResult.CatalogueCard.BaseAttack
+                        Famille : @_lastResult.CatalogueCard.FamilyName · @_lastResult.CatalogueCard.NaturalOccurrencesCount.ToString("N0") (@_lastResult.CatalogueCard.ObservationSource) observations mondiales · ATK @_lastResult.CatalogueCard.BaseAttack
                     </div>
                 </div>
             }
@@ -304,9 +305,6 @@ else if (_currentQuestion is not null)
                             <button type="button" class="btn-sand" style="width: auto; padding: 0.55rem 1.2rem;" @onclick="FinishDailySessionView">
                                 <span>Voir mon bilan quotidien</span>
                             </button>
-                            <button type="button" class="btn-outline" style="width: auto; padding: 0.55rem 1rem;" @onclick="ResetDailyQuotaForDemoAsync">
-                                <span>Rejouer une session (Mode Démo)</span>
-                            </button>
                         </div>
                     }
                 </div>
@@ -356,7 +354,6 @@ else if (_currentQuestion is not null)
 }
 
 @code {
-    private static readonly Guid DefaultDemoPlayerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
     private QuizDailyStatusDto? _dailyStatus;
     private QuizQuestionViewDto? _currentQuestion;
@@ -364,23 +361,16 @@ else if (_currentQuestion is not null)
     private double _remainingSeconds = 12.0;
     private bool _isSubmitting;
     private bool _hasStartedQuiz;
-    private System.Threading.Timer? _countdownTimer;
-    private DateTimeOffset _questionStartedLocal;
+    private CancellationTokenSource? _countdown;
+    private bool _starting;
+    private bool _disposed;
 
-    private Guid ActivePlayerId => Session.CurrentProfile?.Id ?? DefaultDemoPlayerId;
+    private Guid ActivePlayerId => Session.PlayerId;
 
     protected override async Task OnInitializedAsync()
     {
-        if (Session.CurrentProfile is null)
-        {
-            var profile = await UserService.GetProfileWithInventoryAsync(DefaultDemoPlayerId);
-            if (profile is not null)
-            {
-                Session.SetSession(profile);
-            }
-        }
-
         await LoadStatusOnlyAsync();
+        if (_dailyStatus?.HasActiveQuestion == true) await StartQuizSession();
     }
 
     private async Task LoadStatusOnlyAsync()
@@ -398,35 +388,42 @@ else if (_currentQuestion is not null)
 
     private async Task StartNextQuestionAsync()
     {
-        StopTimer();
-        _lastResult = null;
-        _isSubmitting = false;
-
-        _currentQuestion = await QuizService.StartRandomCatalogueQuestionAsync(ActivePlayerId);
-        if (_currentQuestion is not null)
+        if (_starting || _disposed) return;
+        _starting = true;
+        try
         {
-            _remainingSeconds = _currentQuestion.TimeLimitSeconds;
-            _questionStartedLocal = DateTimeOffset.UtcNow;
-
-            _countdownTimer = new System.Threading.Timer(async _ =>
+            StopTimer();
+            _lastResult = null;
+            _currentQuestion = await QuizService.StartRandomCatalogueQuestionAsync(ActivePlayerId);
+            if (_disposed || _currentQuestion == null)
             {
-                if (_currentQuestion is null || _lastResult is not null || _isSubmitting) return;
-
-                double elapsed = (DateTimeOffset.UtcNow - _questionStartedLocal).TotalSeconds;
-                double left = Math.Max(0.0, _currentQuestion.TimeLimitSeconds - elapsed);
-                _remainingSeconds = Math.Round(left, 1);
-
-                if (_remainingSeconds <= 0.0)
-                {
-                    StopTimer();
-                    await InvokeAsync(async () => await SubmitChoiceAsync(-1));
-                }
-                else
-                {
-                    await InvokeAsync(StateHasChanged);
-                }
-            }, null, 200, 200);
+                _hasStartedQuiz = false;
+                if (!_disposed) await LoadStatusOnlyAsync();
+                return;
+            }
+            _countdown = new CancellationTokenSource();
+            _ = CountDownAsync(_currentQuestion.DeadlineUtc, _countdown.Token);
         }
+        finally { _starting = false; }
+    }
+
+    private async Task CountDownAsync(DateTimeOffset deadline, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                _remainingSeconds = Math.Max(0, (deadline - DateTimeOffset.UtcNow).TotalSeconds);
+                if (_remainingSeconds <= 0)
+                {
+                    await SubmitChoiceAsync(-1);
+                    return;
+                }
+                StateHasChanged();
+                await Task.Delay(100, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     private async Task SubmitChoiceAsync(int choiceIndex)
@@ -467,22 +464,23 @@ else if (_currentQuestion is not null)
         _hasStartedQuiz = false;
     }
 
-    private async Task ResetDailyQuotaForDemoAsync()
+    private async Task ResetDemoAsync()
     {
-        StopTimer();
+        await QuizService.ResetDemoAsync(Session.PlayerId);
         _hasStartedQuiz = false;
-        await QuizService.ResetDailyQuotaForDemoAsync(ActivePlayerId);
         await LoadStatusOnlyAsync();
     }
 
     private void StopTimer()
     {
-        _countdownTimer?.Dispose();
-        _countdownTimer = null;
+        _countdown?.Cancel();
+        _countdown?.Dispose();
+        _countdown = null;
     }
 
     public void Dispose()
     {
+        _disposed = true;
         StopTimer();
     }
 }

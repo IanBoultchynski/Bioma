@@ -7,7 +7,11 @@ namespace Bioma.Client;
 /// </summary>
 public class UserSessionState
 {
-    public UserProfileDto? CurrentProfile { get; private set; }
+    private UserProfileDto? _profile;
+    public UserProfileDto? CurrentProfile => _profile != null &&
+        Bioma.Infrastructure.Services.UserProfileService.ValidateAuthToken(AuthToken ?? "", out var owner, out _)
+        && owner == _profile.Id ? _profile : null;
+    public Guid PlayerId => CurrentProfile?.Id ?? throw new UnauthorizedAccessException();
     public string? AuthToken { get; private set; }
 
     public bool IsAuthenticated => CurrentProfile is not null;
@@ -16,7 +20,9 @@ public class UserSessionState
 
     public void SetSession(UserProfileDto profile, string? token = null)
     {
-        CurrentProfile = profile;
+        if (!Bioma.Infrastructure.Services.UserProfileService.ValidateAuthToken(token ?? AuthToken ?? "", out var owner, out _)
+            || owner != profile.Id) throw new UnauthorizedAccessException();
+        _profile = profile;
         if (token is not null)
         {
             AuthToken = token;
@@ -26,7 +32,7 @@ public class UserSessionState
 
     public void ClearSession()
     {
-        CurrentProfile = null;
+        _profile = null;
         AuthToken = null;
         OnChange?.Invoke();
     }

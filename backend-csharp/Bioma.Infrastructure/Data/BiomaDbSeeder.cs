@@ -16,12 +16,14 @@ namespace Bioma.Infrastructure.Data;
 /// </summary>
 public static class BiomaDbSeeder
 {
-    public const string DefaultPassword = "Bioma2026!";
 
     /// <summary>
     /// Liste des taxons scientifiques à synchroniser dynamiquement depuis l'API iNaturalist / GBIF.
     /// Aucune photo ni statistique n'est figée en dur : tout est résolu depuis l'API.
     /// </summary>
+    public static bool IsDemoPlayer(Guid id) => id == Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        || id == Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+
     private static readonly string[] TargetSpeciesScientificNames =
     [
         "Vulpes vulpes",
@@ -50,60 +52,53 @@ public static class BiomaDbSeeder
         "Pongo abelii"
     ];
 
-    public static async Task SeedAsync(BiomaDbContext db)
+    public static async Task SeedAsync(BiomaDbContext db, bool demo = false, bool syncCatalogue = true)
     {
-        // 1. Génération automatique du schéma relationnel (support Supabase & SQLite)
-        var databaseCreator = db.Database.GetService<IDatabaseCreator>() as IRelationalDatabaseCreator;
-        bool needCreate = false;
+        if (!db.Database.IsNpgsql())
+        {
+            await SeedCoreAsync(db, demo, syncCatalogue);
+            return;
+        }
 
+        // Both hosts can start together against the same PostgreSQL database.
+        await db.Database.OpenConnectionAsync();
         try
         {
-            var conn = db.Database.GetDbConnection();
-            if (conn.State != System.Data.ConnectionState.Open)
-            {
-                await conn.OpenAsync();
-            }
-            using var cmd = conn.CreateCommand();
-            bool isPg = db.Database.ProviderName?.Contains("Npgsql") == true;
-            cmd.CommandText = isPg
-                ? "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'SpeciesCards');"
-                : "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='SpeciesCards';";
-            var result = await cmd.ExecuteScalarAsync();
-            if (result is bool b)
-            {
-                needCreate = !b;
-            }
-            else if (result != null && long.TryParse(result.ToString(), out var count))
-            {
-                needCreate = count == 0;
-            }
-            else
-            {
-                needCreate = true;
-            }
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(70521491)");
+            try { await SeedCoreAsync(db, demo, syncCatalogue); }
+            finally { await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(70521491)"); }
         }
-        catch
-        {
-            needCreate = true;
-        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
 
-        if (needCreate)
+    private static async Task SeedCoreAsync(BiomaDbContext db, bool demo, bool syncCatalogue)
+    {
+        if (db.Database.IsNpgsql())
         {
-            if (databaseCreator != null)
+            var exists = await db.Database.SqlQueryRaw<bool>(
+                """SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'SpeciesCards') AS "Value" """).SingleAsync();
+            if (!exists)
+                await db.Database.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+        }
+        else await db.Database.EnsureCreatedAsync();
+
+        if (db.Database.IsRelational())
+        {
+            await using var upgrade = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("""CREATE TABLE IF NOT EXISTS "PlayerOperations" ("Id" text PRIMARY KEY, "Payload" text NOT NULL)""");
+            if (db.Database.IsNpgsql())
             {
-                try
-                {
-                    await databaseCreator.CreateTablesAsync();
-                }
-                catch
-                {
-                    await db.Database.EnsureCreatedAsync();
-                }
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN IF NOT EXISTS "ObservationCount" bigint, ADD COLUMN IF NOT EXISTS "ObservationSource" text""");
             }
             else
             {
-                await db.Database.EnsureCreatedAsync();
+                var columns = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('SpeciesCards')").ToListAsync();
+                if (!columns.Contains("ObservationCount"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN "ObservationCount" INTEGER""");
+                if (!columns.Contains("ObservationSource"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN "ObservationSource" TEXT""");
             }
+            await upgrade.CommitAsync();
         }
 
         // 2. Socle minimal hors-ligne (uniquement les 3 espèces de départ requises si l'environnement de test n'a pas d'accès réseau)
@@ -138,13 +133,15 @@ public static class BiomaDbSeeder
 
         // 3. Synchronisation dynamique avec l'API publique iNaturalist / GBIF (uniquement sur base relationnelle réelle)
         bool isRelational = db.Database.IsRelational();
-        if (isRelational)
+        if (isRelational && syncCatalogue)
         {
             await SyncCatalogueFromLiveApiAsync(db);
         }
 
         // 4. Comptes fondateurs (Ian & Arfaoumo)
-        var hashedPwd = UserProfileService.HashPassword(DefaultPassword);
+        if (isRelational && !demo) return;
+        var hashedPwd = UserProfileService.HashPassword(Environment.GetEnvironmentVariable("BIOMA_DEMO_PASSWORD")
+            ?? Guid.NewGuid().ToString());
 
         var ianUser = await db.Players
             .Include(p => p.InventoryCards)
@@ -342,6 +339,8 @@ public static class BiomaDbSeeder
                 CountryOrPlace = "Observation naturelle",
                 ObservedDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
                 Rarity = rarity,
+                ObservationCount = defaultOccurrences,
+                ObservationSource = "Estimation",
                 Biome = biome,
                 AverageWeightKg = weight,
                 BaseAttack = atk,
@@ -443,6 +442,8 @@ public static class BiomaDbSeeder
                         ImageUrl = photoUrl,
                         CountryOrPlace = "Référentiel mondial iNaturalist / GBIF",
                         ObservedDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                        ObservationCount = obsCount,
+                        ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation",
                         Rarity = rarity,
                         Biome = biome,
                         AverageWeightKg = weight,
@@ -463,6 +464,8 @@ public static class BiomaDbSeeder
                         existing.ImageUrl = photoUrl;
                         existing.Family = family;
                         existing.Rarity = rarity;
+                        existing.ObservationCount = obsCount;
+                        existing.ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation";
                         existing.Biome = biome;
                         existing.BaseAttack = atk;
                         existing.BaseDefense = def;

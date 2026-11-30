@@ -1,3 +1,4 @@
+@inject NavigationManager Navigation
 @inherits LayoutComponentBase
 @implements IDisposable
 @using Bioma.Application.Interfaces
@@ -19,26 +20,29 @@
         </a>
 
         <nav class="bioma-nav-links">
-            <NavLink class="bioma-nav-link" href="" Match="NavLinkMatch.All">Explorateur &amp; Catalogue</NavLink>
-            <NavLink class="bioma-nav-link" href="tirage">Tirage Gacha</NavLink>
-            <NavLink class="bioma-nav-link" href="vitrine">Vitrine 3D</NavLink>
-            <NavLink class="bioma-nav-link" href="quiz">Quiz Quotidien</NavLink>
-            <NavLink class="bioma-nav-link" href="social">Amis &amp; Échanges <SocialNotificationBadge /></NavLink>
-            <NavLink class="bioma-nav-link" href="profil">Mon Deck &amp; Profil</NavLink>
+            <NavLink class="bioma-nav-link" href="" Match="NavLinkMatch.All">Refuge</NavLink>
+            <NavLink class="bioma-nav-link" href="tirage">Tirages</NavLink>
+            <NavLink class="bioma-nav-link" href="vitrine">Mes biomes</NavLink>
+            <NavLink class="bioma-nav-link" href="profil">Collection</NavLink>
+            <NavLink class="bioma-nav-link" href="quiz">Quiz</NavLink>
+            <NavLink class="bioma-nav-link" href="social">Social <SocialNotificationBadge /></NavLink>
+            <NavLink class="bioma-nav-link" href="explorateur">Explorateur</NavLink>
         </nav>
     </div>
 
-    <div class="bioma-user-bar">
+    <div class="bioma-user-bar" style="gap: 1.15rem;">
         @if (Session.CurrentProfile is not null)
         {
-            <a href="/tirage" class="bioma-currency-pill" title="Crédits d'exploration">
-                <span>@Session.CurrentProfile.Stats.VirtualCurrency crédits</span>
-            </a>
-
-            <a href="/profil" class="bioma-currency-pill" title="Mon Deck et mon Inventaire">
-                <span>@Session.CurrentProfile.Username</span>
-                <span style="opacity: 0.45;">·</span>
-                <span style="color: var(--figma-green-accent);">@Session.CurrentProfile.Stats.TotalCardsOwned cartes</span>
+            <a href="/tirage"
+               title="Monnaie de jeu"
+               style="display: inline-flex; align-items: center; gap: 0.5rem; color: var(--figma-cream); font-size: 0.9rem; font-weight: 500; letter-spacing: 0.01em;">
+                <span style="width: 24px; height: 24px; border-radius: 50%; border: 1.4px solid rgba(234, 225, 202, 0.55); display: inline-flex; align-items: center; justify-content: center; color: var(--figma-cream); opacity: 0.9;">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                    </svg>
+                </span>
+                <span>@Session.CurrentProfile.Stats.VirtualCurrency.ToString("N0")</span>
             </a>
 
             <a href="/profil" title="Profil @Session.CurrentProfile.Username">
@@ -58,11 +62,18 @@
 </header>
 
 <main class="bioma-container">
-    @Body
+    @if (_ready && (Session.IsAuthenticated || new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/') == "/profil"))
+    {
+        @Body
+    }
+    else if (_ready)
+    {
+        <a class="btn-sand" href="/profil">Se connecter pour jouer</a>
+    }
 </main>
 
 @code {
-    private static readonly Guid DefaultDemoPlayerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private bool _ready;
 
     protected override void OnInitialized()
     {
@@ -76,29 +87,19 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && Session.CurrentProfile is null)
+        if (!firstRender) return;
+        try
         {
-            try
+            var stored = await LocalStorage.GetAsync<string>("bioma_session");
+            if (stored.Success && Bioma.Infrastructure.Services.UserProfileService.ValidateAuthToken(stored.Value ?? "", out var id, out _))
             {
-                Guid targetId = DefaultDemoPlayerId;
-                var storedId = await LocalStorage.GetAsync<Guid>("bioma_cloud_player_id");
-                if (storedId.Success && storedId.Value != Guid.Empty)
-                {
-                    targetId = storedId.Value;
-                }
-
-                var restoredProfile = await UserService.GetProfileWithInventoryAsync(targetId);
-                if (restoredProfile is not null)
-                {
-                    Session.SetSession(restoredProfile);
-                    await InvokeAsync(StateHasChanged);
-                }
-            }
-            catch
-            {
-                // Ignore si le stockage navigateur n'est pas encore prêt
+                var profile = await UserService.GetProfileWithInventoryAsync(id);
+                if (profile != null) Session.SetSession(profile, stored.Value);
             }
         }
+        catch (System.Security.Cryptography.CryptographicException) { await LocalStorage.DeleteAsync("bioma_session"); }
+        _ready = true;
+        StateHasChanged();
     }
 
     public void Dispose()

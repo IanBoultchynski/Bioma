@@ -1280,3 +1280,448 @@ a {
     line-height: 1;
     vertical-align: middle;
 }
+/* =========================================================
+   DASHBOARD PRINCIPAL : VOTRE REFUGE
+   ========================================================= */
+.refuge-hero {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--figma-border);
+    margin-bottom: 1.75rem;
+    flex-wrap: wrap;
+}
+
+.refuge-hero-title {
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 3.5vw, 2.75rem);
+    font-weight: 500;
+    color: var(--figma-text);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin-bottom: 0.4rem;
+}
+
+.refuge-hero-sub {
+    font-size: 0.9rem;
+    color: var(--figma-text-soft);
+}
+
+.refuge-hero-counter {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    text-align: left;
+}
+
+.refuge-hero-count-num {
+    font-family: var(--font-serif);
+    font-size: 2.65rem;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--figma-text);
+}
+
+.refuge-hero-count-meta {
+    font-size: 0.8rem;
+    color: var(--figma-text-soft);
+    line-height: 1.45;
+}
+
+.refuge-hero-count-link {
+    display: inline-block;
+    color: var(--figma-text);
+    font-weight: 500;
+    margin-top: 0.15rem;
+    transition: color 0.15s ease;
+}
+
+.refuge-hero-count-link:hover {
+    color: var(--figma-cream);
+}
+
+.refuge-main-grid {
+    display: grid;
+    grid-template-columns: 0.92fr 1.28fr;
+    gap: 2.5rem;
+    align-items: start;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--figma-border);
+}
+
+.refuge-section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 1.1rem;
+}
+
+.refuge-section-title {
+    font-family: var(--font-serif);
+    font-size: 1.4rem;
+    font-weight: 500;
+    color: var(--figma-text);
+}
+
+.refuge-section-tag {
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--figma-text-muted);
+    transition: color 0.15s ease;
+}
+
+.refuge-section-tag:hover {
+    color: var(--figma-cream);
+}
+
+.refuge-pack-layout {
+    display: flex;
+    gap: 1.6rem;
+    align-items: flex-start;
+}
+
+.refuge-pack-cover {
+    width: 195px;
+    flex-shrink: 0;
+    aspect-ratio: 3 / 4.25;
+    border-radius: 6px;
+    background: linear-gradient(155deg, #27533B 0%, #163626 62%, #0E2318 100%);
+    border: 1px solid rgba(234, 225, 202, 0.25);
+    box-shadow: 0 18px 34px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    padding: 1.1rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: center;
+    transform: rotate(-3deg);
+    transition: transform 0.25s ease;
+}
+
+.refuge-pack-cover:hover {
+    transform: rotate(-1deg) translateY(-3px);
+}
+
+.refuge-pack-brand {
+    font-family: var(--font-serif);
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--figma-text);
+    line-height: 1;
+}
+
+.refuge-pack-subbrand {
+    font-size: 0.52rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--figma-text-soft);
+    margin-top: 0.25rem;
+}
+
+.refuge-pack-thumb {
+    width: 78%;
+    aspect-ratio: 1;
+    margin: 0.55rem auto;
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid rgba(234, 225, 202, 0.28);
+    background: #0d1f15;
+}
+
+.refuge-pack-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.refuge-pack-name-cover {
+    font-family: var(--font-serif);
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--figma-text);
+}
+
+.refuge-pack-foot-cover {
+    font-size: 0.5rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--figma-text-muted);
+    margin-top: 0.35rem;
+}
+
+.refuge-pack-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.refuge-pack-kicker {
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--figma-text-muted);
+    margin-bottom: 0.2rem;
+}
+
+.refuge-pack-heading {
+    font-family: var(--font-serif);
+    font-size: 1.55rem;
+    font-weight: 500;
+    color: var(--figma-text);
+    margin-bottom: 0.45rem;
+}
+
+.refuge-pack-desc {
+    font-size: 0.84rem;
+    color: var(--figma-text-soft);
+    line-height: 1.45;
+    margin-bottom: 0.9rem;
+}
+
+.refuge-pack-price {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+}
+
+.refuge-pack-price-val {
+    font-family: var(--font-serif);
+    font-size: 1.65rem;
+    color: var(--figma-text);
+}
+
+.refuge-pack-price-unit {
+    font-size: 0.78rem;
+    color: var(--figma-text-muted);
+}
+
+.refuge-btn-cream {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    background: var(--figma-cream);
+    color: var(--figma-cream-ink);
+    border: none;
+    border-radius: 3px;
+    padding: 0.72rem 1.15rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.refuge-btn-cream:hover {
+    background: var(--figma-cream-hover);
+    transform: translateY(-1px);
+}
+
+.refuge-pack-mini-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-top: 1.1rem;
+}
+
+.refuge-pack-mini-thumbs {
+    display: flex;
+    gap: 0.35rem;
+}
+
+.refuge-pack-mini-thumbs img {
+    width: 34px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 2px;
+    border: 2px solid #F6F2E7;
+    background: #0d1f15;
+}
+
+.refuge-biome-stage {
+    position: relative;
+    width: 100%;
+    height: 310px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #0B1912;
+    border: 1px solid var(--figma-border-strong);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+}
+
+.refuge-biome-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.refuge-biome-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.refuge-biome-badge {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(11, 25, 18, 0.78);
+    border: 1px solid rgba(235, 226, 205, 0.22);
+    font-size: 0.72rem;
+    color: var(--figma-text);
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+}
+
+.refuge-biome-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.95rem;
+    flex-wrap: wrap;
+}
+
+.refuge-biome-title {
+    font-family: var(--font-serif);
+    font-size: 1.55rem;
+    font-weight: 500;
+    color: var(--figma-text);
+    line-height: 1.15;
+}
+
+.refuge-biome-meta {
+    font-size: 0.8rem;
+    color: var(--figma-text-soft);
+    margin-top: 0.15rem;
+}
+
+.refuge-recent-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.4rem 0;
+    border-bottom: 1px solid var(--figma-border);
+    flex-wrap: wrap;
+}
+
+.refuge-recent-cards {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    flex: 1;
+}
+
+.refuge-recent-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.refuge-recent-item img {
+    width: 46px;
+    height: 46px;
+    object-fit: cover;
+    border-radius: 3px;
+    border: 2px solid #F6F2E7;
+    background: #0d1f15;
+}
+
+.refuge-recent-name {
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    color: var(--figma-text);
+    line-height: 1.2;
+}
+
+.refuge-recent-meta {
+    font-size: 0.74rem;
+    color: var(--figma-text-muted);
+}
+
+.refuge-actions-bar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid var(--figma-border);
+}
+
+.refuge-action-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 1.5rem;
+    border-right: 1px solid var(--figma-border);
+    transition: background-color 0.15s ease;
+}
+
+.refuge-action-cell:last-child {
+    border-right: none;
+}
+
+.refuge-action-cell:hover {
+    background: rgba(235, 226, 205, 0.04);
+}
+
+.refuge-action-kicker {
+    font-size: 0.66rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--figma-text-muted);
+    margin-bottom: 0.25rem;
+}
+
+.refuge-action-title {
+    font-family: var(--font-serif);
+    font-size: 1.25rem;
+    color: var(--figma-text);
+}
+
+.refuge-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.15rem 0 0.5rem;
+    font-size: 0.72rem;
+    color: var(--figma-text-muted);
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+@media (max-width: 960px) {
+    .refuge-main-grid {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+    }
+
+    .refuge-actions-bar {
+        grid-template-columns: 1fr;
+    }
+
+    .refuge-action-cell {
+        border-right: none;
+        border-bottom: 1px solid var(--figma-border);
+        padding: 1rem 0.5rem;
+    }
+
+    .refuge-action-cell:last-child {
+        border-bottom: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .refuge-pack-layout {
+        flex-direction: column;
+    }
+
+    .refuge-pack-cover {
+        transform: none;
+        width: 170px;
+    }
+}

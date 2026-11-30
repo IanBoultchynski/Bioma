@@ -22,6 +22,7 @@ builder.Services.AddTransient<IGachaService, GachaService>();
 builder.Services.AddTransient<IQuizService, QuizService>();
 builder.Services.AddTransient<IShowcase3DService, Showcase3DService>();
 builder.Services.AddTransient<ISocialTradeService, SocialTradeService>();
+builder.Services.AddTransient<ILaboratoryService, LaboratoryService>();
 
 builder.Services.AddHttpClient("ImageProxy", client =>
 {
@@ -35,12 +36,17 @@ builder.Services.AddHttpClient<IBiomaGameService, BiomaGameService>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaSimplifiedApp/1.0");
 });
 
+if (!builder.Environment.IsDevelopment() && Environment.GetEnvironmentVariable("BIOMA_SIGNING_KEY") is not { Length: >= 32 })
+    throw new InvalidOperationException("Set BIOMA_SIGNING_KEY to a deployment secret of at least 32 characters.");
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BiomaDbContext>();
-    await BiomaDbSeeder.SeedAsync(db);
+    await BiomaDbSeeder.SeedAsync(db, builder.Environment.IsDevelopment() && db.Database.IsSqlite()
+        && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BIOMA_DEMO_PASSWORD")),
+        builder.Configuration["Database:SyncCatalogue"] != "false");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -194,6 +200,7 @@ app.MapGet("/api/showcase/image-proxy", async (string url, IHttpClientFactory ht
     }
 });
 
+app.MapStaticAssets();
 app.UseStaticFiles();
 app.UseAntiforgery();
 app.MapRazorComponents<App>()

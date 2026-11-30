@@ -46,7 +46,8 @@ public record GachaDrawnCardDto(
     int Attack = 40,
     int Defense = 35,
     int Speed = 45,
-    bool IsInActiveDeck = false
+    bool IsInActiveDeck = false,
+    string ObservationSource = "Estimation"
 );
 
 /// <summary>

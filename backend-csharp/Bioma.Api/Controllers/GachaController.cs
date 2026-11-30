@@ -6,8 +6,6 @@ namespace Bioma.Api.Controllers;
 
 /// <summary>
 /// Épique 5 : Tirage / Gacha (US-27 à US-31).
-/// NB : tant que la connexion (US-01) n'existe pas, l'id du joueur passe dans l'URL.
-/// Une fois l'authentification en place, il faudra le lire depuis le token (User.Claims).
 /// </summary>
 [ApiController]
 [Route("api/gacha")]
@@ -29,9 +27,10 @@ public class GachaController : ControllerBase
 
     // POST /api/gacha/{playerId}/pull?count=1   ou   ?count=10
     [HttpPost("{playerId:guid}/pull")]
-    public async Task<ActionResult<GachaPullResultDto>> Pull(Guid playerId, [FromQuery] int count = 1, CancellationToken ct = default)
+    public async Task<ActionResult<GachaPullResultDto>> Pull(Guid playerId, [FromHeader(Name = "Idempotency-Key")] Guid requestId, [FromQuery] int count = 1, CancellationToken ct = default)
     {
-        var result = await _gacha.PullAsync(playerId, count, ct);
+        if (requestId == Guid.Empty) return BadRequest("Idempotency-Key requis.");
+        var result = await _gacha.PullAsync(playerId, count, ct, requestId);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 }

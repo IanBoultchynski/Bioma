@@ -1,11 +1,11 @@
 @page "/vitrine"
 @page "/vitrine-3d"
+@page "/vitrine/{TargetPlayerId:guid}"
 @implements IAsyncDisposable
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
 @using Bioma.Domain.Enums
 @inject IShowcase3DService ShowcaseService
-@inject IUserProfileService UserService
 @inject UserSessionState Session
 @inject IJSRuntime JS
 
@@ -14,13 +14,21 @@
     <!-- PAGE 1 : LISTE DES BIOMES CRÉÉS PAR LE JOUEUR -->
     <div class="bioma-page-header" style="margin-bottom: 1.25rem;">
         <div>
-            <h1 class="bioma-title">Ma Vitrine 3D</h1>
+            <h1 class="bioma-title">@(IsVisitorMode ? $"Vitrine 3D de {_overview?.OwnerUsername ?? "Explorateur"}" : "Ma Vitrine 3D")</h1>
             <p class="bioma-subtitle">
-                Votre espace personnel de contemplation : créez vos biomes et exposez-y librement vos cartes sur des socles 3D.
+                @(IsVisitorMode
+                    ? "Mode visiteur : admirez les biomes et les espèces exposées par ce joueur."
+                    : "Votre espace personnel de contemplation : créez vos biomes et exposez-y librement vos cartes sur des socles 3D.")
             </p>
         </div>
 
-        @if (_overview is not null && _overview.AvailableBiomesToCreate.Count > 0)
+        @if (IsVisitorMode)
+        {
+            <a href="/vitrine" class="btn-outline" style="width: auto; padding: 0.55rem 1.1rem;">
+                <span>← Ma vitrine</span>
+            </a>
+        }
+        else if (_overview is not null && _overview.AvailableBiomesToCreate.Count > 0)
         {
             <button type="button"
                     class="btn-sand"
@@ -142,12 +150,15 @@
                                     @onclick="() => OpenBiome3DAsync(biome.Biome)">
                                 <span>Ouvrir en 3D</span>
                             </button>
-                            <button type="button"
-                                    class="btn-outline"
-                                    style="width: auto; padding: 0.55rem 0.85rem; font-size: 0.75rem; color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4);"
-                                    @onclick="() => DeleteBiomeAsync(biome.Biome)">
-                                <span>Supprimer</span>
-                            </button>
+                            @if (!IsVisitorMode)
+                            {
+                                <button type="button"
+                                        class="btn-outline"
+                                        style="width: auto; padding: 0.55rem 0.85rem; font-size: 0.75rem; color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4);"
+                                        @onclick="() => DeleteBiomeAsync(biome.Biome)">
+                                    <span>Supprimer</span>
+                                </button>
+                            }
                         </div>
                     </section>
                 }
@@ -382,7 +393,10 @@ else
 }
 
 @code {
-    private static readonly Guid DefaultDemoPlayerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+    [Parameter] public Guid? TargetPlayerId { get; set; }
+
+    private bool IsVisitorMode => TargetPlayerId.HasValue && TargetPlayerId.Value != Guid.Empty && TargetPlayerId.Value != Session.PlayerId;
 
     private PlayerBiomesOverviewDto? _overview;
     private ShowcaseViewDto? _showcase;
@@ -451,21 +465,17 @@ else
         });
     }
 
-    private async Task<Guid> ResolvePlayerIdAsync()
+    private Task<Guid> ResolvePlayerIdAsync() =>
+        Task.FromResult(TargetPlayerId is { } id && id != Guid.Empty ? id : Session.PlayerId);
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (Session.CurrentProfile is not null)
+        if (_showcase is not null)
         {
-            return Session.CurrentProfile.Id;
+            await DisposeJsCanvasAsync();
+            _showcase = null;
         }
-
-        var profile = await UserService.GetProfileWithInventoryAsync(DefaultDemoPlayerId);
-        if (profile is not null)
-        {
-            Session.SetSession(profile);
-            return profile.Id;
-        }
-
-        return DefaultDemoPlayerId;
+        await LoadOverviewAsync();
     }
 
     private async Task LoadOverviewAsync()

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Text.Json;
 using Bioma.Application.DTOs;
 using Bioma.Application.Interfaces;
 using Bioma.Domain.Entities;
@@ -22,16 +22,20 @@ public class QuizService : IQuizService
     public const int DailyMaxQuestions = 3;
     public const int DefaultTimeLimitSeconds = 12;
 
-    private record ActiveQuizTicket(
-        Guid SessionToken,
-        Guid PlayerId,
-        Guid SpeciesCardId,
-        BiologyQuizQuestion QuestionEntity,
-        DateTimeOffset StartedAtUtc
-    );
+    private sealed record Ticket(QuizQuestionViewDto View, BiologyQuizQuestion QuestionEntity);
+    private readonly TimeProvider _clock;
+    private static string ActiveKey(Guid playerId) => $"quiz/{playerId}";
 
-    private static readonly ConcurrentDictionary<Guid, ActiveQuizTicket> ActiveTickets = new();
-    private static readonly ConcurrentDictionary<Guid, HashSet<Guid>> RecentSpeciesPerPlayer = new();
+    private static DateTimeOffset StartedAt(Ticket ticket) =>
+        ticket.View.DeadlineUtc.AddSeconds(-ticket.View.TimeLimitSeconds);
+
+    private async Task<Ticket?> ReadActiveAsync(Guid playerId, CancellationToken ct)
+    {
+        var key = ActiveKey(playerId);
+        var payload = await _db.PlayerOperations.AsNoTracking().Where(o => o.Id == key)
+            .Select(o => o.Payload).SingleOrDefaultAsync(ct);
+        return payload == null ? null : JsonSerializer.Deserialize<Ticket>(payload);
+    }
 
     private readonly BiomaDbContext _db;
     private readonly Random _rng;
@@ -41,10 +45,11 @@ public class QuizService : IQuizService
     {
     }
 
-    public QuizService(BiomaDbContext db, Random rng)
+    public QuizService(BiomaDbContext db, Random rng, TimeProvider? clock = null)
     {
         _db = db;
         _rng = rng;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task<QuizDailyStatusDto> GetDailyStatusAsync(Guid playerId, CancellationToken ct = default)
@@ -62,9 +67,9 @@ public class QuizService : IQuizService
 
     private async Task<QuizDailyStatusDto> GetDailyStatusCoreAsync(Guid playerId, CancellationToken ct)
     {
-        var todayStartUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        var todayStartUtc = new DateTimeOffset(_clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
         var tomorrowStartUtc = todayStartUtc.AddDays(1);
-        var remaining = tomorrowStartUtc - DateTimeOffset.UtcNow;
+        var remaining = tomorrowStartUtc - _clock.GetUtcNow();
 
         var attempts = await _db.QuizAttempts
             .AsNoTracking()
@@ -99,6 +104,7 @@ public class QuizService : IQuizService
                 a.AnsweredAt))
             .ToList();
 
+        var active = await ReadActiveAsync(playerId, ct);
         return new QuizDailyStatusDto(
             canPlayToday,
             answeredToday,
@@ -107,7 +113,8 @@ public class QuizService : IQuizService
             currencyToday,
             xpToday,
             countdownText,
-            historyDtos
+            historyDtos,
+            active != null && StartedAt(active) >= todayStartUtc
         );
     }
 
@@ -116,6 +123,15 @@ public class QuizService : IQuizService
         await _gate.WaitAsync(ct);
         try
         {
+            await using var transaction = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var key = ActiveKey(playerId);
+            var active = await _db.PlayerOperations.FindAsync([key], ct);
+            if (active != null)
+            {
+                var previous = JsonSerializer.Deserialize<Ticket>(active.Payload)!;
+                if (StartedAt(previous).UtcDateTime.Date == _clock.GetUtcNow().UtcDateTime.Date)
+                    return previous.View;
+            }
             var status = await GetDailyStatusCoreAsync(playerId, ct);
             if (!status.CanPlayToday)
             {
@@ -138,34 +154,16 @@ public class QuizService : IQuizService
                 return null;
             }
 
-            // Évite de poser deux fois une question sur la même espèce dans la même session
-            var usedSet = RecentSpeciesPerPlayer.GetOrAdd(playerId, _ => new HashSet<Guid>());
-            if (usedSet.Count >= catalogue.Count)
-            {
-                usedSet.Clear();
-            }
-
-            var availableTargets = catalogue.Where(c => !usedSet.Contains(c.Id)).ToList();
-            if (availableTargets.Count == 0)
-            {
-                availableTargets = catalogue;
-            }
-
-            var target = availableTargets[_rng.Next(availableTargets.Count)];
-            usedSet.Add(target.Id);
+            var previousQuestions = status.RecentAttempts.Where(a => a.AnsweredAt.UtcDateTime.Date == _clock.GetUtcNow().UtcDateTime.Date)
+                .Select(a => a.QuestionText).ToList();
+            var remaining = catalogue.Where(c => !previousQuestions.Any(q => q.Contains(c.ScientificName) || q.Contains(c.CommonName))).ToList();
+            var candidates = remaining.Count > 0 ? remaining : catalogue;
+            var target = candidates[_rng.Next(candidates.Count)];
 
             var (category, questionEntity, choices) = BuildRandomQuestionFromCatalogue(target, catalogue);
 
             var sessionToken = Guid.NewGuid();
-            ActiveTickets[sessionToken] = new ActiveQuizTicket(
-                sessionToken,
-                playerId,
-                target.Id,
-                questionEntity,
-                DateTimeOffset.UtcNow
-            );
-
-            return new QuizQuestionViewDto(
+            var view = new QuizQuestionViewDto(
                 sessionToken,
                 questionEntity.Id,
                 target.Id,
@@ -179,8 +177,15 @@ public class QuizService : IQuizService
                 questionEntity.RewardCurrency,
                 questionEntity.RewardXp,
                 status.QuestionsAnsweredToday + 1,
-                DailyMaxQuestions
+                DailyMaxQuestions,
+                _clock.GetUtcNow().AddSeconds(DefaultTimeLimitSeconds)
             );
+            var payload = JsonSerializer.Serialize(new Ticket(view, questionEntity));
+            if (active == null) _db.PlayerOperations.Add(new() { Id = key, Payload = payload });
+            else active.Payload = payload;
+            await _db.SaveChangesAsync(ct);
+            if (transaction != null) await transaction.CommitAsync(ct);
+            return view;
         }
         finally
         {
@@ -193,11 +198,18 @@ public class QuizService : IQuizService
         await _gate.WaitAsync(ct);
         try
         {
+            var submitted = _clock.GetUtcNow();
+            await using var transaction = await PlayerTransactions.BeginAsync(_db, request.PlayerId, ct);
+            var receiptKey = $"answer/{request.PlayerId}/{request.QuestionId}/{request.SessionToken}";
+            var receipt = await _db.PlayerOperations.FindAsync([receiptKey], ct);
+            if (receipt != null) return JsonSerializer.Deserialize<QuizAnswerResultDto>(receipt.Payload)!;
+            var active = await _db.PlayerOperations.FindAsync([ActiveKey(request.PlayerId)], ct);
+            var ticket = active == null ? null : JsonSerializer.Deserialize<Ticket>(active.Payload);
             var player = await _db.Players
                 .Include(p => p.InventoryCards)
                 .FirstOrDefaultAsync(p => p.Id == request.PlayerId, ct);
 
-            if (!ActiveTickets.TryRemove(request.SessionToken, out var ticket) || player is null)
+            if (ticket == null || ticket.View.SessionToken != request.SessionToken || ticket.View.QuestionId != request.QuestionId || player is null || request.SelectedChoiceIndex is < -1 or > 3)
             {
                 return new QuizAnswerResultDto(
                     false,
@@ -217,12 +229,13 @@ public class QuizService : IQuizService
                 );
             }
 
-            double rawElapsed = Math.Max(0.2, (DateTimeOffset.UtcNow - ticket.StartedAtUtc).TotalSeconds);
+            _db.PlayerOperations.Remove(active!);
+            double rawElapsed = Math.Max(0, DefaultTimeLimitSeconds + (submitted - ticket.View.DeadlineUtc).TotalSeconds);
             double elapsedSeconds = Math.Round(rawElapsed, 1);
             int limit = ticket.QuestionEntity.TimeLimitSeconds;
 
-            // Vérification stricte du temps côté serveur (avec 1.2s de tolérance réseau) ou timeout client (-1)
-            bool isTimeOut = request.SelectedChoiceIndex < 0 || rawElapsed > (limit + 1.2);
+            // Le serveur utilise la même échéance que le compte à rebours.
+            bool isTimeOut = request.SelectedChoiceIndex < 0 || submitted >= ticket.View.DeadlineUtc;
             bool isCorrect = !isTimeOut && request.SelectedChoiceIndex == ticket.QuestionEntity.CorrectChoiceIndex;
 
             int earnedCurrency = isCorrect ? ticket.QuestionEntity.RewardCurrency : 0;
@@ -242,7 +255,9 @@ public class QuizService : IQuizService
                 IsCorrect = isCorrect,
                 EarnedCurrency = earnedCurrency,
                 EarnedXp = earnedXp,
-                AnsweredAt = DateTimeOffset.UtcNow
+                // Attribute a question spanning midnight to the UTC day that reserved its slot.
+                AnsweredAt = submitted.UtcDateTime.Date == StartedAt(ticket).UtcDateTime.Date
+                    ? submitted : StartedAt(ticket)
             };
             _db.QuizAttempts.Add(attempt);
 
@@ -266,17 +281,17 @@ public class QuizService : IQuizService
                 }
             }
 
-            player.LastCloudSyncAt = DateTimeOffset.UtcNow;
+            player.LastCloudSyncAt = _clock.GetUtcNow();
             await _db.SaveChangesAsync(ct);
 
             var subjectCard = await _db.Cards
                 .AsNoTracking()
-                .FirstOrDefaultAsync(c => c.Id == ticket.SpeciesCardId, ct);
+                .FirstOrDefaultAsync(c => c.Id == ticket.View.SpeciesCardId, ct);
 
             CardDto? cardDto = null;
             if (subjectCard is not null)
             {
-                long occ = GachaService.GetEstimatedNaturalOccurrences(subjectCard.ScientificName, subjectCard.Rarity);
+                long occ = subjectCard.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(subjectCard.ScientificName, subjectCard.Rarity);
                 cardDto = new CardDto(
                     subjectCard.Id,
                     subjectCard.CommonName,
@@ -293,7 +308,8 @@ public class QuizService : IQuizService
                     GachaService.DropRateForRarity(subjectCard.Rarity),
                     subjectCard.BaseAttack,
                     subjectCard.BaseDefense,
-                    subjectCard.BaseSpeed
+                    subjectCard.BaseSpeed,
+                    ObservationSource: subjectCard.ObservationSource ?? "Estimation"
                 );
             }
 
@@ -303,7 +319,7 @@ public class QuizService : IQuizService
                     ? $"Bonne réponse en {elapsedSeconds:F1}s (+{earnedCurrency} crédits, +{earnedXp} XP)"
                     : "Mauvaise réponse — Aucune récompense obtenue";
 
-            return new QuizAnswerResultDto(
+            var result = new QuizAnswerResultDto(
                 isCorrect,
                 isTimeOut,
                 request.SelectedChoiceIndex,
@@ -319,6 +335,10 @@ public class QuizService : IQuizService
                 ticket.QuestionEntity.ScientificExplanation,
                 cardDto
             );
+            _db.PlayerOperations.Add(new() { Id = receiptKey, Payload = JsonSerializer.Serialize(result) });
+            await _db.SaveChangesAsync(ct);
+            if (transaction != null) await transaction.CommitAsync(ct);
+            return result;
         }
         finally
         {
@@ -326,38 +346,30 @@ public class QuizService : IQuizService
         }
     }
 
-    public async Task ResetDailyQuotaForDemoAsync(Guid playerId, CancellationToken ct = default)
+    public async Task ResetDemoAsync(Guid playerId, CancellationToken ct = default)
     {
+        if (!BiomaDbSeeder.IsDemoPlayer(playerId) || !_db.Database.IsSqlite()
+            || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BIOMA_DEMO_PASSWORD")))
+            throw new UnauthorizedAccessException();
+
         await _gate.WaitAsync(ct);
         try
         {
-            var todayStartUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
-            var todayAttempts = await _db.QuizAttempts
-                .Where(a => a.PlayerId == playerId && a.AnsweredAt >= todayStartUtc)
-                .ToListAsync(ct);
-
-            if (todayAttempts.Count > 0)
-            {
-                _db.QuizAttempts.RemoveRange(todayAttempts);
-                await _db.SaveChangesAsync(ct);
-            }
-
-            if (RecentSpeciesPerPlayer.TryGetValue(playerId, out var set))
-            {
-                set.Clear();
-            }
+            await using var transaction = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var today = new DateTimeOffset(_clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
+            await _db.QuizAttempts.Where(a => a.PlayerId == playerId && a.AnsweredAt >= today).ExecuteDeleteAsync(ct);
+            var key = ActiveKey(playerId);
+            await _db.PlayerOperations.Where(o => o.Id == key).ExecuteDeleteAsync(ct);
+            await transaction!.CommitAsync(ct);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        finally { _gate.Release(); }
     }
 
     private (string Category, BiologyQuizQuestion QuestionEntity, List<string> Choices) BuildRandomQuestionFromCatalogue(
         SpeciesCard target,
         List<SpeciesCard> catalogue)
     {
-        long targetOccurrences = GachaService.GetEstimatedNaturalOccurrences(target.ScientificName, target.Rarity);
+        long targetOccurrences = target.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(target.ScientificName, target.Rarity);
         string rarityLabel = GachaService.RarityLabel(target.Rarity);
         double dropRate = GachaService.DropRateForRarity(target.Rarity);
 
@@ -376,7 +388,9 @@ public class QuizService : IQuizService
             .ToList();
 
         // Choisit aléatoirement le type de question parmi 3 variantes basées sur les cartes du catalogue
-        int mode = distractors.Count >= 3 ? _rng.Next(3) : 2;
+        int mode = _rng.Next(3);
+        if (mode == 1 && distractors.Select(c => c.CommonName).Append(target.CommonName).Distinct(StringComparer.OrdinalIgnoreCase).Count() < 4)
+            mode = 0;
 
         string category;
         string questionText;
@@ -390,6 +404,9 @@ public class QuizService : IQuizService
             correctText = target.ScientificName;
             options = new List<string> { correctText };
             options.AddRange(distractors.Select(d => d.ScientificName));
+            if (options.Count < 4)
+                options = options.Concat(["Vulpes vulpes", "Lutra lutra", "Anas platyrhynchos", "Panthera leo"])
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList();
         }
         else if (mode == 1)
         {
@@ -402,7 +419,7 @@ public class QuizService : IQuizService
         else
         {
             category = "Biologie & Rareté dans la Nature";
-            questionText = $"Avec environ {targetOccurrences:N0} observations mondiales recensées, quel est le niveau de rareté de « {target.CommonName} » ({target.ScientificName}) dans Bioma ?";
+            questionText = $"Avec environ {targetOccurrences:N0} observations ({target.ObservationSource ?? "Estimation"}), quel est le niveau de rareté de « {target.CommonName} » ({target.ScientificName}) dans Bioma ?";
             correctText = rarityLabel;
             options = new List<string> { "Commune", "Peu commune", "Rare", "Légendaire" };
         }
@@ -413,11 +430,6 @@ public class QuizService : IQuizService
             .OrderBy(_ => _rng.Next())
             .ToList();
 
-        while (shuffled.Count < 4)
-        {
-            shuffled.Add($"Specimen #{shuffled.Count + 1}");
-        }
-
         int correctIndex = shuffled.FindIndex(c => c.Equals(correctText, StringComparison.OrdinalIgnoreCase));
         if (correctIndex < 0)
         {
@@ -426,7 +438,7 @@ public class QuizService : IQuizService
         }
 
         string explanation = $"{target.CommonName} ({target.ScientificName}) appartient au groupe {target.Family}. " +
-                             $"Dans la nature, cette espèce compte environ {targetOccurrences:N0} observations mondiales, " +
+                             $"Dans la nature, cette espèce compte environ {targetOccurrences:N0} observations ({target.ObservationSource ?? "Estimation"}), " +
                              $"ce qui la classe au rang « {rarityLabel} » ({dropRate} % au tirage) avec ATK {target.BaseAttack} / DEF {target.BaseDefense} / SPD {target.BaseSpeed}.";
 
         var questionEntity = new BiologyQuizQuestion

@@ -32,16 +32,16 @@ public interface IUserProfileService
     Task<UserProfileDto?> UpdateAvatarAsync(Guid playerId, string newAvatarUrl, CancellationToken ct = default);
 
     /// <summary>US-66 : activer ou désactiver les notifications afin de ne pas être dérangé.</summary>
-    Task<UserProfileDto?> UpdateNotificationSettingsAsync(Guid playerId, bool pushNotificationsEnabled, CancellationToken ct = default);
-    
+
     /// <summary>US-03 : Basculer une carte de l'inventaire dans ou hors du deck actif.</summary>
     Task<UserProfileDto?> ToggleCardInActiveDeckAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
 
-    /// <summary>US-04 : Sauvegarder et synchroniser automatiquement sa progression sur le cloud.</summary>
-    Task<CloudSyncResultDto?> SyncProgressionToCloudAsync(Guid playerId, CancellationToken ct = default);
+    /// <summary>US-66 : Activer ou désactiver les notifications push du joueur.</summary>
+    Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default);
 
-    /// <summary>US-04 : Restaurer sa progression et ses cartes depuis le Cloud (changement d'appareil).</summary>
-    Task<AuthResponseDto> RestoreProgressionFromCloudAsync(string cloudTokenOrJson, CancellationToken ct = default);
+    /// <summary>US-32 à US-36 : Soin quotidien (+XP), évolution Juvénile → Adulte, boost stats et finition Polaroïd.</summary>
+    Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
+
 }
 
 /// <summary>
@@ -79,6 +79,8 @@ public interface IExpeditionService
 /// </summary>
 public interface IQuizService
 {
+    Task ResetDemoAsync(Guid playerId, CancellationToken ct = default);
+
     /// <summary>Consulte l'état du quiz quotidien (1 session de 3 questions aléatoires par jour) et l'historique du joueur.</summary>
     Task<QuizDailyStatusDto> GetDailyStatusAsync(Guid playerId, CancellationToken ct = default);
 
@@ -88,8 +90,7 @@ public interface IQuizService
     /// <summary>US-23, US-24, US-25 &amp; US-26 : Vérifie le temps côté serveur, valide la réponse et attribue monnaie + XP (ou échec si temps dépassé).</summary>
     Task<QuizAnswerResultDto> SubmitAnswerAsync(SubmitQuizAnswerDto request, CancellationToken ct = default);
 
-    /// <summary>Permet de réinitialiser le quota quotidien du joueur pour rejouer immédiatement lors des tests / démonstrations.</summary>
-    Task ResetDailyQuotaForDemoAsync(Guid playerId, CancellationToken ct = default);
+
 }
 
 /// <summary>
@@ -101,13 +102,11 @@ public interface IGachaService
     Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default);
 
     // US-27 à US-31 : tirage ×1 ou ×10, débit de la monnaie, ajout à l'inventaire
-    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default);
+    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null);
 
     // Système de tirage gratuit rechargeable (stock max 10, +1 carte toutes les 10 minutes)
-    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default);
+    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null);
 
-    // Permet d'accorder des crédits d'exploration scientifique à un joueur connecté
-    Task<int> GrantExplorationCreditsAsync(Guid playerId, int amount = 500, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -127,16 +126,11 @@ public interface IProgressionService
 /// </summary>
 public interface ILaboratoryService
 {
-    // US-37 : Accès au Laboratoire de croisement d'espèces
-    // US-38 : Placement de deux cartes "Adulte" distinctes
-    // US-39 : Interdiction de fusionner deux fois la même carte
-    // US-40 : Dépense d'énergie ou de monnaie pour valider la fusion
-    // US-41 : Application d'un objet "Boost" catalysant (+10% stats)
-    // US-42 : Calcul d'héritage équilibré des statistiques des deux parents
-    // US-43 : Génération d'image unique par IA pour l'hybride
-    // US-44 : Remboursement automatique et message d'excuse en cas de surcharge
-    // US-45 : Ajout définitif de la carte hybride à l'inventaire
-    // US-46 : Consommation ou mise au repos des deux cartes parentes
+    /// <summary>US-37 &amp; US-38 : Récupère les cartes Adultes éligibles et l'historique du Laboratoire.</summary>
+    Task<LaboratoryOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-38 à US-46 : Fusionne deux cartes Adultes distinctes en une créature hybride.</summary>
+    Task<LaboratoryFusionResultDto> FuseCardsAsync(LaboratoryFusionRequestDto request, CancellationToken ct = default);
 }
 
 /// <summary>

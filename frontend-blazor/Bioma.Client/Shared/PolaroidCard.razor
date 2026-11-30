@@ -21,7 +21,7 @@
     @if (!Compact && Card.NaturalOccurrencesCount > 0)
     {
         <div style="font-size: 0.62rem; color: #3D5647; margin-bottom: 5px; font-weight: 600;">
-            @Card.NaturalOccurrencesCount.ToString("N0") obs. nature · @Card.DropRatePercent %
+            @Card.NaturalOccurrencesCount.ToString("N0") (@Card.ObservationSource) obs. nature · @Card.DropRatePercent %
         </div>
     }
 

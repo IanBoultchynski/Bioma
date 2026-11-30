@@ -8,6 +8,8 @@ namespace Bioma.Domain.Entities;
 /// </summary>
 public class SpeciesCard
 {
+    public long? ObservationCount { get; set; }
+    public string? ObservationSource { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string CommonName { get; set; } = string.Empty;
     public string ScientificName { get; set; } = string.Empty;

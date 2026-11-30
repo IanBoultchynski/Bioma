@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.Concurrent;
 using Bioma.Application.DTOs;
 using Bioma.Application.Interfaces;
@@ -169,10 +170,9 @@ public class GachaService : IGachaService
         DateTimeOffset nowUtc,
         CancellationToken ct)
     {
-        var windowStart = nowUtc.AddMinutes(-(MaxFreePullsStock * FreePullRegenMinutes + 5));
         var recentFreeTimes = await _db.GachaPulls
             .AsNoTracking()
-            .Where(g => g.PlayerId == playerId && g.CurrencySpent == 0 && g.PulledAt >= windowStart)
+            .Where(g => g.PlayerId == playerId && g.CurrencySpent == 0)
             .Select(g => g.PulledAt)
             .ToListAsync(ct);
 
@@ -222,95 +222,49 @@ public class GachaService : IGachaService
         }
     }
 
-    public async Task<int> GrantExplorationCreditsAsync(Guid playerId, int amount = 500, CancellationToken ct = default)
+    public Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null)
+        => DrawAsync(playerId, count, true, requestId ?? Guid.NewGuid(), ct);
+
+    public Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null)
+        => DrawAsync(playerId, count, false, requestId ?? Guid.NewGuid(), ct);
+
+    private sealed record DrawReceipt(int Count, bool Free, GachaPullResultDto Result);
+
+    private async Task<GachaPullResultDto> DrawAsync(Guid playerId, int count, bool free, Guid requestId, CancellationToken ct)
     {
+        if (count < 1 || count > MultiPullCount || (!free && count != 1 && count != MultiPullCount))
+            return Fail("Nombre de tirages invalide.", 0);
         await _gate.WaitAsync(ct);
         try
         {
-            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
-            if (player is null) return 0;
+            await using var transaction = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var key = $"draw/{playerId}/{requestId}";
+            var saved = await _db.PlayerOperations.FindAsync([key], ct);
+            if (saved != null)
+            {
+                var receipt = JsonSerializer.Deserialize<DrawReceipt>(saved.Payload)!;
+                return receipt.Count == count && receipt.Free == free ? receipt.Result : Fail("Identifiant de tirage déjà utilisé.", 0);
+            }
+            var player = await _db.Players.FindAsync([playerId], ct);
+            if (player == null) return Fail("Joueur introuvable.", 0);
+            var now = DateTimeOffset.UtcNow;
+            if (free)
+            {
+                var stock = await GetFreePullsStateCoreAsync(playerId, now, ct);
+                if (stock.AvailableStock < count)
+                    return new(false, "Stock de tirages gratuits insuffisant.", 0, player.VirtualCurrency, [], stock.AvailableStock, stock.SecondsUntilNext, stock.FullAtUtc);
+            }
+            else if (player.VirtualCurrency < (count == 1 ? SinglePullCost : MultiPullCost))
+                return Fail("Solde insuffisant.", player.VirtualCurrency);
 
-            player.VirtualCurrency += Math.Max(50, amount);
-            player.LastCloudSyncAt = DateTimeOffset.UtcNow;
+            var result = await ExecutePullCoreAsync(player, count, free, now, ct);
+            if (!result.Success) return result;
+            _db.PlayerOperations.Add(new() { Id = key, Payload = JsonSerializer.Serialize(new DrawReceipt(count, free, result)) });
             await _db.SaveChangesAsync(ct);
-            return player.VirtualCurrency;
+            if (transaction != null) await transaction.CommitAsync(ct);
+            return result;
         }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public async Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default)
-    {
-        if (count < 1 || count > MaxFreePullsStock)
-        {
-            return Fail($"Nombre de tirages gratuits invalide ({count}).", 0);
-        }
-
-        await _gate.WaitAsync(ct);
-        try
-        {
-            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
-            if (player is null)
-            {
-                return Fail("Joueur introuvable. Connectez-vous dans l'onglet Mon Deck & Profil.", 0);
-            }
-
-            var nowUtc = DateTimeOffset.UtcNow;
-            var (freeAvailable, secondsUntilNext, fullAtUtc) = await GetFreePullsStateCoreAsync(playerId, nowUtc, ct);
-
-            if (freeAvailable < count)
-            {
-                int mins = secondsUntilNext / 60;
-                int secs = secondsUntilNext % 60;
-                return new GachaPullResultDto(
-                    false,
-                    $"Stock de tirages gratuits insuffisant ({freeAvailable}/{MaxFreePullsStock}). Prochaine carte gratuite dans {mins:D2}:{secs:D2}.",
-                    0,
-                    player.VirtualCurrency,
-                    new List<GachaDrawnCardDto>(),
-                    freeAvailable,
-                    secondsUntilNext,
-                    fullAtUtc);
-            }
-
-            return await ExecutePullCoreAsync(player, count, isFreePull: true, nowUtc, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public async Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default)
-    {
-        if (count != 1 && count != MultiPullCount)
-        {
-            return Fail($"Tirage ×{count} impossible : choisissez ×1 ou ×{MultiPullCount}.", 0);
-        }
-
-        await _gate.WaitAsync(ct);
-        try
-        {
-            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
-            if (player is null)
-            {
-                return Fail("Joueur introuvable. Connectez-vous dans l'onglet Mon Deck & Profil.", 0);
-            }
-
-            int cost = count == 1 ? SinglePullCost : MultiPullCost;
-            if (player.VirtualCurrency < cost)
-            {
-                return Fail($"Solde insuffisant : il faut {cost} crédits, vous avez {player.VirtualCurrency}.", player.VirtualCurrency);
-            }
-
-            return await ExecutePullCoreAsync(player, count, isFreePull: false, DateTimeOffset.UtcNow, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        finally { _gate.Release(); }
     }
 
     private async Task<GachaPullResultDto> ExecutePullCoreAsync(
@@ -344,10 +298,12 @@ public class GachaService : IGachaService
 
         var rolledRarities = Enumerable.Range(0, count).Select(_ => RollRarity()).ToList();
 
-        // Garantie du ×10 : au moins une carte Rare ou Légendaire
-        if (count == MultiPullCount && rolledRarities.All(r => r < CardRarity.Rare))
+        var selected = rolledRarities.Select(r => PickSpecies(poolByRarity, r)).ToList();
+        if (count == MultiPullCount && selected.All(c => c.Rarity < CardRarity.Rare))
         {
-            rolledRarities[_rng.Next(count)] = CardRarity.Rare;
+            var eligible = uniquePool.Where(c => c.Rarity >= CardRarity.Rare).ToList();
+            if (eligible.Count == 0) return Fail("Tirage ×10 indisponible : aucune espèce rare ou légendaire.", player.VirtualCurrency);
+            selected[_rng.Next(count)] = eligible[_rng.Next(eligible.Count)];
         }
 
         int totalCost = isFreePull ? 0 : (count == 1 ? SinglePullCost : MultiPullCost);
@@ -362,9 +318,8 @@ public class GachaService : IGachaService
         var drawnCards = new List<GachaDrawnCardDto>();
         for (int i = 0; i < rolledRarities.Count; i++)
         {
-            var rarity = rolledRarities[i];
-            var species = PickSpecies(poolByRarity, rarity);
-            long naturalOccurrences = GetEstimatedNaturalOccurrences(species.ScientificName, species.Rarity);
+            var species = selected[i];
+            long naturalOccurrences = species.ObservationCount ?? GetEstimatedNaturalOccurrences(species.ScientificName, species.Rarity);
             double dropRate = DropRateForRarity(species.Rarity);
 
             var playerCard = new PlayerCard
@@ -413,7 +368,7 @@ public class GachaService : IGachaService
                 playerCard.CurrentAttack,
                 playerCard.CurrentDefense,
                 playerCard.CurrentSpeed,
-                playerCard.IsInActiveDeck));
+                playerCard.IsInActiveDeck, species.ObservationSource ?? "Estimation"));
         }
 
         await _db.SaveChangesAsync(ct);

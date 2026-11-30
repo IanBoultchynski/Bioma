@@ -53,7 +53,21 @@ public record PlayerCardDto(
     string RarityLabel = "Commune",
     long NaturalOccurrencesCount = 0,
     double DropRatePercent = 60.0,
-    string BiomeLabel = "Forêt de Sapins (Taïga)"
+    string BiomeLabel = "Forêt de Sapins (Taïga)",
+    string ObservationSource = "Estimation",
+    DateTimeOffset? LastDailyCareAt = null,
+    string BiologicalDescription = "",
+    string HabitatDescription = ""
+);
+
+/// <summary>
+/// Résultat d'une action de progression ou de soin quotidien sur une carte (US-32 à US-36).
+/// </summary>
+public record CardCareResultDto(
+    bool Success,
+    string Message,
+    bool EvolvedToAdult,
+    UserProfileDto? Profile
 );
 
 /// <summary>
@@ -73,29 +87,6 @@ public record PlayerGlobalStatsDto(
     int VirtualCurrency,
     int Energy,
     DateTimeOffset LastCloudSyncAt
-);
-
-/// <summary>
-/// US-04 : Résultat d'une synchronisation cloud de la progression du joueur.
-/// </summary>
-public record CloudSyncResultDto(
-    Guid PlayerId,
-    string Username,
-    DateTimeOffset SyncedAt,
-    int SavedCardsCount,
-    int ActiveDeckCount,
-    int ExperiencePoints,
-    int VirtualCurrency,
-    string CloudBackupToken,
-    string CloudSnapshotJson,
-    string StatusMessage
-);
-
-/// <summary>
-/// US-04 : Requête de restauration d'un profil et de ses cartes depuis un code Cloud ou JSON Cloud.
-/// </summary>
-public record RestoreCloudRequestDto(
-    string CloudTokenOrJson
 );
 
 /// <summary>

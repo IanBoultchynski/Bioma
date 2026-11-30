@@ -149,13 +149,9 @@ public class UserProfileServiceTests
         Assert.Equal(newAvatar, afterAvatar!.AvatarUrl);
 
         // US-04 : Synchronisation Cloud et Restauration multi-appareil
-        var cloudSync = await userService.SyncProgressionToCloudAsync(playerId);
-        Assert.NotNull(cloudSync);
-        Assert.StartsWith("CLOUD-", cloudSync!.CloudBackupToken);
-        Assert.Equal(1, cloudSync.SavedCardsCount);
-        Assert.False(string.IsNullOrWhiteSpace(cloudSync.CloudSnapshotJson));
-
-        var restored = await userService.RestoreProgressionFromCloudAsync(cloudSync.CloudSnapshotJson);
+        var (secondDevice, _) = CreateServices(nameof(US03_US04_US05_US06_ProfileDeckAvatarCloudSyncAndGlobalStats_WorkEndToEnd));
+        var restored = await secondDevice.LoginAsync(new("ExplorateurReel", "BiomaPass123!"));
+        Assert.Equal(newAvatar, restored.Profile!.AvatarUrl);
         Assert.True(restored.Success);
         Assert.NotNull(restored.Profile);
         Assert.Single(restored.Profile!.Inventory);

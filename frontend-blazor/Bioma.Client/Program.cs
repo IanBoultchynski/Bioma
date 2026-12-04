@@ -23,6 +23,7 @@ builder.Services.AddTransient<IQuizService, QuizService>();
 builder.Services.AddTransient<IShowcase3DService, Showcase3DService>();
 builder.Services.AddTransient<ISocialTradeService, SocialTradeService>();
 builder.Services.AddTransient<ILaboratoryService, LaboratoryService>();
+builder.Services.AddTransient<IBattleService, BattleService>();
 
 builder.Services.AddHttpClient("ImageProxy", client =>
 {

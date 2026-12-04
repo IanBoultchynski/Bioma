@@ -1,0 +1,734 @@
+@page "/bataille"
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@using Bioma.Domain.Enums
+@using Bioma.Infrastructure.Services
+@inject IBattleService BattleSvc
+@inject IUserProfileService UserService
+@inject UserSessionState Session
+
+@*
+    Épique 10 : Batailles 1v1 (US-55 à US-60)
+    - US-55 : Recherche d'adversaire en ligne & matchmaking classé
+    - US-57 : Résolution tactique basée sur le poids, la dangerosité et le biome réel
+    - US-58 : Classement Elo (+ victoire / - défaite) et tableau des joueurs
+    - US-59 : Animation claire de victoire ou de défaite en fin de combat
+    - US-60 : Historique des précédents matchs avec analyse détaillée
+*@
+
+<div class="bioma-page-header">
+    <div>
+        <h1 class="bioma-title">Batailles Tactiques 1v1</h1>
+        <p class="bioma-subtitle">
+            Affrontez des adversaires en ligne : le poids, la dangerosité et le biome réel de chaque espèce décident de l'issue du duel.
+        </p>
+    </div>
+
+    @if (_overview is not null)
+    {
+        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div class="bioma-stat-counter">
+                <span class="bioma-stat-number">@_overview.EloRating</span>
+                <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
+                    <div>Score Elo</div>
+                    <div style="color: var(--figma-text-muted); font-size: 0.68rem;">
+                        @_overview.TotalVictories V · @_overview.TotalDefeats D (@_overview.WinRatePercent %)
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_feedbackMessage))
+{
+    <div style="margin-bottom: 1.15rem; padding: 0.7rem 1rem; border-radius: 8px; background: @(_feedbackSuccess ? "rgba(46, 158, 91, 0.22)" : "rgba(220, 75, 75, 0.22)"); border: 1px solid @(_feedbackSuccess ? "rgba(72, 187, 120, 0.55)" : "rgba(239, 68, 68, 0.55)"); display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem;">
+        <span>@_feedbackMessage</span>
+        <button type="button" @onclick="() => _feedbackMessage = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
+    </div>
+}
+
+@if (Session.CurrentProfile is null)
+{
+    <section class="bioma-panel">
+        <p style="margin-bottom: 1rem;">Connectez-vous pour participer aux batailles 1v1.</p>
+        <a href="/profil" class="btn-sand" style="width: auto;"><span>Se connecter</span></a>
+    </section>
+}
+else if (_overview is null)
+{
+    <p style="color: var(--figma-text-muted);">Chargement de l'arène 1v1…</p>
+}
+else
+{
+    <div class="pill-tabs" style="margin-bottom: 1.25rem;">
+        <button type="button" class="pill-tab @(_activeTab == TabArena ? "active" : "")" @onclick="() => _activeTab = TabArena">
+            Arène 1v1
+        </button>
+        <button type="button" class="pill-tab @(_activeTab == TabHistory ? "active" : "")" @onclick="() => _activeTab = TabHistory">
+            Historique (@_overview.History.Count)
+        </button>
+        <button type="button" class="pill-tab @(_activeTab == TabLeaderboard ? "active" : "")" @onclick="() => _activeTab = TabLeaderboard">
+            Classement Elo (@_overview.Leaderboard.Count)
+        </button>
+    </div>
+
+    @if (_activeTab == TabArena)
+    {
+        @if (_isSearching)
+        {
+            <section class="bioma-panel">
+                <div class="battle-searching-box">
+                    <div class="battle-radar"></div>
+                    <h2 style="font-family: var(--font-serif); font-size: 1.6rem; color: var(--figma-cream); margin-bottom: 0.45rem;">
+                        Recherche d'un adversaire en ligne…
+                    </h2>
+                    <p style="font-size: 0.84rem; color: var(--figma-text-soft);">
+                        Analyse des joueurs disponibles autour de @_overview.EloRating Elo et tirage du biome de l'arène.
+                    </p>
+                </div>
+            </section>
+        }
+        else if (_activeBattle is not null && _activeBattle.Success)
+        {
+            <!-- ZONE DE DUEL & ANIMATION DE FIN DE COMBAT (US-57, US-58, US-59) -->
+            <section class="bioma-panel" style="margin-bottom: 1.25rem;">
+                <div class="battle-arena-banner">
+                    <div>
+                        <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--figma-gold);">
+                            Biome de l'arène
+                        </div>
+                        <div style="font-family: var(--font-serif); font-size: 1.45rem; font-weight: 700; color: var(--figma-cream);">
+                            @_activeBattle.ArenaBiomeLabel
+                        </div>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 0.6rem;">
+                        @if (!_battleAnimationComplete)
+                        {
+                            <button type="button" class="btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.78rem;" @onclick="SkipAnimation">
+                                <span>Passer l'animation</span>
+                            </button>
+                        }
+                        <button type="button" class="btn-sand" style="width: auto; padding: 0.48rem 1rem;" @onclick="ResetBattleView">
+                            <span>Nouveau duel</span>
+                        </button>
+                    </div>
+                </div>
+
+                @if (_battleAnimationComplete)
+                {
+                    string outcomeCss = _activeBattle.Outcome switch
+                    {
+                        BattleOutcome.Victoire => "victory",
+                        BattleOutcome.Defaite => "defeat",
+                        _ => "draw"
+                    };
+                    string outcomeTitle = _activeBattle.Outcome switch
+                    {
+                        BattleOutcome.Victoire => "VICTOIRE TACTIQUE !",
+                        BattleOutcome.Defaite => "DÉFAITE",
+                        _ => "ÉGALITÉ"
+                    };
+                    int delta = _activeBattle.PlayerSide?.EloDelta ?? 0;
+                    string eloClass = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
+                    string eloSign = delta >= 0 ? $"+{delta}" : delta.ToString();
+
+                    <div class="battle-outcome-banner @outcomeCss" role="status" aria-live="polite">
+                        <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--figma-text-soft); margin-bottom: 0.35rem;">
+                            Issue du duel · @_activeBattle.ArenaBiomeLabel
+                        </div>
+                        <div class="battle-outcome-title">@outcomeTitle</div>
+
+                        <div class="battle-elo-pill @eloClass">
+                            <span>Classement Elo : @_activeBattle.PlayerSide?.EloBefore → @_activeBattle.PlayerSide?.EloAfter (@eloSign)</span>
+                        </div>
+
+                        <p style="font-size: 0.84rem; color: var(--figma-text-soft); max-width: 680px; margin: 0.35rem auto 0;">
+                            @_activeBattle.ScientificSummary
+                        </p>
+                    </div>
+                }
+
+                @if (_activeBattle.PlayerSide is not null && _activeBattle.OpponentSide is not null)
+                {
+                    <div class="battle-vs-grid">
+                        <!-- ÉQUIPE JOUEUR -->
+                        <div class="bioma-panel-dark" style="padding: 1rem; border-radius: 10px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                                    <img src="@_activeBattle.PlayerSide.AvatarUrl" alt="" style="width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--figma-green-accent);" />
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--figma-cream);">@_activeBattle.PlayerSide.Username (Vous)</div>
+                                        <div style="font-size: 0.72rem; color: var(--figma-text-muted);">@_activeBattle.PlayerSide.EloBefore Elo · Puissance @_activeBattle.PlayerSide.EffectivePower</div>
+                                    </div>
+                                </div>
+                                <span class="battle-tag biome">@_activeBattle.PlayerSide.BiomeMatchesCount bonus biome</span>
+                            </div>
+
+                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                                @foreach (var c in _activeBattle.PlayerSide.Cards)
+                                {
+                                    var affinity = BattleService.GetBiomeAffinity(c.Biome, _activeBattle.ArenaBiome);
+                                    <div class="battle-card-mini" style="cursor: default;">
+                                        <img src="@c.ImageUrl" alt="@c.CommonName" />
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-weight: 600; color: var(--figma-text);">@c.CommonName <span style="font-size: 0.7rem; color: var(--figma-text-muted);">Niv.@c.Level</span></div>
+                                            <div style="font-size: 0.7rem; color: var(--figma-text-soft);">
+                                                @c.WeightKg kg · Danger @c.DangerScore/100 · @c.BiomeLabel
+                                            </div>
+                                            <div style="font-size: 0.68rem; color: @(affinity.Multiplier > 1.0 ? "var(--figma-green-accent)" : affinity.Multiplier < 1.0 ? "#FCA5A5" : "var(--figma-text-muted)");">
+                                                @affinity.Label
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="battle-vs-badge">VS</div>
+
+                        <!-- ÉQUIPE ADVERSAIRE -->
+                        <div class="bioma-panel-dark" style="padding: 1rem; border-radius: 10px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.6rem;">
+                                    <img src="@_activeBattle.OpponentSide.AvatarUrl" alt="" style="width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #E57373;" />
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--figma-cream);">@_activeBattle.OpponentSide.Username</div>
+                                        <div style="font-size: 0.72rem; color: var(--figma-text-muted);">@_activeBattle.OpponentSide.EloBefore Elo · Puissance @_activeBattle.OpponentSide.EffectivePower</div>
+                                    </div>
+                                </div>
+                                <span class="battle-tag biome">@_activeBattle.OpponentSide.BiomeMatchesCount bonus biome</span>
+                            </div>
+
+                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                                @foreach (var c in _activeBattle.OpponentSide.Cards)
+                                {
+                                    var affinity = BattleService.GetBiomeAffinity(c.Biome, _activeBattle.ArenaBiome);
+                                    <div class="battle-card-mini" style="cursor: default;">
+                                        <img src="@c.ImageUrl" alt="@c.CommonName" />
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-weight: 600; color: var(--figma-text);">@c.CommonName <span style="font-size: 0.7rem; color: var(--figma-text-muted);">Niv.@c.Level</span></div>
+                                            <div style="font-size: 0.7rem; color: var(--figma-text-soft);">
+                                                @c.WeightKg kg · Danger @c.DangerScore/100 · @c.BiomeLabel
+                                            </div>
+                                            <div style="font-size: 0.68rem; color: @(affinity.Multiplier > 1.0 ? "var(--figma-green-accent)" : affinity.Multiplier < 1.0 ? "#FCA5A5" : "var(--figma-text-muted)");">
+                                                @affinity.Label
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- JOURNAL TOUR PAR TOUR -->
+                <div>
+                    <h3 class="figma-section-title" style="margin-bottom: 0.65rem;">
+                        Déroulé du combat (@Math.Min(_visibleRoundsCount, _activeBattle.Rounds.Count) / @_activeBattle.Rounds.Count)
+                    </h3>
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem; max-height: 320px; overflow-y: auto;">
+                        @foreach (var round in _activeBattle.Rounds.Take(_visibleRoundsCount))
+                        {
+                            <div class="battle-round-row @(round.AttackerSide == "A" ? "side-a" : "side-b")">
+                                <div style="font-size: 0.8rem;">
+                                    <strong style="color: var(--figma-cream);">Tour @round.RoundNumber</strong> · @round.Narrative
+                                </div>
+                                <div style="display: flex; gap: 0.35rem; flex-shrink: 0; flex-wrap: wrap;">
+                                    @if (round.BiomeBonusApplied)
+                                    {
+                                        <span class="battle-tag biome">Biome</span>
+                                    }
+                                    @if (round.WeightAdvantageApplied)
+                                    {
+                                        <span class="battle-tag weight">Poids</span>
+                                    }
+                                    @if (round.DangerCritical)
+                                    {
+                                        <span class="battle-tag crit">Critique</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        else
+        {
+            <!-- PRÉPARATION DE L'ÉQUIPE & RECHERCHE D'ADVERSAIRE (US-55, US-56, US-57) -->
+            <div class="battle-grid">
+                <!-- COLONNE GAUCHE : MON ÉQUIPE ACTIVE & ARÈNE -->
+                <section class="bioma-panel">
+                    <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                        <h2 class="figma-section-title">Mon équipe du Deck actif (@_overview.ActiveDeck.Count)</h2>
+                        <a href="/profil" style="font-size: 0.76rem; color: var(--figma-gold);">Gérer le deck →</a>
+                    </div>
+
+                    @if (_overview.ActiveDeck.Count == 0)
+                    {
+                        <div style="padding: 1.25rem; border-radius: 8px; background: rgba(15, 32, 24, 0.7); border: 1px dashed var(--figma-border-strong); text-align: center;">
+                            <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 0.85rem;">
+                                Aucune carte disponible dans votre Deck actif. Équipez jusqu'à @BattleService.MaxTeamSize cartes dans votre Collection pour combattre.
+                            </p>
+                            <a href="/profil" class="btn-sand" style="width: auto; display: inline-flex;"><span>Composer mon Deck</span></a>
+                        </div>
+                    }
+                    else
+                    {
+                        <p style="font-size: 0.76rem; color: var(--figma-text-soft); margin-bottom: 0.75rem;">
+                            Sélectionnez jusqu'à @BattleService.MaxTeamSize cartes pour ce duel (cliquez pour choisir ou décocher) :
+                        </p>
+
+                        <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1rem;">
+                            @foreach (var card in _overview.ActiveDeck)
+                            {
+                                bool isSelected = _selectedCardIds.Contains(card.PlayerCardId);
+                                <div class="battle-card-mini @(isSelected ? "selected" : "")" @onclick="() => ToggleCardSelection(card.PlayerCardId)">
+                                    <img src="@card.ImageUrl" alt="@card.CommonName" />
+                                    <div style="flex: 1; min-width: 0;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                                            <strong style="color: var(--figma-text);">@card.CommonName</strong>
+                                            <span class="battle-tag">@card.RarityLabel · Niv.@card.Level</span>
+                                        </div>
+                                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
+                                            Poids : <strong>@card.WeightKg kg</strong> · Dangerosité : <strong>@card.DangerScore/100</strong> · @card.BiomeLabel
+                                        </div>
+                                        <div style="font-size: 0.68rem; color: var(--figma-text-muted); margin-top: 0.1rem;">
+                                            ATK @card.CurrentAttack · DEF @card.CurrentDefense · VIT @card.CurrentSpeed
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <div style="margin-bottom: 1rem;">
+                            <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.3rem;">
+                                Biome de l'arène (influence les bonus réels d'habitat)
+                            </label>
+                            <select class="bioma-input" @bind="_selectedBiomeValue">
+                                <option value="">Aléatoire (recommandé)</option>
+                                @foreach (var b in Enum.GetValues<BiomeType>())
+                                {
+                                    <option value="@b.ToString()">@Showcase3DService.GetBiomeLabel(b)</option>
+                                }
+                            </select>
+                        </div>
+
+                        <button type="button"
+                                class="btn-sand"
+                                style="width: 100%;"
+                                disabled="@(_busy || _selectedCardIds.Count == 0)"
+                                @onclick="() => LaunchBattleAsync(null)">
+                            <span>Matchmaking rapide (adversaire en ligne) →</span>
+                        </button>
+                    }
+                </section>
+
+                <!-- COLONNE DROITE : RECHERCHE D'ADVERSAIRES EN LIGNE (US-55) -->
+                <section class="bioma-panel">
+                    <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                        <h2 class="figma-section-title">Adversaires en ligne &amp; classés</h2>
+                        <button type="button" class="btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.72rem;" @onclick="RefreshOpponentsAsync">
+                            <span>Actualiser</span>
+                        </button>
+                    </div>
+
+                    <div style="margin-bottom: 0.85rem;">
+                        <input type="text"
+                               class="bioma-input"
+                               placeholder="Rechercher un adversaire par pseudo…"
+                               value="@_opponentQuery"
+                               @oninput="OnOpponentQueryChangedAsync" />
+                    </div>
+
+                    @if (_opponents.Count == 0)
+                    {
+                        <p style="font-size: 0.82rem; color: var(--figma-text-muted); padding: 1rem 0;">
+                            Aucun adversaire trouvé avec un deck actif prêt.
+                        </p>
+                    }
+                    else
+                    {
+                        <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+                            @foreach (var opp in _opponents)
+                            {
+                                <div class="battle-card-mini" style="cursor: default; justify-content: space-between;">
+                                    <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0;">
+                                        <img src="@opp.AvatarUrl" alt="@opp.Username" style="border-radius: 50%; width: 42px; height: 42px;" />
+                                        <div style="min-width: 0;">
+                                            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                                                <strong style="color: var(--figma-text);">@opp.Username</strong>
+                                                @if (opp.IsOnline)
+                                                {
+                                                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; color: var(--figma-green-accent); font-weight: 600;">
+                                                        <span class="battle-online-dot"></span> En ligne
+                                                    </span>
+                                                }
+                                                @if (opp.IsFriend)
+                                                {
+                                                    <span class="battle-tag biome">Ami</span>
+                                                }
+                                            </div>
+                                            <div style="font-size: 0.72rem; color: var(--figma-text-soft);">
+                                                <strong>@opp.EloRating Elo</strong> · Niv.@opp.Level · @opp.TotalVictories V / @opp.TotalDefeats D
+                                            </div>
+                                            <div style="font-size: 0.68rem; color: var(--figma-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                Deck (@opp.ActiveDeckCount) : @string.Join(", ", opp.ActiveDeckPreviewNames)
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <button type="button"
+                                            class="btn-outline"
+                                            style="padding: 0.42rem 0.85rem; font-size: 0.76rem; white-space: nowrap;"
+                                            disabled="@(_busy || _overview.ActiveDeck.Count == 0 || _selectedCardIds.Count == 0)"
+                                            @onclick="() => LaunchBattleAsync(opp.PlayerId)">
+                                        <span>Défier →</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            </div>
+        }
+    }
+    else if (_activeTab == TabHistory)
+    {
+        <!-- HISTORIQUE DES MATCHS (US-60) -->
+        <section class="bioma-panel">
+            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Historique de mes matchs</h2>
+
+            @if (_overview.History.Count == 0)
+            {
+                <p style="font-size: 0.84rem; color: var(--figma-text-muted);">
+                    Vous n'avez encore disputé aucune bataille 1v1. Lancez un duel depuis l'onglet Arène 1v1 !
+                </p>
+            }
+            else
+            {
+                <div style="display: flex; flex-direction: column; gap: 0.7rem;">
+                    @foreach (var item in _overview.History)
+                    {
+                        bool expanded = _expandedMatchId == item.MatchId;
+                        string outcomeBadge = item.Outcome switch
+                        {
+                            BattleOutcome.Victoire => "Victoire",
+                            BattleOutcome.Defaite => "Défaite",
+                            _ => "Égalité"
+                        };
+                        string outcomeColor = item.Outcome switch
+                        {
+                            BattleOutcome.Victoire => "var(--figma-green-accent)",
+                            BattleOutcome.Defaite => "#F87171",
+                            _ => "var(--figma-cream)"
+                        };
+                        string deltaText = item.EloDelta >= 0 ? $"+{item.EloDelta} Elo" : $"{item.EloDelta} Elo";
+
+                        <div style="border: 1px solid var(--figma-border); border-radius: 10px; padding: 0.85rem 1rem; background: rgba(15, 32, 24, 0.7);">
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                    <img src="@item.OpponentAvatarUrl" alt="" style="width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--figma-border-strong);" />
+                                    <div>
+                                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                            <strong style="color: @outcomeColor;">@outcomeBadge</strong>
+                                            <span>contre <strong>@item.OpponentUsername</strong></span>
+                                            <span class="battle-tag">@deltaText</span>
+                                        </div>
+                                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
+                                            @item.PlayedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · Arène : @item.ArenaBiomeLabel
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="button" class="btn-outline" style="padding: 0.35rem 0.75rem; font-size: 0.74rem;" @onclick="() => ToggleMatchDetails(item.MatchId)">
+                                    <span>@(expanded ? "Masquer l'analyse" : "Analyser le match")</span>
+                                </button>
+                            </div>
+
+                            @if (expanded)
+                            {
+                                <div style="margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px solid var(--figma-border);">
+                                    <p style="font-size: 0.78rem; color: var(--figma-cream); margin-bottom: 0.55rem;">
+                                        @item.ScientificSummary
+                                    </p>
+                                    <div style="font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.65rem;">
+                                        <strong>Votre équipe :</strong> @string.Join(", ", item.PlayerCardNames)
+                                        <span style="margin: 0 0.5rem;">vs</span>
+                                        <strong>Adversaire :</strong> @string.Join(", ", item.OpponentCardNames)
+                                    </div>
+                                    <div style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 220px; overflow-y: auto;">
+                                        @foreach (var r in item.Rounds)
+                                        {
+                                            <div class="battle-round-row @(r.AttackerSide == "A" ? "side-a" : "side-b")" style="padding: 0.45rem 0.7rem;">
+                                                <span style="font-size: 0.74rem;"><strong>Tour @r.RoundNumber</strong> · @r.Narrative</span>
+                                                <span class="battle-tag">@r.ActionLabel</span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+    else if (_activeTab == TabLeaderboard)
+    {
+        <!-- CLASSEMENT ELO (US-58) -->
+        <section class="bioma-panel">
+            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Classement Elo mondial</h2>
+
+            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                @foreach (var row in _overview.Leaderboard)
+                {
+                    <div class="battle-card-mini @(row.IsCurrentPlayer ? "selected" : "")" style="cursor: default; justify-content: space-between;">
+                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                            <span style="font-family: var(--font-serif); font-size: 1.15rem; font-weight: 700; width: 28px; color: @(row.Rank <= 3 ? "var(--figma-gold)" : "var(--figma-text-soft)");">
+                                #@row.Rank
+                            </span>
+                            <img src="@row.AvatarUrl" alt="@row.Username" style="width: 36px; height: 36px; border-radius: 50%;" />
+                            <div>
+                                <div style="font-weight: 700; color: var(--figma-text);">
+                                    @row.Username @(row.IsCurrentPlayer ? "(Vous)" : "")
+                                </div>
+                                <div style="font-size: 0.72rem; color: var(--figma-text-muted);">
+                                    Niveau @row.Level · @row.TotalVictories V / @row.TotalDefeats D (@row.WinRatePercent %)
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="font-family: var(--font-serif); font-size: 1.25rem; font-weight: 700; color: var(--figma-gold);">
+                            @row.EloRating Elo
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private const string TabArena = "arena";
+    private const string TabHistory = "history";
+    private const string TabLeaderboard = "leaderboard";
+
+    private string _activeTab = TabArena;
+    private BattleOverviewDto? _overview;
+    private List<BattleOpponentDto> _opponents = new();
+    private HashSet<Guid> _selectedCardIds = new();
+    private string _selectedBiomeValue = string.Empty;
+    private string _opponentQuery = string.Empty;
+
+    private bool _busy;
+    private bool _isSearching;
+    private string? _feedbackMessage;
+    private bool _feedbackSuccess;
+
+    private BattleResultDto? _activeBattle;
+    private int _visibleRoundsCount;
+    private bool _battleAnimationComplete;
+    private Guid? _expandedMatchId;
+
+    private CancellationTokenSource? _animCts;
+    private System.Threading.Timer? _heartbeatTimer;
+    private bool _disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.OnChange += HandleSessionChanged;
+        await LoadOverviewAsync();
+
+        _heartbeatTimer = new System.Threading.Timer(_ =>
+        {
+            if (_disposed || !Session.IsAuthenticated) return;
+            _ = InvokeAsync(async () =>
+            {
+                try
+                {
+                    await BattleSvc.HeartbeatOnlineAsync(Session.PlayerId);
+                }
+                catch
+                {
+                }
+            });
+        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+    }
+
+    private void HandleSessionChanged()
+    {
+        if (!Session.IsAuthenticated) return;
+        if (_overview is not null && _overview.PlayerId == Session.PlayerId) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadOverviewAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadOverviewAsync()
+    {
+        if (!Session.IsAuthenticated) return;
+
+        _overview = await BattleSvc.GetOverviewAsync(Session.PlayerId);
+        _opponents = _overview.OnlineOpponents;
+
+        if (_selectedCardIds.Count == 0 && _overview.ActiveDeck.Count > 0)
+        {
+            _selectedCardIds = _overview.ActiveDeck
+                .Take(BattleService.MaxTeamSize)
+                .Select(c => c.PlayerCardId)
+                .ToHashSet();
+        }
+        else
+        {
+            var validIds = _overview.ActiveDeck.Select(c => c.PlayerCardId).ToHashSet();
+            _selectedCardIds.IntersectWith(validIds);
+        }
+    }
+
+    private void ToggleCardSelection(Guid playerCardId)
+    {
+        if (_selectedCardIds.Contains(playerCardId))
+        {
+            _selectedCardIds.Remove(playerCardId);
+            return;
+        }
+
+        if (_selectedCardIds.Count >= BattleService.MaxTeamSize)
+        {
+            _feedbackSuccess = false;
+            _feedbackMessage = $"Maximum {BattleService.MaxTeamSize} cartes par équipe de combat.";
+            return;
+        }
+
+        _selectedCardIds.Add(playerCardId);
+        _feedbackMessage = null;
+    }
+
+    private async Task OnOpponentQueryChangedAsync(ChangeEventArgs e)
+    {
+        _opponentQuery = e.Value?.ToString() ?? string.Empty;
+        await RefreshOpponentsAsync();
+    }
+
+    private async Task RefreshOpponentsAsync()
+    {
+        if (!Session.IsAuthenticated) return;
+        _opponents = await BattleSvc.SearchOpponentsAsync(Session.PlayerId, _opponentQuery, 12);
+    }
+
+    private async Task LaunchBattleAsync(Guid? opponentId)
+    {
+        if (_busy || !Session.IsAuthenticated) return;
+
+        _busy = true;
+        _feedbackMessage = null;
+        _animCts?.Cancel();
+        _animCts = new CancellationTokenSource();
+        var animToken = _animCts.Token;
+
+        try
+        {
+            _isSearching = true;
+            StateHasChanged();
+
+            await Task.Delay(450, animToken);
+
+            BiomeType? chosenBiome = Enum.TryParse<BiomeType>(_selectedBiomeValue, out var parsed)
+                ? parsed
+                : null;
+
+            var request = new StartBattleRequestDto(
+                Session.PlayerId,
+                opponentId,
+                chosenBiome,
+                _selectedCardIds.ToList()
+            );
+
+            var result = await BattleSvc.StartBattleAsync(request);
+            _isSearching = false;
+
+            if (!result.Success)
+            {
+                _feedbackSuccess = false;
+                _feedbackMessage = result.Message;
+                return;
+            }
+
+            _activeBattle = result;
+            _visibleRoundsCount = 0;
+            _battleAnimationComplete = false;
+
+            var updatedProfile = await UserService.GetProfileWithInventoryAsync(Session.PlayerId);
+            if (updatedProfile is not null)
+            {
+                Session.SetSession(updatedProfile);
+            }
+
+            await LoadOverviewAsync();
+
+            await PlayRoundsAnimationAsync(result.Rounds.Count, animToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _isSearching = false;
+        }
+        finally
+        {
+            _isSearching = false;
+            _busy = false;
+        }
+    }
+
+    private async Task PlayRoundsAnimationAsync(int totalRounds, CancellationToken ct)
+    {
+        for (int i = 1; i <= totalRounds; i++)
+        {
+            if (ct.IsCancellationRequested) return;
+            _visibleRoundsCount = i;
+            StateHasChanged();
+            await Task.Delay(260, ct);
+        }
+
+        _battleAnimationComplete = true;
+        StateHasChanged();
+    }
+
+    private void SkipAnimation()
+    {
+        _animCts?.Cancel();
+        if (_activeBattle is not null)
+        {
+            _visibleRoundsCount = _activeBattle.Rounds.Count;
+            _battleAnimationComplete = true;
+        }
+    }
+
+    private void ResetBattleView()
+    {
+        _animCts?.Cancel();
+        _activeBattle = null;
+        _visibleRoundsCount = 0;
+        _battleAnimationComplete = false;
+    }
+
+    private void ToggleMatchDetails(Guid matchId)
+    {
+        _expandedMatchId = _expandedMatchId == matchId ? null : matchId;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Session.OnChange -= HandleSessionChanged;
+        _animCts?.Cancel();
+        _animCts?.Dispose();
+        _heartbeatTimer?.Dispose();
+    }
+}

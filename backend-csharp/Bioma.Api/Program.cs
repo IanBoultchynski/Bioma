@@ -14,8 +14,22 @@ builder.Services.AddDbContext<BiomaDbContext>(options =>
 });
 
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
+builder.Services.AddScoped<IProgressionService, ProgressionService>();
 builder.Services.AddScoped<IGachaService, GachaService>();
+builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<IShowcase3DService, Showcase3DService>();
+builder.Services.AddScoped<ISocialTradeService, SocialTradeService>();
+builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
+builder.Services.AddScoped<ICaptureIrlService, CaptureIrlService>();
+builder.Services.AddScoped<IExpeditionService, ExpeditionService>();
+builder.Services.AddScoped<IBattleService, BattleService>();
+
+var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
+builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
+{
+    client.BaseAddress = new Uri(pythonBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(8);
+});
 
 builder.Services.AddHttpClient<IBiomaGameService, BiomaGameService>(client =>
 {
@@ -79,12 +93,13 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = 401;
         return;
     }
-    if (context.Request.RouteValues["playerId"] is { } id && Guid.Parse(id.ToString()!) != owner)
+    bool isPublicVisitorShowcaseRead = action.ControllerName == "Showcase" && HttpMethods.IsGet(context.Request.Method);
+    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues["playerId"] is { } id && Guid.Parse(id.ToString()!) != owner)
     {
         context.Response.StatusCode = 403;
         return;
     }
-    if (context.Request.RouteValues.ContainsKey("playerId"))
+    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues.ContainsKey("playerId"))
         context.Request.RouteValues["playerId"] = owner.ToString();
     context.User = new(new System.Security.Claims.ClaimsIdentity(
         [new(System.Security.Claims.ClaimTypes.NameIdentifier, owner.ToString())], "Bearer"));

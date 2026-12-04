@@ -20,6 +20,10 @@ public class CaptureAttempt
     public bool IsRecognized { get; set; }
     public bool RequiresRetakeAngle { get; set; }
     public bool WasSyncedFromOfflineQueue { get; set; }
+    public string? ClientRequestId { get; set; }
+    public bool IsDuplicateReward { get; set; }
+    public int BonusCurrencyAwarded { get; set; }
+    public int BonusXpAwarded { get; set; }
     public Guid? UnlockedPlayerCardId { get; set; }
     public DateTimeOffset CapturedAt { get; set; } = DateTimeOffset.UtcNow;
 }

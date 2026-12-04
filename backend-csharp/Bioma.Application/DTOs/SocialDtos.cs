@@ -57,7 +57,9 @@ public record TradeCardDto(
     string CommonName,
     string ImageUrl,
     string Rarity,
-    int Level
+    int Level,
+    string Stage = "Juvenile",
+    string PolaroidFinish = "Standard"
 );
 
 /// <summary>

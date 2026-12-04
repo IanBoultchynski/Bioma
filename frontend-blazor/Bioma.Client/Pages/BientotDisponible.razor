@@ -1,26 +1,14 @@
-@page "/combat"
-@inject NavigationManager Navigation
+@page "/bientot"
 
-<section class="bioma-panel" style="max-width: 640px; margin: 3.5rem auto; text-align: center; padding: 3rem 2rem;">
+<section class="bioma-panel" style="max-width: 640px; margin: 3rem auto; text-align: center; padding: 2.5rem 1.5rem;">
     <div style="font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--figma-gold); margin-bottom: 0.75rem;">
-        @ModuleTag
+        Bioma
     </div>
-    <h1 class="bioma-title" style="margin-bottom: 0.85rem;">Bientôt disponible</h1>
+    <h1 class="bioma-title" style="margin-bottom: 0.85rem;">Module en préparation</h1>
     <p class="bioma-subtitle" style="max-width: 440px; margin: 0 auto 1.75rem;">
-        @ModuleDescription
+        Ce module secondaire arrive bientôt. Tous les modes principaux (Capture IRL, Globe 3D, Arène 1v1, Laboratoire CLIP et Vitrine 3D) sont actifs !
     </p>
-    <a href="/" class="btn-sand" style="display: inline-flex; width: auto; padding: 0.65rem 1.4rem;">
+    <a href="/" class="btn-sand touch-btn" style="display: inline-flex; width: auto; padding: 0.65rem 1.4rem;">
         <span>Retour au refuge →</span>
     </a>
 </section>
-
-@code {
-    private bool IsLaboratoire =>
-        new Uri(Navigation.Uri).AbsolutePath.Contains("laboratoire", StringComparison.OrdinalIgnoreCase);
-
-    private string ModuleTag => IsLaboratoire ? "Laboratoire d'hybridation" : "Boss Animal · PvE";
-
-    private string ModuleDescription => IsLaboratoire
-        ? "Le Laboratoire de fusion d'espèces est en cours de préparation. Revenez prochainement pour croiser vos cartes adultes."
-        : "Le mode Combat Solo & Boss Animal est en cours de préparation. Revenez prochainement pour défier la faune sauvage.";
-}

@@ -7,9 +7,9 @@
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Le Laboratoire d'Hybridation</h1>
+        <h1 class="bioma-title">Le Laboratoire CLIP</h1>
         <p class="bioma-subtitle">
-            Croisez deux espèces adultes distinctes pour créer une créature hybride unique aux statistiques combinées.
+            Croisez deux espèces adultes distinctes : CLIP évalue leur synergie sémantique et génère une créature hybride unique.
         </p>
     </div>
 
@@ -17,9 +17,9 @@
     {
         <div class="bioma-stat-counter">
             <span class="bioma-stat-number">@_overview.EligibleAdultCards.Count</span>
-            <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.3;">
+            <div class="stat-caption">
                 <div>cartes Adultes disponibles</div>
-                <div style="color: var(--figma-gold); font-size: 0.68rem;">@_overview.VirtualCurrency crédits</div>
+                <div style="color: var(--figma-gold); font-size: 0.72rem;">@_overview.VirtualCurrency cr. · ⚡ @_overview.Energy/100</div>
             </div>
         </div>
     }
@@ -27,127 +27,116 @@
 
 @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
 {
-    <div style="padding: 0.7rem 1rem; margin-bottom: 1.25rem; border-radius: 8px; background: @(_feedbackSuccess ? "rgba(46, 158, 91, 0.22)" : "rgba(220, 75, 75, 0.22)"); border: 1px solid @(_feedbackSuccess ? "rgba(72, 187, 120, 0.55)" : "rgba(239, 68, 68, 0.55)"); font-size: 0.84rem; color: var(--figma-text); display: flex; justify-content: space-between; align-items: center;">
+    <div class="bioma-banner @(_feedbackSuccess ? "ok" : "warn")" role="status">
         <span>@_feedbackMessage</span>
-        <button type="button" @onclick="() => _feedbackMessage = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
+        <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _feedbackMessage = null">×</button>
     </div>
 }
 
 @if (_overview is null)
 {
-    <p style="color: var(--figma-text-muted);">Chargement du Laboratoire...</p>
+    <p class="muted">Chargement du Laboratoire…</p>
 }
 else
 {
-    <div class="refuge-grid" style="grid-template-columns: 1fr 1.15fr; gap: 1.75rem; align-items: start;">
+    <div class="bioma-split-grid split-equal">
         <!-- COLONNE GAUCHE : EMPLACEMENTS DE FUSION (US-38 à US-44) -->
         <section class="bioma-panel">
             <div class="figma-section-header" style="margin-bottom: 1rem;">
                 <h2 class="figma-section-title">Chambre de fusion</h2>
-                <span style="font-size: 0.72rem; color: var(--figma-gold);">Coût : @CurrentCost crédits</span>
+                <span style="font-size: 0.78rem; color: var(--figma-gold);">Coût : @CurrentCost cr. + @_overview.FusionEnergyCost ⚡</span>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.15rem;">
+            <div class="lab-slots-grid">
                 <!-- SLOT A -->
-                <div class="bioma-panel-dark" style="padding: 0.9rem; border-radius: 8px; text-align: center;">
-                    <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--figma-text-muted); margin-bottom: 0.5rem;">
-                        Parent A (Adulte)
-                    </div>
+                <div class="bioma-panel-dark lab-slot-box">
+                    <div class="slot-kicker">Parent A (Adulte)</div>
                     @if (_parentA is not null)
                     {
-                        <img src="@_parentA.ImageUrl" alt="@_parentA.CommonName" style="width: 100%; height: 115px; object-fit: cover; border-radius: 5px; margin-bottom: 0.5rem;" />
-                        <div style="font-weight: 700; font-size: 0.88rem; color: var(--figma-text);">@_parentA.CommonName</div>
-                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-bottom: 0.5rem;">
-                            ATK @_parentA.CurrentAttack · DEF @_parentA.CurrentDefense · VIT @_parentA.CurrentSpeed
-                        </div>
-                        <button type="button" class="btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.72rem;" @onclick="() => _parentA = null">
-                            Retirer
-                        </button>
+                        <img src="@_parentA.ImageUrl" alt="@_parentA.CommonName" class="slot-photo" />
+                        <div class="slot-name">@_parentA.CommonName</div>
+                        <div class="slot-stats">ATK @_parentA.CurrentAttack · DEF @_parentA.CurrentDefense · VIT @_parentA.CurrentSpeed</div>
+                        <button type="button" class="btn-outline touch-btn-sm" @onclick="() => _parentA = null">Retirer</button>
                     }
                     else
                     {
-                        <div style="height: 115px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--figma-border-strong); border-radius: 5px; color: var(--figma-text-muted); font-size: 0.78rem;">
-                            Sélectionnez une carte
-                        </div>
+                        <div class="slot-empty">Sélectionnez le Parent A</div>
                     }
                 </div>
 
                 <!-- SLOT B -->
-                <div class="bioma-panel-dark" style="padding: 0.9rem; border-radius: 8px; text-align: center;">
-                    <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--figma-text-muted); margin-bottom: 0.5rem;">
-                        Parent B (Adulte)
-                    </div>
+                <div class="bioma-panel-dark lab-slot-box">
+                    <div class="slot-kicker">Parent B (Adulte)</div>
                     @if (_parentB is not null)
                     {
-                        <img src="@_parentB.ImageUrl" alt="@_parentB.CommonName" style="width: 100%; height: 115px; object-fit: cover; border-radius: 5px; margin-bottom: 0.5rem;" />
-                        <div style="font-weight: 700; font-size: 0.88rem; color: var(--figma-text);">@_parentB.CommonName</div>
-                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-bottom: 0.5rem;">
-                            ATK @_parentB.CurrentAttack · DEF @_parentB.CurrentDefense · VIT @_parentB.CurrentSpeed
-                        </div>
-                        <button type="button" class="btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.72rem;" @onclick="() => _parentB = null">
-                            Retirer
-                        </button>
+                        <img src="@_parentB.ImageUrl" alt="@_parentB.CommonName" class="slot-photo" />
+                        <div class="slot-name">@_parentB.CommonName</div>
+                        <div class="slot-stats">ATK @_parentB.CurrentAttack · DEF @_parentB.CurrentDefense · VIT @_parentB.CurrentSpeed</div>
+                        <button type="button" class="btn-outline touch-btn-sm" @onclick="() => _parentB = null">Retirer</button>
                     }
                     else
                     {
-                        <div style="height: 115px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--figma-border-strong); border-radius: 5px; color: var(--figma-text-muted); font-size: 0.78rem;">
-                            Sélectionnez une carte
-                        </div>
+                        <div class="slot-empty">Sélectionnez le Parent B</div>
                     }
                 </div>
             </div>
 
             <!-- US-41 : CATALYSEUR BOOST -->
-            <label style="display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 0.9rem; border-radius: 6px; background: rgba(222, 184, 97, 0.1); border: 1px solid rgba(222, 184, 97, 0.35); margin-bottom: 0.85rem; cursor: pointer; font-size: 0.82rem;">
+            <label class="boost-toggle">
                 <input type="checkbox" @bind="_useBoost" />
                 <span>
                     <strong>Catalyseur Boost (+10% stats &amp; finition Holographique)</strong>
-                    <span style="color: var(--figma-text-soft);"> — +@_overview.CatalystExtraCostCurrency crédits</span>
+                    <span class="muted"> — +@_overview.CatalystExtraCostCurrency crédits</span>
                 </span>
             </label>
 
             @if (IsSameCardSelected)
             {
-                <div style="padding: 0.55rem 0.8rem; margin-bottom: 0.85rem; border-radius: 6px; background: rgba(220, 75, 75, 0.2); border: 1px solid rgba(239, 68, 68, 0.5); font-size: 0.78rem; color: #FCA5A5;">
-                    Impossible de fusionner deux fois la même carte (US-39). Choisissez deux cartes distinctes.
+                <div class="bioma-banner error">
+                    <span>Impossible de fusionner deux fois la même carte (US-39). Choisissez deux cartes distinctes.</span>
+                </div>
+            }
+            else if (_overview.Energy < _overview.FusionEnergyCost)
+            {
+                <div class="bioma-banner warn">
+                    <span>Énergie insuffisante (@_overview.Energy / @_overview.FusionEnergyCost ⚡). Appliquez un soin quotidien dans votre Collection pour recharger +10 ⚡.</span>
                 </div>
             }
 
-            <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+            <div class="action-row">
                 <button type="button"
-                        class="btn-sand"
+                        class="btn-sand touch-btn"
                         style="flex: 1;"
                         disabled="@(!CanFuse || _busy)"
                         @onclick="() => ExecuteFusionAsync(false)">
-                    <span>@(_busy ? "Fusion en cours..." : $"Lancer la fusion ({CurrentCost} crédits)")</span>
+                    <span>@(_busy ? "Synthèse CLIP en cours…" : $"Fusionner ({CurrentCost} cr. · {_overview.FusionEnergyCost} ⚡)")</span>
                 </button>
 
                 <button type="button"
-                        class="btn-outline"
-                        style="width: auto; font-size: 0.74rem;"
+                        class="btn-outline touch-btn"
                         disabled="@(!CanFuse || _busy)"
                         @onclick="() => ExecuteFusionAsync(true)"
-                        title="Simuler une surcharge du laboratoire pour tester le remboursement automatique (US-44)">
+                        title="Tester le remboursement atomique en cas de surcharge (US-44)">
                     <span>Tester surcharge (US-44)</span>
                 </button>
             </div>
 
             @if (_lastHybrid is not null)
             {
-                <div class="bioma-panel-dark" style="margin-top: 1.25rem; padding: 1rem; border-radius: 8px; border: 1px solid var(--figma-gold);">
-                    <div style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--figma-gold); margin-bottom: 0.45rem;">
-                        Nouvel hybride créé !
+                <div class="bioma-panel-dark hybrid-showcase-box">
+                    <div class="slot-kicker" style="color: var(--figma-gold);">Nouvel hybride généré (US-43 &amp; US-45)</div>
+                    <img src="@_lastHybrid.ImageUrl" alt="@_lastHybrid.CommonName" class="hybrid-art" />
+                    <div style="font-family: var(--font-serif); font-size: 1.2rem; color: var(--figma-text);">@_lastHybrid.CommonName</div>
+                    <div style="font-style: italic; font-size: 0.8rem; color: var(--figma-text-soft);">@_lastHybrid.ScientificName · @_lastHybrid.RarityLabel · Finition @_lastHybrid.PolaroidFinish</div>
+                    <div style="font-size: 0.8rem; color: var(--figma-cream); margin-top: 0.35rem;">
+                        ATK @_lastHybrid.CurrentAttack · DEF @_lastHybrid.CurrentDefense · VIT @_lastHybrid.CurrentSpeed · @_lastHybrid.WeightKg.ToString("0.0") kg
                     </div>
-                    <div style="display: flex; gap: 0.9rem; align-items: center;">
-                        <img src="@_lastHybrid.ImageUrl" alt="@_lastHybrid.CommonName" style="width: 68px; height: 68px; object-fit: cover; border-radius: 4px; border: 2px solid #F6F2E7;" />
-                        <div>
-                            <div style="font-family: var(--font-serif); font-size: 1.15rem; color: var(--figma-text);">@_lastHybrid.CommonName</div>
-                            <div style="font-style: italic; font-size: 0.76rem; color: var(--figma-text-soft);">@_lastHybrid.ScientificName · @_lastHybrid.RarityLabel</div>
-                            <div style="font-size: 0.74rem; color: var(--figma-cream); margin-top: 0.25rem;">
-                                ATK @_lastHybrid.CurrentAttack · DEF @_lastHybrid.CurrentDefense · VIT @_lastHybrid.CurrentSpeed · Finition @_lastHybrid.PolaroidFinish
-                            </div>
+                    @if (!string.IsNullOrWhiteSpace(_lastSynergyExplanation))
+                    {
+                        <div class="clip-synergy-pill">
+                            CLIP Synergie @((_lastSynergy * 100).ToString("0"))% · Cohérence @((_lastCoherence * 100).ToString("0"))% — @_lastSynergyExplanation
                         </div>
-                    </div>
+                    }
                 </div>
             }
         </section>
@@ -156,41 +145,46 @@ else
         <section class="bioma-panel">
             <div class="figma-section-header" style="margin-bottom: 0.85rem;">
                 <h2 class="figma-section-title">Cartes Adultes disponibles (@_overview.EligibleAdultCards.Count)</h2>
-                <a href="/profil" style="font-size: 0.76rem; color: var(--figma-text-soft);">Faire évoluer mes cartes →</a>
+                <a href="/profil" style="font-size: 0.8rem; color: var(--figma-text-soft);">Faire évoluer →</a>
             </div>
 
             @if (_overview.EligibleAdultCards.Count < 2)
             {
                 <div class="bioma-panel-dark" style="padding: 1.4rem; text-align: center; border-radius: 8px; margin-bottom: 1.25rem;">
-                    <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 0.85rem;">
-                        Il vous faut au moins <strong>2 cartes au stade Adulte</strong> disponibles pour tenter une fusion.
-                        Soignez vos cartes dans votre Collection pour les faire évoluer à 100 XP !
+                    <p class="muted" style="margin-bottom: 0.9rem;">
+                        Il faut au moins <strong>2 cartes Adultes disponibles</strong> (non au repos ni en expédition) pour lancer une fusion.
                     </p>
-                    <a href="/profil" class="btn-sand" style="display: inline-flex; width: auto;">
+                    <a href="/profil" class="btn-sand touch-btn" style="display: inline-flex; width: auto;">
                         <span>Aller dans ma Collection</span>
                     </a>
                 </div>
             }
             else
             {
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 0.85rem; max-height: 430px; overflow-y: auto; padding-right: 0.2rem;">
+                <div class="lab-cards-grid">
                     @foreach (var card in _overview.EligibleAdultCards)
                     {
                         bool isA = _parentA?.Id == card.Id;
                         bool isB = _parentB?.Id == card.Id;
-                        <div class="bioma-panel-dark" style="padding: 0.6rem; border-radius: 6px; border: 1px solid @(isA || isB ? "var(--figma-gold)" : "var(--figma-border)"); display: flex; flex-direction: column; justify-content: space-between;">
+                        <div class="bioma-panel-dark lab-pick-card @(isA || isB ? "is-picked" : "")">
                             <div>
-                                <img src="@card.ImageUrl" alt="@card.CommonName" style="width: 100%; height: 95px; object-fit: cover; border-radius: 4px; margin-bottom: 0.4rem;" />
-                                <div style="font-weight: 700; font-size: 0.82rem; color: var(--figma-text);">@card.CommonName</div>
-                                <div style="font-size: 0.68rem; color: var(--figma-text-soft); margin-bottom: 0.45rem;">
-                                    @card.RarityLabel · ATK @card.CurrentAttack · DEF @card.CurrentDefense
-                                </div>
+                                <img src="@card.ImageUrl" alt="@card.CommonName" class="lab-pick-img" />
+                                <div class="slot-name">@card.CommonName</div>
+                                <div class="slot-stats">@card.RarityLabel · ATK @card.CurrentAttack · DEF @card.CurrentDefense</div>
                             </div>
-                            <div style="display: flex; gap: 0.3rem;">
-                                <button type="button" class="btn-outline" style="flex: 1; padding: 0.28rem; font-size: 0.68rem;" @onclick="() => _parentA = card">
+                            <div class="lab-pick-actions">
+                                <button type="button"
+                                        class="btn-outline touch-btn-sm"
+                                        disabled="@isB"
+                                        title="@(isB ? "Déjà sélectionnée comme Parent B (US-39)" : "Placer en Parent A")"
+                                        @onclick="() => _parentA = card">
                                     @(isA ? "Parent A ✓" : "Parent A")
                                 </button>
-                                <button type="button" class="btn-outline" style="flex: 1; padding: 0.28rem; font-size: 0.68rem;" @onclick="() => _parentB = card">
+                                <button type="button"
+                                        class="btn-outline touch-btn-sm"
+                                        disabled="@isA"
+                                        title="@(isA ? "Déjà sélectionnée comme Parent A (US-39)" : "Placer en Parent B")"
+                                        @onclick="() => _parentB = card">
                                     @(isB ? "Parent B ✓" : "Parent B")
                                 </button>
                             </div>
@@ -201,19 +195,18 @@ else
 
             @if (_overview.RecentFusions.Count > 0)
             {
-                <div style="margin-top: 1.35rem; padding-top: 1rem; border-top: 1px solid var(--figma-border);">
-                    <h3 style="font-family: var(--font-serif); font-size: 1.05rem; color: var(--figma-text); margin-bottom: 0.6rem;">
-                        Historique du Laboratoire
-                    </h3>
-                    <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+                <div style="margin-top: 1.25rem; padding-top: 0.95rem; border-top: 1px solid var(--figma-border);">
+                    <h3 class="figma-section-title" style="font-size: 1rem; margin-bottom: 0.6rem;">Historique du Laboratoire</h3>
+                    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                         @foreach (var item in _overview.RecentFusions)
                         {
-                            <div style="display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--figma-text-soft);">
+                            <div class="history-match-row">
                                 <span>
                                     @item.HybridName
                                     @if (item.UsedCatalystBoost) { <span style="color: var(--figma-gold);"> · Boost</span> }
+                                    @if (item.ClipSynergyScore > 0) { <span class="muted"> · CLIP @((item.ClipSynergyScore * 100).ToString("0"))%</span> }
                                 </span>
-                                <span>@(item.RefundedOnOverload ? "Remboursé" : $"{item.CurrencySpent} crédits")</span>
+                                <span>@(item.RefundedOnOverload ? "Remboursé" : $"{item.CurrencySpent} cr.")</span>
                             </div>
                         }
                     </div>
@@ -228,14 +221,23 @@ else
     private PlayerCardDto? _parentA;
     private PlayerCardDto? _parentB;
     private PlayerCardDto? _lastHybrid;
+    private double _lastSynergy;
+    private double _lastCoherence;
+    private string? _lastSynergyExplanation;
     private bool _useBoost;
     private bool _busy;
+    private Guid _pendingFusionRequestId = Guid.NewGuid();
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
 
     private int CurrentCost => (_overview?.BaseCostCurrency ?? 120) + (_useBoost ? (_overview?.CatalystExtraCostCurrency ?? 80) : 0);
     private bool IsSameCardSelected => _parentA is not null && _parentB is not null && _parentA.Id == _parentB.Id;
-    private bool CanFuse => _parentA is not null && _parentB is not null && !IsSameCardSelected && (_overview?.VirtualCurrency ?? 0) >= CurrentCost;
+    private bool CanFuse =>
+        _parentA is not null &&
+        _parentB is not null &&
+        !IsSameCardSelected &&
+        (_overview?.VirtualCurrency ?? 0) >= CurrentCost &&
+        (_overview?.Energy ?? 0) >= (_overview?.FusionEnergyCost ?? 20);
 
     protected override async Task OnInitializedAsync()
     {
@@ -261,6 +263,7 @@ else
     {
         if (_parentA is null || _parentB is null || _busy) return;
         _busy = true;
+        var reqId = _pendingFusionRequestId;
         try
         {
             var res = await LabService.FuseCardsAsync(new LaboratoryFusionRequestDto(
@@ -268,13 +271,17 @@ else
                 _parentA.Id,
                 _parentB.Id,
                 _useBoost,
-                simulateOverload));
+                simulateOverload,
+                reqId));
 
             _feedbackSuccess = res.Success;
             _feedbackMessage = res.Message;
             if (res.Success)
             {
                 _lastHybrid = res.HybridCard;
+                _lastSynergy = res.ClipSynergyScore;
+                _lastCoherence = res.ClipCoherenceScore;
+                _lastSynergyExplanation = res.SynergyExplanation;
                 _parentA = null;
                 _parentB = null;
             }
@@ -282,6 +289,7 @@ else
             {
                 Session.SetSession(res.UpdatedProfile);
             }
+            _pendingFusionRequestId = Guid.NewGuid();
             await LoadOverviewAsync();
         }
         finally

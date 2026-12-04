@@ -1,0 +1,352 @@
+# Extra animals recognised by name, with no training photos needed ("zero-shot").
+# One per line; lines starting with # are ignored. Add or remove freely, no retraining needed.
+# The animals you trained on (folders in animals/) are always included automatically.
+# Tip: use the everyday name people would say, and avoid synonyms of animals already
+# listed (e.g. don't add both "cougar" and "puma").
+#
+# "name: trained animal" marks a kind of one of your trained animals, e.g. "golden eagle: eagle".
+# Then a photo the trained model calls "eagle" is reported as "eagle (looks like a golden eagle)"
+# instead of the name overriding the trained answer.
+
+# --- mammals: cats & dogs ---
+cougar
+lynx
+bobcat
+ocelot
+serval
+caracal
+snow leopard
+clouded leopard
+wildcat
+coyote
+jackal
+dingo: dog
+african wild dog
+arctic fox
+fennec fox
+gray fox
+maned wolf
+red wolf
+# --- mammals: hoofed ---
+antelope
+gazelle
+impala
+wildebeest
+springbok
+oryx
+kudu
+eland
+okapi
+tapir
+warthog
+reindeer
+mountain goat
+ibex
+bighorn sheep
+musk ox
+yak
+water buffalo
+cape buffalo
+alpaca: llama
+vicuna: llama
+mule
+pony: horse
+zebu: cow
+highland cow: cow
+# --- mammals: small & medium ---
+hare: rabbit
+guinea pig
+hamster
+gerbil
+ferret
+weasel
+stoat
+mink
+marten
+wolverine
+honey badger
+mongoose
+civet
+genet
+groundhog
+marmot
+prairie dog
+gopher
+vole
+mole
+shrew
+flying squirrel
+dormouse
+capybara
+chinchilla
+pika
+aardvark
+anteater
+pangolin
+echidna
+platypus
+wombat
+tasmanian devil
+quokka: kangaroo
+wallaby: kangaroo
+sugar glider
+possum
+numbat
+bandicoot
+tarsier
+lemming
+# --- primates ---
+baboon
+mandrill
+macaque
+capuchin monkey
+howler monkey
+spider monkey
+squirrel monkey
+gibbon
+bonobo
+marmoset
+tamarin
+proboscis monkey
+golden snub-nosed monkey
+slow loris
+aye-aye
+# --- bears, sea & large mammals ---
+sun bear
+sloth bear
+spectacled bear
+manatee
+dugong
+narwhal
+beluga whale: whale
+blue whale: whale
+sperm whale: whale
+humpback whale: whale
+porpoise
+sea otter: otter
+elephant seal: seal
+fur seal: sea lion
+pygmy hippopotamus
+# --- birds ---
+robin
+sparrow
+blue jay
+cardinal
+finch
+goldfinch
+canary
+starling
+blackbird
+magpie
+raven
+jay
+wren
+swallow
+swift
+kingfisher
+bee-eater
+hoopoe
+lark
+nightingale
+thrush
+warbler
+chickadee
+nuthatch
+oriole
+tanager
+bluebird
+mockingbird
+cuckoo
+roadrunner
+hornbill
+kookaburra
+cockatoo: parrot
+macaw: parrot
+parakeet: parrot
+budgerigar: parrot
+lovebird: parrot
+lorikeet: parrot
+kiwi bird
+emu
+cassowary
+rhea
+dodo
+heron
+egret
+crane
+stork
+ibis
+spoonbill
+bittern
+cormorant
+gannet
+puffin
+albatross
+tern
+skua
+loon
+grebe
+coot
+moorhen
+mandarin duck
+wood duck
+eider
+merganser
+falcon
+hawk
+osprey
+vulture
+condor
+buzzard
+harrier
+secretary bird
+kestrel
+peregrine falcon
+bald eagle: eagle
+golden eagle: eagle
+harpy eagle: eagle
+barn owl: owl
+snowy owl: owl
+great horned owl: owl
+quail
+pheasant
+grouse
+partridge
+guinea fowl
+sandpiper
+plover
+oystercatcher
+avocet
+dove
+cockatiel: parrot
+nightjar
+# --- reptiles & amphibians ---
+tortoise: turtle
+sea turtle: turtle
+snapping turtle: turtle
+komodo dragon
+monitor lizard
+bearded dragon
+frilled lizard
+horned lizard
+skink
+anole
+gila monster
+cobra: snake
+king cobra: snake
+python: snake
+boa constrictor: snake
+anaconda: snake
+rattlesnake: snake
+viper: snake
+mamba: snake
+garter snake: snake
+coral snake: snake
+caiman
+gharial
+toad: frog
+tree frog: frog
+poison dart frog: frog
+bullfrog: frog
+salamander
+newt
+axolotl
+# --- fish ---
+salmon
+trout
+tuna
+cod
+carp
+koi
+catfish
+pike
+largemouth bass
+perch
+eel
+moray eel
+piranha
+pufferfish
+swordfish
+marlin
+barracuda
+anglerfish
+lionfish
+angelfish
+betta fish
+guppy
+tetra
+zebrafish
+sunfish
+flounder
+manta ray: stingray
+hammerhead shark: shark
+great white shark: shark
+whale shark: shark
+sturgeon
+parrotfish
+surgeonfish
+triggerfish
+# --- invertebrates (sea) ---
+squid
+cuttlefish
+nautilus
+sea urchin
+sea cucumber
+sea anemone
+coral
+sponge
+shrimp
+prawn
+krill
+crayfish
+hermit crab
+horseshoe crab
+barnacle
+oyster
+clam
+mussel
+scallop
+sea slug
+nudibranch
+conch
+# --- insects & other bugs ---
+moth
+caterpillar: butterfly
+stag beetle
+rhinoceros beetle
+dung beetle
+firefly
+weevil
+wasp
+hornet
+bumblebee: bee
+mosquito
+housefly
+cricket
+locust: grasshopper
+katydid
+praying mantis
+stick insect
+leaf insect
+cicada
+aphid
+termite
+cockroach
+earwig
+flea
+louse
+tick
+mite
+centipede
+millipede
+earthworm
+leech
+slug: snail
+tarantula: spider
+black widow spider: spider
+jumping spider: spider
+damselfly
+mayfly
+water strider
+silverfish
+woodlouse

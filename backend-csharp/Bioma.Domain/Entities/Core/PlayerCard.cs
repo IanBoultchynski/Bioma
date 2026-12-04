@@ -33,6 +33,7 @@ public class PlayerCard
     // Finition visuelle Polaroïd & soins (US-13, US-35, US-36)
     public string PolaroidFinish { get; set; } = "Standard"; // "Standard", "Bronze", "Or", "Holographique"
     public DateTimeOffset? LastDailyCareAt { get; set; }
+    public DateTimeOffset? RestUntil { get; set; }
     public string ObtainedVia { get; set; } = "Capture"; // "Capture", "Gacha", "Laboratoire", "Enchere", "Echange"
     public DateTimeOffset AcquiredAt { get; set; } = DateTimeOffset.UtcNow;
 }

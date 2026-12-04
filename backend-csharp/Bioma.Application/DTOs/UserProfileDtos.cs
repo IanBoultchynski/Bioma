@@ -57,7 +57,9 @@ public record PlayerCardDto(
     string ObservationSource = "Estimation",
     DateTimeOffset? LastDailyCareAt = null,
     string BiologicalDescription = "",
-    string HabitatDescription = ""
+    string HabitatDescription = "",
+    DateTimeOffset? RestUntil = null,
+    int DangerScore = 25
 );
 
 /// <summary>

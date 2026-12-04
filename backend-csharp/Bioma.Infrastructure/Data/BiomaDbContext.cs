@@ -321,6 +321,7 @@ public class BiomaDbContext : DbContext
 
             entity.HasIndex(ca => new { ca.PlayerId, ca.CapturedAt });
             entity.HasIndex(ca => new { ca.PlayerId, ca.IsRecognized });
+            entity.HasIndex(ca => new { ca.PlayerId, ca.ClientRequestId });
         });
 
         modelBuilder.Entity<LaboratoryFusion>(entity =>

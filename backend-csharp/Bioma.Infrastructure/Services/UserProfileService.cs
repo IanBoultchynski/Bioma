@@ -35,11 +35,13 @@ public class UserProfileService : IUserProfileService
     private static readonly string DummyHash = HashPassword("BiomaSafetyDummyPassword2026!");
 
     private readonly BiomaDbContext _db;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public UserProfileService(BiomaDbContext db)
+    public UserProfileService(BiomaDbContext db, TimeProvider? clock = null)
     {
         _db = db;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public static string BuildDefaultAvatarSvg(string username)
@@ -368,19 +370,40 @@ public class UserProfileService : IUserProfileService
         await _gate.WaitAsync(ct);
         try
         {
+            await using var tx = await PlayerTransactions.BeginAsync(_db, playerId, ct);
             var playerCard = await _db.PlayerCards
                 .FirstOrDefaultAsync(pc => pc.Id == playerCardId && pc.PlayerId == playerId, ct);
 
-            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
+            var player = await _db.Players
+                .Include(p => p.InventoryCards)
+                .FirstOrDefaultAsync(p => p.Id == playerId, ct);
 
             if (playerCard is null || player is null)
             {
                 return null;
             }
 
+            var now = _clock.GetUtcNow();
+            ProgressionService.AutoRefreshRestState(playerCard, now);
+
+            if (!playerCard.IsInActiveDeck)
+            {
+                if (playerCard.State != CardState.Disponible)
+                {
+                    return await GetProfileWithInventoryCoreAsync(playerId, ct);
+                }
+
+                int activeCount = player.InventoryCards.Count(c => c.IsInActiveDeck && c.State == CardState.Disponible);
+                if (activeCount >= ProgressionService.MaxActiveDeckSize)
+                {
+                    return await GetProfileWithInventoryCoreAsync(playerId, ct);
+                }
+            }
+
             playerCard.IsInActiveDeck = !playerCard.IsInActiveDeck;
-            player.LastCloudSyncAt = DateTimeOffset.UtcNow;
+            player.LastCloudSyncAt = now;
             await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
 
             return await GetProfileWithInventoryCoreAsync(playerId, ct);
         }
@@ -415,6 +438,7 @@ public class UserProfileService : IUserProfileService
         await _gate.WaitAsync(ct);
         try
         {
+            await using var tx = await PlayerTransactions.BeginAsync(_db, playerId, ct);
             var playerCard = await _db.PlayerCards
                 .Include(pc => pc.SpeciesCard)
                 .FirstOrDefaultAsync(pc => pc.Id == playerCardId && pc.PlayerId == playerId, ct);
@@ -426,7 +450,29 @@ public class UserProfileService : IUserProfileService
                 return new CardCareResultDto(false, "Carte ou joueur introuvable.", false, null);
             }
 
-            var now = DateTimeOffset.UtcNow;
+            var now = _clock.GetUtcNow();
+            ProgressionService.AutoRefreshRestState(playerCard, now);
+
+            if (playerCard.State != CardState.Disponible)
+            {
+                return new CardCareResultDto(
+                    false,
+                    $"Impossible de soigner cette carte tant qu'elle est en état « {playerCard.State} ».",
+                    false,
+                    await GetProfileWithInventoryCoreAsync(playerId, ct));
+            }
+
+            // US-36 : Cooldown quotidien strict sur les soins virtuels
+            if (playerCard.LastDailyCareAt.HasValue && (now - playerCard.LastDailyCareAt.Value) < ProgressionService.DailyCareCooldown)
+            {
+                var remaining = ProgressionService.DailyCareCooldown - (now - playerCard.LastDailyCareAt.Value);
+                return new CardCareResultDto(
+                    false,
+                    $"Cet animal a déjà reçu ses soins quotidiens. Prochain soin disponible dans {Math.Max(1, (int)Math.Ceiling(remaining.TotalHours))}h.",
+                    false,
+                    await GetProfileWithInventoryCoreAsync(playerId, ct));
+            }
+
             const int careXp = 35;
             const int careCost = 25;
             if (player.VirtualCurrency < careCost)
@@ -439,34 +485,79 @@ public class UserProfileService : IUserProfileService
             }
 
             player.VirtualCurrency -= careCost;
+            player.Energy = Math.Min(100, player.Energy + 10);
             playerCard.LastDailyCareAt = now;
-            playerCard.ExperiencePoints += careXp;
-            playerCard.Level = 1 + (playerCard.ExperiencePoints / 100);
-
-            bool evolved = false;
-            if (playerCard.Stage == LifeStage.Juvenile && playerCard.ExperiencePoints >= 100)
-            {
-                playerCard.Stage = LifeStage.Adulte;
-                playerCard.CurrentAttack = (int)Math.Ceiling(playerCard.CurrentAttack * 1.25);
-                playerCard.CurrentDefense = (int)Math.Ceiling(playerCard.CurrentDefense * 1.25);
-                playerCard.CurrentSpeed = (int)Math.Ceiling(playerCard.CurrentSpeed * 1.25);
-                if (playerCard.PolaroidFinish == "Standard")
-                {
-                    playerCard.PolaroidFinish = "Or";
-                }
-                evolved = true;
-            }
+            bool evolved = ProgressionService.ApplyCardExperience(playerCard, careXp);
 
             player.LastCloudSyncAt = now;
             await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
 
             var updated = await GetProfileWithInventoryCoreAsync(playerId, ct);
             string name = playerCard.SpeciesCard?.CommonName ?? "Votre créature";
             string msg = evolved
-                ? $"{name} a reçu +{careXp} XP (-{careCost} crédits) et évolue au stade Adulte ! (+25% stats, finition Polaroïd Or)"
-                : $"Soin appliqué à {name} (+{careXp} XP, -{careCost} crédits · {playerCard.ExperiencePoints % 100}/100 XP).";
+                ? $"{name} a reçu +{careXp} XP (-{careCost} crédits) et évolue au stade Adulte ! (+25% stats, finition Polaroïd {playerCard.PolaroidFinish})"
+                : $"Soin quotidien appliqué à {name} (+{careXp} XP, +10 énergie, -{careCost} crédits · {playerCard.ExperiencePoints % 100}/100 XP).";
 
             return new CardCareResultDto(true, msg, evolved, updated);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<CardCareResultDto> WakeUpRestedCardAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using var tx = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var playerCard = await _db.PlayerCards
+                .Include(pc => pc.SpeciesCard)
+                .FirstOrDefaultAsync(pc => pc.Id == playerCardId && pc.PlayerId == playerId, ct);
+            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+            if (playerCard is null || player is null)
+            {
+                return new CardCareResultDto(false, "Carte ou joueur introuvable.", false, null);
+            }
+
+            if (playerCard.State != CardState.AuRepos)
+            {
+                return new CardCareResultDto(true, "Cette carte est déjà disponible.", false, await GetProfileWithInventoryCoreAsync(playerId, ct));
+            }
+
+            var now = _clock.GetUtcNow();
+            const int instantRecoveryCost = 30;
+            bool restExpired = !playerCard.RestUntil.HasValue || playerCard.RestUntil.Value <= now;
+            if (!restExpired)
+            {
+                if (player.VirtualCurrency < instantRecoveryCost)
+                {
+                    return new CardCareResultDto(
+                        false,
+                        $"Repos en cours. Patientez ou dépensez {instantRecoveryCost} crédits pour un soin tonifiant immédiat.",
+                        false,
+                        await GetProfileWithInventoryCoreAsync(playerId, ct));
+                }
+                player.VirtualCurrency -= instantRecoveryCost;
+            }
+
+            playerCard.State = CardState.Disponible;
+            playerCard.RestUntil = null;
+            player.LastCloudSyncAt = now;
+            await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            string cardName = playerCard.SpeciesCard?.CommonName ?? "Votre animal";
+            return new CardCareResultDto(
+                true,
+                restExpired
+                    ? $"{cardName} a terminé son repos et est de nouveau disponible !"
+                    : $"{cardName} a récupéré immédiatement grâce au soin tonifiant (-{instantRecoveryCost} crédits) !",
+                false,
+                await GetProfileWithInventoryCoreAsync(playerId, ct));
         }
         finally
         {
@@ -609,7 +700,20 @@ public class UserProfileService : IUserProfileService
         var species = pc.SpeciesCard;
         var rarityEnum = species?.Rarity ?? CardRarity.Commune;
         string sciName = species?.ScientificName ?? "Species incognita";
-        var biomeEnum = Showcase3DService.ResolveBiomeForSpecies(sciName, species?.CommonName, species?.Latitude);
+        var meta = ScientificSpeciesCatalog.Find(sciName);
+        var biomeEnum = species?.IsHybrid == true
+            ? species.Biome
+            : Showcase3DService.ResolveBiomeForSpecies(sciName, species?.CommonName, species?.Latitude);
+        string bioDesc = !string.IsNullOrWhiteSpace(species?.BiologicalDescription)
+            ? species!.BiologicalDescription
+            : (meta?.BiologicalDescription ?? $"{species?.CommonName ?? "Cette espèce"} ({sciName}) appartient à la famille des {species?.Family ?? "Animalia"} et évolue principalement dans le biome {Showcase3DService.GetBiomeLabel(biomeEnum)}.");
+        string habDesc = !string.IsNullOrWhiteSpace(species?.HabitatDescription)
+            ? species!.HabitatDescription
+            : (meta?.HabitatDescription ?? $"Habitat naturel : {Showcase3DService.GetBiomeLabel(biomeEnum)} ({species?.CountryOrPlace ?? "Distribution mondiale"}).");
+        int dangerScore = species?.DangerScore > 0 && species?.DangerScore != 20
+            ? species!.DangerScore
+            : (meta?.DangerScore ?? species?.DangerScore ?? 25);
+
         return new PlayerCardDto(
             pc.Id,
             pc.SpeciesCardId,
@@ -638,12 +742,10 @@ public class UserProfileService : IUserProfileService
             Showcase3DService.GetBiomeLabel(biomeEnum),
             species?.ObservationSource ?? "Estimation",
             pc.LastDailyCareAt,
-            string.IsNullOrWhiteSpace(species?.BiologicalDescription)
-                ? $"{species?.CommonName ?? "Cette espèce"} ({sciName}) appartient à la famille des {species?.Family ?? "Animalia"} et évolue principalement dans le biome {Showcase3DService.GetBiomeLabel(biomeEnum)}."
-                : species!.BiologicalDescription,
-            string.IsNullOrWhiteSpace(species?.HabitatDescription)
-                ? $"Habitat naturel : {Showcase3DService.GetBiomeLabel(biomeEnum)} ({species?.CountryOrPlace ?? "Distribution mondiale"})."
-                : species!.HabitatDescription
+            bioDesc,
+            habDesc,
+            pc.RestUntil,
+            dangerScore
         );
     }
 

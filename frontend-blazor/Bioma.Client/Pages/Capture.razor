@@ -1,0 +1,283 @@
+@page "/capture"
+@implements IAsyncDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@inject ICaptureIrlService CaptureService
+@inject UserSessionState Session
+@inject IJSRuntime JS
+
+<div class="bioma-page-header">
+    <div>
+        <h1 class="bioma-title">Instantané</h1>
+        <p class="bioma-subtitle">Photographiez un animal réel : l'IA l'identifie et débloque sa carte Polaroïd.</p>
+    </div>
+    <div class="bioma-stat-counter">
+        <span class="bioma-stat-number">@_queueCount</span>
+        <div class="stat-caption">
+            <div>photo(s) en attente</div>
+            <div class="@(_online ? "txt-ok" : "txt-warn")">@(_online ? "En ligne" : "Hors-ligne")</div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="bioma-banner @(_bannerKind)" role="status">
+        <span>@_message</span>
+        <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _message = null">×</button>
+    </div>
+}
+
+<div class="stack-grid">
+    <section class="bioma-panel">
+        <div class="camera-frame">
+            <video id="@VideoId" playsinline muted class="camera-video @(_cameraOn ? "" : "is-hidden")"></video>
+            @if (!_cameraOn && _preview is null)
+            {
+                <div class="camera-placeholder">
+                    <p>Autorisez l'accès à la caméra (US-07) ou importez une photo.</p>
+                </div>
+            }
+            @if (_preview is not null && !_cameraOn)
+            {
+                <img src="@_preview" alt="Photo capturée" class="camera-video" />
+            }
+        </div>
+
+        <div class="action-row">
+            @if (!_cameraOn)
+            {
+                <button type="button" class="btn-sand touch-btn" @onclick="StartCameraAsync"><span>Ouvrir la caméra</span></button>
+            }
+            else
+            {
+                <button type="button" class="btn-sand touch-btn" disabled="@_busy" @onclick="SnapAsync"><span>Déclencher</span></button>
+                <button type="button" class="btn-outline touch-btn" @onclick="StopCameraAsync"><span>Fermer</span></button>
+            }
+            <label class="btn-outline touch-btn file-btn">
+                <span>Importer</span>
+                <InputFile accept="image/*" OnChange="OnFileSelectedAsync" class="visually-hidden" />
+            </label>
+        </div>
+
+        <details class="dev-tools">
+            <summary>Indice d'espèce (test / démo)</summary>
+            <input class="bioma-input" placeholder="ex : renard, lion, flou, angle" @bind="_hint" />
+        </details>
+
+        <div class="geo-line">
+            @if (_lat is not null)
+            {
+                <span>📍 @_lat?.ToString("0.000"), @_lon?.ToString("0.000") (US-08)</span>
+            }
+            else
+            {
+                <span>📍 Position non disponible : le biome sera déduit de l'espèce.</span>
+            }
+        </div>
+
+        @if (_queueCount > 0)
+        {
+            <button type="button" class="btn-outline touch-btn full" disabled="@(_busy || !_online)" @onclick="SyncQueueAsync">
+                <span>Synchroniser @_queueCount capture(s) hors-ligne (US-15)</span>
+            </button>
+        }
+    </section>
+
+    <section class="bioma-panel">
+        @if (_busy)
+        {
+            <div class="analysis-loader"><span class="spinner"></span> Analyse par l'IA…</div>
+        }
+        else if (_result is null)
+        {
+            <p class="muted">Le résultat de l'identification apparaîtra ici.</p>
+        }
+        else if (_result.Success && _result.CapturedCard is not null)
+        {
+            var c = _result.CapturedCard;
+            <div class="polaroid-print-anim finish-@c.PolaroidFinish.ToLowerInvariant()">
+                <img src="@c.ImageUrl" alt="@c.CommonName" />
+                <div class="polaroid-caption">
+                    <strong>@c.CommonName</strong>
+                    <em>@c.ScientificName</em>
+                </div>
+            </div>
+            <dl class="sci-stats">
+                <dt>Confiance IA</dt><dd>@((_result.Confidence * 100).ToString("0"))%</dd>
+                <dt>Biome</dt><dd>@_result.DetectedBiomeLabel</dd>
+                <dt>Poids</dt><dd>@c.WeightKg.ToString("0.##") kg</dd>
+                <dt>Dangerosité</dt><dd>@c.DangerScore/100</dd>
+                <dt>Stats</dt><dd>ATK @c.CurrentAttack · DEF @c.CurrentDefense · VIT @c.CurrentSpeed</dd>
+            </dl>
+            <p class="bio-text">@c.BiologicalDescription</p>
+            <p class="bio-text muted"><strong>Habitat :</strong> @c.HabitatDescription</p>
+            @if (_result.IsDuplicate)
+            {
+                <div class="bioma-banner info">Doublon : +@_result.BonusCurrencyAwarded crédits · +@_result.BonusXpAwarded XP (US-14)</div>
+            }
+        }
+        else
+        {
+            <div class="retake-box">
+                <h3>@(_result.Status == "RETAKE_ANGLE" ? "Changez d'angle" : "Animal non reconnu")</h3>
+                <p>@_result.Message</p>
+                @if (_result.Candidates.Count > 0)
+                {
+                    <ul class="candidate-list">
+                        @foreach (var cand in _result.Candidates)
+                        {
+                            <li><span>@cand.CommonName</span><span>@((cand.Confidence * 100).ToString("0"))%</span></li>
+                        }
+                    </ul>
+                }
+                <button type="button" class="btn-sand touch-btn full" @onclick="RetakeAsync"><span>Reprendre la photo</span></button>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private const string VideoId = "bioma-capture-video";
+    private bool _cameraOn, _busy, _online = true;
+    private string? _preview, _hint, _message, _bannerKind = "info";
+    private double? _lat, _lon;
+    private int _queueCount;
+    private CapturePhotoResultDto? _result;
+    private DotNetObjectReference<Capture>? _selfRef;
+
+    private sealed record QueuedCapture(string clientRequestId, string imageBase64, double? latitude, double? longitude, string? hint);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _selfRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("BiomaDevice.registerNetworkWatcher", _selfRef);
+        _online = await JS.InvokeAsync<bool>("BiomaDevice.isOnline");
+        await RefreshQueueCountAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnConnectivityChanged(bool online)
+    {
+        _online = online;
+        if (online && _queueCount > 0) await SyncQueueAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task StartCameraAsync()
+    {
+        var res = await JS.InvokeAsync<CameraResult>("BiomaDevice.startCamera", VideoId);
+        _cameraOn = res.ok;
+        if (!res.ok) Show(res.error ?? "Caméra indisponible.", "error");
+        var geo = await JS.InvokeAsync<GeoResult>("BiomaDevice.getCurrentCoordinates");
+        if (geo.available) { _lat = geo.latitude; _lon = geo.longitude; }
+    }
+
+    private async Task StopCameraAsync()
+    {
+        await JS.InvokeVoidAsync("BiomaDevice.stopCamera", VideoId);
+        _cameraOn = false;
+    }
+
+    private async Task SnapAsync()
+    {
+        var dataUrl = await JS.InvokeAsync<string?>("BiomaDevice.captureFrame", VideoId);
+        if (string.IsNullOrEmpty(dataUrl)) { Show("Image vide, réessayez.", "error"); return; }
+        await StopCameraAsync();
+        await SubmitAsync(dataUrl);
+    }
+
+    private async Task OnFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        var resized = await file.RequestImageFileAsync("image/jpeg", 720, 720);
+        await using var stream = resized.OpenReadStream(5 * 1024 * 1024);
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+        await SubmitAsync("data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray()));
+    }
+
+    private async Task SubmitAsync(string dataUrl)
+    {
+        if (_busy) return; // anti double-clic
+        _preview = dataUrl;
+        var clientId = Guid.NewGuid().ToString("N");
+
+        _online = await JS.InvokeAsync<bool>("BiomaDevice.isOnline");
+        if (!_online)
+        {
+            await JS.InvokeAsync<int>("BiomaDevice.enqueueOfflineCapture", new QueuedCapture(clientId, dataUrl, _lat, _lon, _hint));
+            await RefreshQueueCountAsync();
+            Show("Pas de réseau : la photo est sauvegardée et sera synchronisée automatiquement (US-15).", "info");
+            return;
+        }
+
+        _busy = true;
+        StateHasChanged();
+        try
+        {
+            _result = await CaptureService.IdentifyAndCaptureAsync(new CapturePhotoRequestDto(
+                Session.PlayerId, dataUrl, _lat, _lon, _hint, clientId));
+            if (_result.UpdatedProfile is not null) Session.SetSession(_result.UpdatedProfile);
+            Show(_result.Message, _result.Success ? "ok" : "warn");
+        }
+        catch
+        {
+            await JS.InvokeAsync<int>("BiomaDevice.enqueueOfflineCapture", new QueuedCapture(clientId, dataUrl, _lat, _lon, _hint));
+            await RefreshQueueCountAsync();
+            Show("Service indisponible : capture mise en file d'attente.", "warn");
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SyncQueueAsync()
+    {
+        if (_busy) return;
+        var queue = await JS.InvokeAsync<List<QueuedCapture>>("BiomaDevice.getOfflineQueue");
+        if (queue.Count == 0) return;
+        _busy = true;
+        try
+        {
+            var items = queue.Select(q => new CapturePhotoRequestDto(Session.PlayerId, q.imageBase64, q.latitude, q.longitude, q.hint, q.clientRequestId, true)).ToList();
+            var res = await CaptureService.SyncOfflineCapturesAsync(Session.PlayerId, items);
+            // Dédupliqué côté serveur par clientRequestId : on peut purger sans risque de double capture
+            await JS.InvokeAsync<int>("BiomaDevice.removeOfflineCaptures", queue.Select(q => q.clientRequestId).ToArray());
+            if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
+            _result = res.Results.LastOrDefault();
+            Show($"{res.ConfirmedCount}/{res.TotalSubmitted} capture(s) validée(s) après synchronisation.", "ok");
+        }
+        finally
+        {
+            _busy = false;
+            await RefreshQueueCountAsync();
+        }
+    }
+
+    private async Task RetakeAsync()
+    {
+        _result = null;
+        _preview = null;
+        await StartCameraAsync();
+    }
+
+    private async Task RefreshQueueCountAsync() =>
+        _queueCount = (await JS.InvokeAsync<List<QueuedCapture>>("BiomaDevice.getOfflineQueue")).Count;
+
+    private void Show(string msg, string kind) { _message = msg; _bannerKind = kind; }
+
+    private sealed record CameraResult(bool ok, string? error);
+    private sealed record GeoResult(bool available, double? latitude, double? longitude, string? error);
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("BiomaDevice.stopCamera", VideoId);
+            await JS.InvokeVoidAsync("BiomaDevice.unregisterNetworkWatcher");
+        }
+        catch (JSDisconnectedException) { }
+        _selfRef?.Dispose();
+    }
+}

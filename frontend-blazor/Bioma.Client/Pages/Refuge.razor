@@ -6,6 +6,7 @@
 @inject UserSessionState Session
 @inject IShowcase3DService ShowcaseService
 @inject IBiomaGameService BiodiversityService
+@inject IGachaService GachaService
 @inject IJSRuntime JS
 
 <section class="refuge-hero">
@@ -54,21 +55,25 @@
             </a>
 
             <div class="refuge-pack-info">
-                <div class="refuge-pack-kicker">PACK MIXTE</div>
+                <div class="refuge-pack-kicker">CŒUR DU JEU · TIRAGES POLAROÏD</div>
                 <h3 class="refuge-pack-heading">Échos du vivant</h3>
+                @if (_freePullsAvailable > 0)
+                {
+                    <div class="refuge-free-pull-pill">
+                        🎴 @_freePullsAvailable / @_maxFreePulls tirages gratuits prêts !
+                    </div>
+                }
                 <p class="refuge-pack-desc">
-                    Animaux et plantes.<br />
-                    3 cartes aléatoires.
+                    Débloquez des espèces réelles (Commune → Légendaire) pour nourrir votre Deck 1v1, votre Laboratoire CLIP et vos Vitrines 3D.
                 </p>
 
                 <div class="refuge-pack-price">
-                    <span class="refuge-pack-price-val">180</span>
-                    <span class="refuge-pack-price-unit">monnaie de jeu</span>
+                    <span class="refuge-pack-price-val">@(_freePullsAvailable > 0 ? "GRATUIT" : "100")</span>
+                    <span class="refuge-pack-price-unit">@(_freePullsAvailable > 0 ? "rechargeable / 10 min" : "crédits · pack ×10 dispo")</span>
                 </div>
 
-                <a href="/tirage" class="refuge-btn-cream" style="width: 100%; max-width: 240px;">
-                    <span>Ouvrir un pack</span>
-                    <span>→</span>
+                <a href="/tirage" class="btn-sand touch-btn" style="width: 100%; max-width: 260px;">
+                    <span>@(_freePullsAvailable > 0 ? $"Tirer gratuitement ({_freePullsAvailable})" : "Ouvrir les Tirages") →</span>
                 </a>
 
                 <div style="margin-top: 0.75rem;">
@@ -180,26 +185,50 @@
 
 <!-- BARRE D'ACTIONS RAPIDES -->
 <section class="refuge-actions-bar">
-    <a href="/quiz" class="refuge-action-cell">
+    <a href="/tirage" class="refuge-action-cell refuge-action-featured">
         <div>
-            <div class="refuge-action-kicker">QUIZ</div>
-            <div class="refuge-action-title">Répondre au quiz</div>
+            <div class="refuge-action-kicker">🎴 TIRAGES · PACKS POLAROÏD</div>
+            <div class="refuge-action-title">@(_freePullsAvailable > 0 ? $"{_freePullsAvailable} tirages gratuits" : "Ouvrir un pack")</div>
         </div>
         <span>→</span>
     </a>
 
-    <a href="/combat" class="refuge-action-cell">
+    <a href="/capture" class="refuge-action-cell">
         <div>
-            <div class="refuge-action-kicker">BOSS ANIMAL · PvE</div>
-            <div class="refuge-action-title">Jouer en solo</div>
+            <div class="refuge-action-kicker">INSTANTANÉ · IA VISION</div>
+            <div class="refuge-action-title">Capturer un animal</div>
+        </div>
+        <span>→</span>
+    </a>
+
+    <a href="/expeditions" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">GLOBE 3D · HOTSPOTS</div>
+            <div class="refuge-action-title">Lancer une expédition</div>
+        </div>
+        <span>→</span>
+    </a>
+
+    <a href="/batailles" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">ARÈNE 1V1 · ELO</div>
+            <div class="refuge-action-title">Duel scientifique</div>
         </div>
         <span>→</span>
     </a>
 
     <a href="/laboratoire" class="refuge-action-cell">
         <div>
-            <div class="refuge-action-kicker">LABORATOIRE</div>
+            <div class="refuge-action-kicker">LABORATOIRE · CLIP</div>
             <div class="refuge-action-title">Créer un hybride</div>
+        </div>
+        <span>→</span>
+    </a>
+
+    <a href="/quiz" class="refuge-action-cell">
+        <div>
+            <div class="refuge-action-kicker">QUIZ BIOLOGIE</div>
+            <div class="refuge-action-title">Répondre au quiz</div>
         </div>
         <span>→</span>
     </a>
@@ -219,6 +248,8 @@
     private List<(string Name, string Url)> _sampleThumbnails = new();
     private bool _jsInitialized;
     private bool _needsJsInit;
+    private int _freePullsAvailable;
+    private int _maxFreePulls = 10;
 
     private int SpeciesCount => Session.CurrentProfile?.Stats.UniqueSpeciesCount ?? 0;
     private int SpecimensCount => Session.CurrentProfile?.Stats.TotalCardsOwned ?? 0;
@@ -273,6 +304,14 @@
 
     private async Task LoadDashboardDataAsync()
     {
+        try
+        {
+            var banner = await GachaService.GetBannerAsync(Session.PlayerId);
+            _freePullsAvailable = banner.FreePullsAvailable;
+            _maxFreePulls = banner.MaxFreePulls;
+        }
+        catch { }
+
         var inventory = Session.CurrentProfile?.Inventory ?? new List<PlayerCardDto>();
         _recentCards = inventory
             .OrderByDescending(c => c.AcquiredAt)

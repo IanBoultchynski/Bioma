@@ -359,6 +359,7 @@ public class BiomaGameService : IBiomaGameService
         {
             var cards = await _db.Cards
                 .AsNoTracking()
+                .Where(c => !c.IsHybrid)
                 .ToListAsync();
 
             return cards
@@ -390,31 +391,35 @@ public class BiomaGameService : IBiomaGameService
                 observation.CommonName,
                 observation.Latitude);
 
-            var entity = new SpeciesCard
-            {
-                CommonName = !string.IsNullOrWhiteSpace(observation.CommonName) && !observation.CommonName.Equals(observation.ScientificName, StringComparison.OrdinalIgnoreCase)
-                    ? observation.CommonName
-                    : taxon.CommonNameFr,
-                ScientificName = taxon.ScientificName,
-                Family = string.IsNullOrWhiteSpace(observation.Family) ? taxon.Family : observation.Family,
-                Kingdom = observation.Kingdom,
-                SourceApi = observation.SourceApi,
-                ExternalId = observation.ExternalId,
-                ImageUrl = !string.IsNullOrWhiteSpace(observation.ImageUrl) ? observation.ImageUrl : (taxon.DefaultPhotoUrl ?? GetFallbackImageForQuery(taxon.ScientificName)),
-                Latitude = observation.Latitude,
-                Longitude = observation.Longitude,
-                CountryOrPlace = observation.CountryOrPlace,
-                ObservedDate = observation.ObservedDate,
-                ObservationCount = occurrences,
-                ObservationSource = taxon.ObservationSource,
-                Rarity = rarity,
-                Biome = resolvedBiome,
-                BaseAttack = atk,
-                BaseDefense = def,
-                BaseSpeed = spd,
-                AverageWeightKg = weight,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
+                var meta = ScientificSpeciesCatalog.Find(taxon.ScientificName);
+                var entity = new SpeciesCard
+                {
+                    CommonName = !string.IsNullOrWhiteSpace(observation.CommonName) && !observation.CommonName.Equals(observation.ScientificName, StringComparison.OrdinalIgnoreCase)
+                        ? observation.CommonName
+                        : (meta?.CommonNameFr ?? taxon.CommonNameFr),
+                    ScientificName = taxon.ScientificName,
+                    Family = string.IsNullOrWhiteSpace(observation.Family) ? (meta?.Family ?? taxon.Family) : observation.Family,
+                    Kingdom = observation.Kingdom,
+                    SourceApi = observation.SourceApi,
+                    ExternalId = observation.ExternalId,
+                    ImageUrl = !string.IsNullOrWhiteSpace(observation.ImageUrl) ? observation.ImageUrl : (taxon.DefaultPhotoUrl ?? meta?.DefaultPhotoUrl ?? GetFallbackImageForQuery(taxon.ScientificName)),
+                    Latitude = observation.Latitude,
+                    Longitude = observation.Longitude,
+                    CountryOrPlace = observation.CountryOrPlace,
+                    ObservedDate = observation.ObservedDate,
+                    ObservationCount = occurrences,
+                    ObservationSource = taxon.ObservationSource,
+                    Rarity = rarity,
+                    Biome = resolvedBiome,
+                    BaseAttack = atk,
+                    BaseDefense = def,
+                    BaseSpeed = spd,
+                    AverageWeightKg = meta?.WeightKg ?? weight,
+                    DangerScore = meta?.DangerScore ?? 25,
+                    HabitatDescription = meta?.HabitatDescription ?? $"Habitat naturel associé au biome {Showcase3DService.GetBiomeLabel(resolvedBiome)}.",
+                    BiologicalDescription = meta?.BiologicalDescription ?? $"{observation.CommonName} ({taxon.ScientificName}) observé dans son milieu naturel ({observation.CountryOrPlace}).",
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
 
             _db.Cards.Add(entity);
 
@@ -574,10 +579,10 @@ public class BiomaGameService : IBiomaGameService
     {
         var rarity = GachaService.ComputeRarityFromOccurrences(taxon.GlobalObservationsCount);
         var (atk, def, spd, _) = GachaService.ComputeStatsFromRarity(rarity, taxon.ScientificName);
-        var img = taxon.DefaultPhotoUrl ?? GetFallbackImageForQuery(taxon.ScientificName);
         var list = new List<ExternalObservationDto>();
         for (int i = 1; i <= count; i++)
         {
+            var img = taxon.DefaultPhotoUrl ?? GetFallbackImageForQuery($"{taxon.ScientificName} · {source} #{i}");
             list.Add(new ExternalObservationDto(
                 $"{source.ToLowerInvariant()}-demo-{i}",
                 source,

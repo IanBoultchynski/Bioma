@@ -5,11 +5,11 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <base href="/" />
     <title>Bioma · Collection Scientifique &amp; Biodiversité</title>
-    <link rel="stylesheet" href="/css/bioma.css?v=9" />
-    <link rel="stylesheet" href="/css/tirage.css?v=9" />
+    <link rel="stylesheet" href="/css/bioma.css?v=11" />
+    <link rel="stylesheet" href="/css/tirage.css?v=11" />
     @if (!string.IsNullOrEmpty(_inlineCss))
     {
         <style>@((MarkupString)_inlineCss)</style>
@@ -19,7 +19,9 @@
 
 <body>
     <Routes @rendermode="InteractiveServer" />
-    <script src="/js/vitrine3d.js?v=4"></script>
+    <script src="/js/bioma-device.js?v=2"></script>
+    <script src="/js/globe3d.js?v=2"></script>
+    <script src="/js/vitrine3d.js?v=5"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 

@@ -1,0 +1,369 @@
+@page "/expeditions"
+@implements IAsyncDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@using Bioma.Domain.Enums
+@inject IExpeditionService ExpeditionService
+@inject UserSessionState Session
+@inject IJSRuntime JS
+
+<div class="bioma-page-header">
+    <div>
+        <h1 class="bioma-title">Expéditions Data · Globe 3D</h1>
+        <p class="bioma-subtitle">
+            Explorez les hotspots mondiaux de biodiversité et envoyez vos espèces selon leur saison réelle d'apparition.
+        </p>
+    </div>
+
+    @if (_overview is not null)
+    {
+        <div class="bioma-stat-counter">
+            <span class="bioma-stat-number">@_overview.Hotspots.Count(h => h.IsOpenInCurrentSeason)</span>
+            <div class="stat-caption">
+                <div>zones ouvertes · @_overview.CurrentSeasonLabel</div>
+                <div style="color: var(--figma-gold); font-size: 0.72rem;">@_overview.ActiveMissions.Count mission(s) en cours</div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_feedback))
+{
+    <div class="bioma-banner @(_feedbackOk ? "ok" : "warn")" role="status">
+        <span>@_feedback</span>
+        <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _feedback = null">×</button>
+    </div>
+}
+
+@if (_overview is null)
+{
+    <p class="muted">Chargement du Globe 3D et des hotspots…</p>
+}
+else
+{
+    <div class="bioma-split-grid split-wide-left">
+        <!-- COLONNE GAUCHE : GLOBE 3D INTERACTIF (US-16, US-17) -->
+        <section class="bioma-panel" style="padding: 0.95rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
+                <span style="font-size: 0.8rem; color: var(--figma-gold); font-weight: 700;">
+                    Saison actuelle : @_overview.CurrentSeasonLabel (US-19)
+                </span>
+                <button type="button" class="pill-tab mobile-only-btn" @onclick="() => _drawerCollapsed = !_drawerCollapsed">
+                    @(_drawerCollapsed ? "Déplier les contrôles ▲" : "Agrandir le Globe ▼")
+                </button>
+            </div>
+
+            <div class="globe-stage">
+                <canvas id="@GlobeCanvasId" class="globe-canvas"></canvas>
+                <div class="globe-legend">
+                    <span class="legend-dot open"></span> Ouvert (@_overview.CurrentSeasonLabel)
+                    <span class="legend-dot locked"></span> Hors-saison
+                </div>
+                <div class="globe-hint">Glisser : tourner · Pincer / molette : zoomer · Toucher un hotspot</div>
+            </div>
+
+            <!-- Liste rapide des hotspots (accessible tactilement) -->
+            <div class="hotspot-strip">
+                @foreach (var h in _overview.Hotspots)
+                {
+                    bool isSel = _selectedHotspot?.Id == h.Id;
+                    <button type="button"
+                            class="hotspot-chip @(isSel ? "selected" : "") @(h.IsOpenInCurrentSeason ? "is-open" : "is-locked")"
+                            @onclick="() => SelectHotspotAsync(h)">
+                        <span class="chip-title">@h.Name</span>
+                        <span class="chip-meta">@h.BiomeLabel · @h.ActiveSeasonLabel · @h.SpeciesDensityScore%</span>
+                    </button>
+                }
+            </div>
+        </section>
+
+        <!-- COLONNE DROITE / TIROIR MOBILE : ENVOI, SUIVI & SOUVENIRS (US-18 à US-21, US-65) -->
+        <section class="bioma-panel mobile-sheet @(_drawerCollapsed ? "is-collapsed" : "")">
+            @if (_selectedHotspot is not null)
+            {
+                <div class="bioma-panel-dark" style="padding: 0.95rem; border-radius: 8px; margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: start; gap: 0.5rem; margin-bottom: 0.4rem;">
+                        <div>
+                            <h2 class="figma-section-title" style="margin: 0; font-size: 1.1rem;">@_selectedHotspot.Name</h2>
+                            <div style="font-size: 0.78rem; color: var(--figma-text-soft);">
+                                @_selectedHotspot.CountryOrRegion · @_selectedHotspot.BiomeLabel
+                            </div>
+                        </div>
+                        <span class="season-pill @(_selectedHotspot.IsOpenInCurrentSeason ? "open" : "closed")">
+                            @(_selectedHotspot.IsOpenInCurrentSeason ? $"Ouvert ({_selectedHotspot.ActiveSeasonLabel})" : $"Fermé · {_selectedHotspot.ActiveSeasonLabel}")
+                        </span>
+                    </div>
+
+                    <div style="font-size: 0.76rem; color: var(--figma-text-muted); margin-bottom: 0.8rem;">
+                        Densité d'espèces : <strong>@_selectedHotspot.SpeciesDensityScore/100</strong> · GPS (@_selectedHotspot.Latitude.ToString("0.00"), @_selectedHotspot.Longitude.ToString("0.00"))
+                    </div>
+
+                    @if (!_selectedHotspot.IsOpenInCurrentSeason)
+                    {
+                        <div class="bioma-banner warn" style="margin-bottom: 0;">
+                            <span>Cette zone n'est accessible qu'en <strong>@_selectedHotspot.ActiveSeasonLabel</strong> (US-19). Sélectionnez un hotspot vert ouvert en @_overview.CurrentSeasonLabel.</span>
+                        </div>
+                    }
+                    else if (_overview.AvailableCards.Count == 0)
+                    {
+                        <p class="muted" style="margin: 0;">Aucune carte disponible à envoyer (toutes sont déjà en mission ou au repos).</p>
+                    }
+                    else
+                    {
+                        <div class="exp-form">
+                            <label class="form-label">Choisir un animal disponible (US-18)</label>
+                            <select class="bioma-select" @bind="_selectedCardId">
+                                @foreach (var card in _overview.AvailableCards)
+                                {
+                                    bool native = card.Biome.Equals(_selectedHotspot.Biome.ToString(), StringComparison.OrdinalIgnoreCase);
+                                    <option value="@card.Id">
+                                        @card.CommonName (Niv.@card.Level · @card.BiomeLabel@(native ? " ★ Bonus biome" : ""))
+                                    </option>
+                                }
+                            </select>
+
+                            <label class="form-label">Durée d'exploration</label>
+                            <select class="bioma-select" @bind="_durationSeconds">
+                                <option value="15">Reconnaissance rapide (15 sec)</option>
+                                <option value="45">Expédition standard (45 sec)</option>
+                                <option value="120">Exploration approfondie (2 min)</option>
+                            </select>
+
+                            <button type="button"
+                                    class="btn-sand touch-btn full"
+                                    disabled="@(_busy || _selectedCardId == Guid.Empty)"
+                                    @onclick="LaunchExpeditionAsync">
+                                <span>@(_busy ? "Envoi en cours…" : "Envoyer en expédition")</span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+
+            <!-- MISSIONS EN COURS (US-20, US-21) -->
+            <div style="margin-bottom: 1.1rem;">
+                <h3 class="figma-section-title" style="font-size: 1rem; margin-bottom: 0.6rem;">
+                    Expéditions en cours (@_overview.ActiveMissions.Count)
+                </h3>
+
+                @if (_overview.ActiveMissions.Count == 0)
+                {
+                    <p class="muted" style="font-size: 0.82rem;">Aucune mission active. Choisissez un hotspot vert sur le globe.</p>
+                }
+                else
+                {
+                    <div class="mission-list">
+                        @foreach (var m in _overview.ActiveMissions)
+                        {
+                            var remaining = m.EndsAt - DateTimeOffset.UtcNow;
+                            bool ready = remaining <= TimeSpan.Zero || m.IsReadyToClaim;
+                            <div class="mission-card">
+                                <div class="mission-head">
+                                    <img src="@m.CardImageUrl" alt="@m.CardCommonName" class="mission-thumb" />
+                                    <div style="flex: 1; min-width: 0;">
+                                        <div style="font-weight: 700; color: var(--figma-text);">@m.CardCommonName</div>
+                                        <div style="font-size: 0.76rem; color: var(--figma-text-soft);">@m.HotspotName · @m.HotspotBiomeLabel</div>
+                                        <div style="font-size: 0.74rem; color: @(ready ? "#68C587" : "var(--figma-gold)");">
+                                            @(ready ? "✓ Prête à relever !" : $"Retour dans {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))}s")
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="action-row" style="margin-top: 0.55rem;">
+                                    @if (ready)
+                                    {
+                                        <button type="button" class="btn-sand touch-btn" disabled="@_busy" @onclick="() => ClaimAsync(m.Id)">
+                                            <span>Réclamer récompenses (US-20)</span>
+                                        </button>
+                                    }
+                                    <button type="button" class="btn-outline touch-btn" disabled="@_busy" @onclick="() => CancelAsync(m.Id)">
+                                        <span>Annuler &amp; récupérer (US-21)</span>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- SOUVENIR COHÉRENT AU BIOME (US-65) -->
+            @if (_lastSouvenirMission is not null && !string.IsNullOrWhiteSpace(_lastSouvenirMission.SouvenirImageUrl))
+            {
+                <div class="bioma-panel-dark" style="padding: 0.9rem; border-radius: 8px; border: 1px solid var(--figma-gold); margin-bottom: 1rem;">
+                    <div style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--figma-gold); margin-bottom: 0.4rem;">
+                        Cliché d'expédition · Cohérence Biome (US-65)
+                    </div>
+                    <img src="@_lastSouvenirMission.SouvenirImageUrl" alt="@_lastSouvenirMission.CardCommonName" style="width: 100%; border-radius: 6px; margin-bottom: 0.5rem;" />
+                    <div style="font-size: 0.8rem; color: var(--figma-text);">
+                        <strong>@_lastSouvenirMission.CardCommonName</strong> — +@_lastSouvenirMission.RewardCurrency cr. · +@_lastSouvenirMission.RewardXp XP
+                        @if (!string.IsNullOrEmpty(_lastSouvenirMission.DiscoveredSpeciesName))
+                        {
+                            <span> · Découverte : <strong>@_lastSouvenirMission.DiscoveredSpeciesName</strong></span>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- HISTORIQUE -->
+            @if (_overview.CompletedMissions.Count > 0)
+            {
+                <div style="padding-top: 0.75rem; border-top: 1px solid var(--figma-border);">
+                    <h3 class="figma-section-title" style="font-size: 0.95rem; margin-bottom: 0.5rem;">Journal des expéditions</h3>
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+                        @foreach (var item in _overview.CompletedMissions.Take(6))
+                        {
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--figma-text-soft);">
+                                <span>@item.CardCommonName → @item.HotspotName</span>
+                                <span style="font-weight: 700; color: @(item.Status == ExpeditionStatus.Succes ? "#68C587" : item.Status == ExpeditionStatus.Annulee ? "var(--figma-text-muted)" : "var(--figma-gold)");">
+                                    @(item.Status == ExpeditionStatus.Succes ? $"+{item.RewardCurrency} cr · +{item.RewardXp} XP" : item.Status.ToString())
+                                </span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private const string GlobeCanvasId = "bioma-globe-canvas";
+
+    private ExpeditionGlobeOverviewDto? _overview;
+    private HotspotDto? _selectedHotspot;
+    private ExpeditionMissionDto? _lastSouvenirMission;
+    private Guid _selectedCardId;
+    private int _durationSeconds = 15;
+    private bool _busy;
+    private bool _drawerCollapsed;
+    private bool _globeReady;
+    private string? _feedback;
+    private bool _feedbackOk = true;
+    private DotNetObjectReference<Expeditions>? _selfRef;
+    private System.Threading.Timer? _ticker;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        _ticker = new System.Threading.Timer(_ =>
+        {
+            if (_overview?.ActiveMissions.Count > 0)
+            {
+                _ = InvokeAsync(StateHasChanged);
+            }
+        }, null, 1000, 1000);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_globeReady && _overview is not null)
+        {
+            _globeReady = true;
+            _selfRef ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("BiomaGlobe3D.init", GlobeCanvasId, _selfRef, BuildJsHotspots(), _selectedHotspot?.Id.ToString());
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnHotspotSelectedFromGlobe(string hotspotIdStr)
+    {
+        if (Guid.TryParse(hotspotIdStr, out var id) && _overview is not null)
+        {
+            _selectedHotspot = _overview.Hotspots.FirstOrDefault(h => h.Id == id) ?? _selectedHotspot;
+            _drawerCollapsed = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task SelectHotspotAsync(HotspotDto h)
+    {
+        _selectedHotspot = h;
+        _drawerCollapsed = false;
+        if (_globeReady)
+        {
+            await JS.InvokeVoidAsync("BiomaGlobe3D.focusHotspot", GlobeCanvasId, h.Latitude, h.Longitude, h.Id.ToString());
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _overview = await ExpeditionService.GetGlobeOverviewAsync(Session.PlayerId);
+        _selectedHotspot ??= _overview.Hotspots.FirstOrDefault(h => h.IsOpenInCurrentSeason) ?? _overview.Hotspots.FirstOrDefault();
+        if (_selectedCardId == Guid.Empty || !_overview.AvailableCards.Any(c => c.Id == _selectedCardId))
+        {
+            _selectedCardId = _overview.AvailableCards.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        if (_globeReady)
+        {
+            await JS.InvokeVoidAsync("BiomaGlobe3D.updateHotspots", GlobeCanvasId, BuildJsHotspots(), _selectedHotspot?.Id.ToString());
+        }
+    }
+
+    private object[] BuildJsHotspots() =>
+        _overview?.Hotspots.Select(h => (object)new
+        {
+            id = h.Id.ToString(),
+            name = h.Name,
+            latitude = h.Latitude,
+            longitude = h.Longitude,
+            isOpen = h.IsOpenInCurrentSeason,
+            density = h.SpeciesDensityScore
+        }).ToArray() ?? Array.Empty<object>();
+
+    private async Task LaunchExpeditionAsync()
+    {
+        if (_busy || _selectedHotspot is null || _selectedCardId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            var res = await ExpeditionService.StartExpeditionAsync(new StartExpeditionRequestDto(
+                Session.PlayerId, _selectedCardId, _selectedHotspot.Id, _durationSeconds, Guid.NewGuid()));
+            _feedbackOk = res.Success;
+            _feedback = res.Message;
+            if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
+            await ReloadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ClaimAsync(Guid missionId)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var res = await ExpeditionService.ClaimExpeditionAsync(Session.PlayerId, missionId, Guid.NewGuid());
+            _feedbackOk = res.Success;
+            _feedback = res.Message;
+            if (res.Success && res.Mission is not null)
+            {
+                _lastSouvenirMission = res.Mission;
+            }
+            if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
+            await ReloadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CancelAsync(Guid missionId)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var res = await ExpeditionService.CancelExpeditionAsync(Session.PlayerId, missionId, Guid.NewGuid());
+            _feedbackOk = res.Success;
+            _feedback = res.Message;
+            if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
+            await ReloadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _ticker?.Dispose();
+        try { await JS.InvokeVoidAsync("BiomaGlobe3D.dispose", GlobeCanvasId); }
+        catch (JSDisconnectedException) { }
+        _selfRef?.Dispose();
+    }
+}

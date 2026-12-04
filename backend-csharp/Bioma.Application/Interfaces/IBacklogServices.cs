@@ -188,12 +188,23 @@ public interface ISocialTradeService
 /// </summary>
 public interface IBattleService
 {
-    // US-55 : Matchmaking et recherche d'adversaire en ligne
-    // US-56 : Sélection de l'équipe active du deck pour le combat
-    // US-57 : Résolution tactique basée sur poids, dangerosité et biome réel
-    // US-58 : Mise à jour du classement Elo (+ victoire / - défaite)
-    // US-59 : Données du déroulé pour l'animation de victoire ou défaite
-    // US-60 : Historique des précédents matchs
+    /// <summary>US-55, US-58, US-60 : Charge le deck actif, les adversaires en ligne, l'historique et le classement Elo.</summary>
+    Task<BattleOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-55 : Signale la présence en ligne du joueur pour le matchmaking 1v1.</summary>
+    Task HeartbeatOnlineAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-55 : Recherche des adversaires en ligne ou classés par pseudo (sans exposer d'e-mail).</summary>
+    Task<List<BattleOpponentDto>> SearchOpponentsAsync(Guid playerId, string? query = null, int limit = 10, CancellationToken ct = default);
+
+    /// <summary>US-55 à US-59 : Matchmaking et résolution tactique 1v1 (poids, dangerosité, biome) avec mise à jour Elo.</summary>
+    Task<BattleResultDto> StartBattleAsync(StartBattleRequestDto request, CancellationToken ct = default);
+
+    /// <summary>US-60 : Consulte l'historique des précédents matchs du joueur.</summary>
+    Task<List<BattleHistoryItemDto>> GetMatchHistoryAsync(Guid playerId, int limit = 20, CancellationToken ct = default);
+
+    /// <summary>US-58 : Consulte le classement Elo des joueurs.</summary>
+    Task<List<BattleLeaderboardEntryDto>> GetLeaderboardAsync(Guid? currentPlayerId = null, int limit = 20, CancellationToken ct = default);
 }
 
 /// <summary>

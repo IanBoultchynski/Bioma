@@ -28,19 +28,34 @@ public static class BiomaDbConfiguration
         var connection = configuration.GetConnectionString("Postgres");
         if (!string.IsNullOrWhiteSpace(connection))
         {
+            NpgsqlConnectionStringBuilder connectionBuilder;
             if (Uri.TryCreate(connection, UriKind.Absolute, out var uri) && uri.Scheme is "postgres" or "postgresql")
             {
                 var credentials = uri.UserInfo.Split(':', 2);
-                connection = new NpgsqlConnectionStringBuilder
+                connectionBuilder = new NpgsqlConnectionStringBuilder
                 {
                     Host = uri.Host, Port = uri.Port > 0 ? uri.Port : 5432,
                     Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
                     Username = Uri.UnescapeDataString(credentials[0]),
                     Password = credentials.Length == 2 ? Uri.UnescapeDataString(credentials[1]) : "",
                     SslMode = SslMode.VerifyFull
-                }.ConnectionString;
+                };
             }
-            options.UseNpgsql(connection);
+            else
+            {
+                connectionBuilder = new NpgsqlConnectionStringBuilder(connection);
+            }
+
+            var certPath = Environment.GetEnvironmentVariable("PGSSLROOTCERT")
+                ?? "/usr/local/share/ca-certificates/supabase-ca.crt";
+            if (File.Exists(certPath))
+            {
+                connectionBuilder.Remove("Trust Server Certificate");
+                connectionBuilder.SslMode = SslMode.VerifyFull;
+                connectionBuilder.RootCertificate = certPath;
+            }
+
+            options.UseNpgsql(connectionBuilder.ConnectionString);
             return;
         }
         if (configuration["Database:Provider"] == "Sqlite")

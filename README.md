@@ -7,6 +7,16 @@ Application complète de collection de cartes Polaroïd d'espèces réelles (**G
 
 ---
 
+
+COMMANDE POUR LANCER : 
+
+Start-Process pwsh -ArgumentList "-NoExit","-Command","cd 'C:\Users\boultchi\Bioma'; `$env:HF_HUB_DISABLE_XET='1'; `$env:HF_HUB_DISABLE_SYMLINKS_WARNING='1'; python -m uvicorn app.main:app --app-dir .\backend-python --host 127.0.0.1 --port 8001"; `
+Start-Process pwsh -ArgumentList "-NoExit","-Command","cd 'C:\Users\boultchi\Bioma'; `$env:ASPNETCORE_ENVIRONMENT='Development'; `$env:ASPNETCORE_URLS='http://localhost:5080'; `$env:BIOMA_SIGNING_KEY='BiomaLocalDevSigningKey2026CheatTestMode32Chars!'; `$env:PythonAiService__BaseUrl='http://127.0.0.1:8001'; dotnet run --project .\backend-csharp\Bioma.Api\Bioma.Api.csproj"; `
+Start-Process pwsh -ArgumentList "-NoExit","-Command","cd 'C:\Users\boultchi\Bioma'; `$env:ASPNETCORE_ENVIRONMENT='Development'; `$env:ASPNETCORE_URLS='http://localhost:5000'; `$env:BIOMA_SIGNING_KEY='BiomaLocalDevSigningKey2026CheatTestMode32Chars!'; `$env:PythonAiService__BaseUrl='http://127.0.0.1:8001'; dotnet run --project .\frontend-blazor\Bioma.Client\Bioma.Client.csproj"
+
+
+
+
 ### Déploiement en ligne (Azure Container Apps)
 
 | Service | Lien |

@@ -44,11 +44,13 @@
         CardRarity.PeuCommune => "peu-commune",
         CardRarity.Rare => "rare",
         CardRarity.Legendaire => "legendaire",
+        CardRarity.Hybride => "hybride",
         _ => "commune"
     };
 
     public static string RarityCssFromString(string? rarity) => rarity?.ToLowerInvariant() switch
     {
+        "hybride" => "hybride",
         "legendaire" or "légendaire" => "legendaire",
         "rare" => "rare",
         "peucommune" or "peu commune" or "peu-commune" => "peu-commune",

@@ -132,37 +132,6 @@ public sealed class LaboratoryController : ControllerBase
 }
 
 [ApiController]
-[Route("api/battles")]
-public sealed class BattleController : ControllerBase
-{
-    private readonly IBattleService _battleService;
-
-    public BattleController(IBattleService battleService)
-    {
-        _battleService = battleService;
-    }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-    [HttpGet("arena")]
-    public async Task<ActionResult<BattleArenaOverviewDto>> Arena(CancellationToken ct = default)
-    {
-        return Ok(await _battleService.GetArenaOverviewAsync(CurrentPlayerId, ct));
-    }
-
-    [HttpPost("fight")]
-    public async Task<ActionResult<BattleMatchResultDto>> Fight(
-        [FromBody] StartBattleRequestDto request,
-        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey = null,
-        CancellationToken ct = default)
-    {
-        var res = await _battleService.StartAndResolveMatchAsync(
-            request with { PlayerId = CurrentPlayerId, RequestId = request.RequestId ?? idempotencyKey }, ct);
-        return res.Success ? Ok(res) : BadRequest(res);
-    }
-}
-
-[ApiController]
 [Route("api/social")]
 public sealed class SocialController : ControllerBase
 {

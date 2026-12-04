@@ -623,7 +623,7 @@ public class UserProfileService : IUserProfileService
         return false;
     }
 
-    private static string GenerateAuthToken(Guid playerId, string username)
+    internal static string GenerateAuthToken(Guid playerId, string username)
     {
         var issuedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var expiresAt = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
@@ -698,7 +698,7 @@ public class UserProfileService : IUserProfileService
     private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc)
     {
         var species = pc.SpeciesCard;
-        var rarityEnum = species?.Rarity ?? CardRarity.Commune;
+        var rarityEnum = species?.IsHybrid == true ? CardRarity.Hybride : (species?.Rarity ?? CardRarity.Commune);
         string sciName = species?.ScientificName ?? "Species incognita";
         var meta = ScientificSpeciesCatalog.Find(sciName);
         var biomeEnum = species?.IsHybrid == true

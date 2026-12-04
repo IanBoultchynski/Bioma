@@ -23,12 +23,13 @@ builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
 builder.Services.AddScoped<ICaptureIrlService, CaptureIrlService>();
 builder.Services.AddScoped<IExpeditionService, ExpeditionService>();
 builder.Services.AddScoped<IBattleService, BattleService>();
+builder.Services.AddScoped<ICheatTestService, CheatTestService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
 {
     client.BaseAddress = new Uri(pythonBaseUrl);
-    client.Timeout = TimeSpan.FromSeconds(8);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 
 builder.Services.AddHttpClient<IBiomaGameService, BiomaGameService>(client =>
@@ -81,6 +82,7 @@ app.Use(async (context, next) =>
 {
     var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
     if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register")
+        || (action.ControllerName == "CheatTest" && action.ActionName is "GetStatus" or "QuickLogin" or "SwitchPlayer")
         || (action.ControllerName == "BiomaControllers" && HttpMethods.IsGet(context.Request.Method)))
     {
         await next();

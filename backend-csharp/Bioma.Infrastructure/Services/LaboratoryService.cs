@@ -239,7 +239,9 @@ public class LaboratoryService : ILaboratoryService
                     $"Hybridus {sciA.ToLowerInvariant()}-{sciB.ToLowerInvariant()}",
                     request.UseCatalystBoost,
                     request.SimulateOverload,
-                    (request.RequestId ?? Guid.NewGuid()).ToString("N"));
+                    (request.RequestId ?? Guid.NewGuid()).ToString("N"),
+                    spA?.ImageUrl,
+                    spB?.ImageUrl);
 
                 await _db.SaveChangesAsync(ct);
                 if (reserveTx is not null) await reserveTx.CommitAsync(ct);
@@ -323,13 +325,7 @@ public class LaboratoryService : ILaboratoryService
 
                 var spA = cardA.SpeciesCard;
                 var spB = cardB.SpeciesCard;
-                var rarityA = spA?.Rarity ?? CardRarity.Commune;
-                var rarityB = spB?.Rarity ?? CardRarity.Commune;
-                var hybridRarity = (CardRarity)Math.Max((int)rarityA, (int)rarityB);
-                if (request.UseCatalystBoost && hybridRarity < CardRarity.Legendaire)
-                {
-                    hybridRarity = (CardRarity)((int)hybridRarity + 1);
-                }
+                var hybridRarity = CardRarity.Hybride;
 
                 string uniqueImageUrl = !string.IsNullOrWhiteSpace(clipOutcome.GeneratedImageUrl)
                     ? clipOutcome.GeneratedImageUrl
@@ -376,7 +372,7 @@ public class LaboratoryService : ILaboratoryService
                     CurrentDefense = hybridDef,
                     CurrentSpeed = hybridSpd,
                     WeightKg = hybridWeight,
-                    PolaroidFinish = request.UseCatalystBoost ? "Holographique" : "Or",
+                    PolaroidFinish = request.UseCatalystBoost ? "Holographique" : "Hybride",
                     ObtainedVia = "Laboratoire",
                     AcquiredAt = now
                 };

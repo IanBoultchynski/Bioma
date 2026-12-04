@@ -43,7 +43,8 @@ public sealed class CaptureIrlService : ICaptureIrlService
         int BonusXpAwarded,
         Guid? PlayerCardId,
         List<CaptureCandidateDto> Candidates,
-        string? ClientRequestId
+        string? ClientRequestId,
+        string ClassifierBackend = ""
     );
 
     public async Task<CapturePhotoResultDto> IdentifyAndCaptureAsync(CapturePhotoRequestDto request, CancellationToken ct = default)
@@ -146,7 +147,8 @@ public sealed class CaptureIrlService : ICaptureIrlService
                         0,
                         null,
                         aiResult.Candidates,
-                        clientReqId));
+                        clientReqId,
+                        aiResult.ClassifierBackend));
                 }
 
                 await _db.SaveChangesAsync(ct);
@@ -167,7 +169,8 @@ public sealed class CaptureIrlService : ICaptureIrlService
                     null,
                     aiResult.Candidates,
                     currentProfile,
-                    clientReqId);
+                    clientReqId,
+                    aiResult.ClassifierBackend);
             }
 
             // US-09 & US-12 : Résolution ou création de la SpeciesCard avec vraies données scientifiques
@@ -315,7 +318,8 @@ public sealed class CaptureIrlService : ICaptureIrlService
                 bonusXp,
                 targetPlayerCardId,
                 aiResult.Candidates,
-                clientReqId);
+                clientReqId,
+                aiResult.ClassifierBackend);
 
             if (opId is not null)
             {
@@ -416,6 +420,7 @@ public sealed class CaptureIrlService : ICaptureIrlService
             cardDto,
             receipt.Candidates,
             profile,
-            receipt.ClientRequestId);
+            receipt.ClientRequestId,
+            receipt.ClassifierBackend);
     }
 }

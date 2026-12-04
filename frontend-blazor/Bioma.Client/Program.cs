@@ -7,10 +7,12 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents(options => options.DetailedErrors = true);
+    .AddInteractiveServerComponents(options => options.DetailedErrors = true)
+    .AddHubOptions(options => options.MaximumReceiveMessageSize = 10 * 1024 * 1024);
 
 builder.Services.AddScoped<UserSessionState>();
 builder.Services.AddScoped<SocialNotificationState>();
+builder.Services.AddScoped<CheatTestUiState>();
 
 builder.Services.AddDbContext<BiomaDbContext>(options =>
 {
@@ -27,12 +29,13 @@ builder.Services.AddTransient<ILaboratoryService, LaboratoryService>();
 builder.Services.AddTransient<ICaptureIrlService, CaptureIrlService>();
 builder.Services.AddTransient<IExpeditionService, ExpeditionService>();
 builder.Services.AddTransient<IBattleService, BattleService>();
+builder.Services.AddTransient<ICheatTestService, CheatTestService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
 {
     client.BaseAddress = new Uri(pythonBaseUrl);
-    client.Timeout = TimeSpan.FromSeconds(8);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 
 builder.Services.AddHttpClient("ImageProxy", client =>

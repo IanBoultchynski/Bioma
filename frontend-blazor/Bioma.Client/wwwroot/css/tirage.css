@@ -517,6 +517,17 @@
     to   { box-shadow: 0 0 0 3.5px #FDE047, 0 0 38px rgba(245, 158, 11, 0.98); }
 }
 
+.polaroid-print.is-developed.rarity-hybride {
+    border-color: #14B8A6;
+    box-shadow: 0 0 0 3px #14B8A6, 0 0 32px rgba(20, 184, 166, 0.8);
+}
+
+.polaroid-card.rarity-border-hybride {
+    border: 2px solid #14B8A6;
+    border-bottom: 5px solid #0D9488;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 22px rgba(20, 184, 166, 0.5);
+}
+
 .polaroid-card.rarity-border-commune {
     border-bottom: 4px solid #2E9E5B;
 }
@@ -613,6 +624,14 @@
     box-shadow: 0 2px 14px rgba(245, 158, 11, 0.7);
 }
 
+.rarity-badge.hybride {
+    background: linear-gradient(110deg, #0F766E, #14B8A6, #38BDF8);
+    border: 1px solid #99F6E4;
+    color: #042F2E;
+    font-weight: 800;
+    box-shadow: 0 2px 14px rgba(20, 184, 166, 0.65);
+}
+
 .rarity-spotlight-banner {
     width: 100%;
     margin-top: 1rem;
@@ -657,6 +676,7 @@
 .polaroid-dot.peu-commune { background: #2980B9; }
 .polaroid-dot.rare        { background: #9333EA; }
 .polaroid-dot.legendaire  { background: #F59E0B; }
+.polaroid-dot.hybride     { background: #14B8A6; }
 
 /* =========================================================
    QUIZ CHRONOMÉTRÉ & ANIMATION D'ÉCHEC TEMPS DÉPASSÉ (US-22 à US-26)

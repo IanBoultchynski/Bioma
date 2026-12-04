@@ -120,13 +120,16 @@ public interface ISocialTradeService
 }
 
 /// <summary>
-/// Épique 10 : Batailles 1v1 Scientifiques (US-55 à US-60).
+/// Épique 10 : Batailles 1v1 Scientifiques PV tour par tour, présence en ligne, IA d'entraînement &amp; Classement Elo (US-55 à US-60).
 /// </summary>
 public interface IBattleService
 {
-    Task<BattleArenaOverviewDto> GetArenaOverviewAsync(Guid playerId, CancellationToken ct = default);
-    Task<BattleOpponentDto?> FindOpponentAsync(Guid playerId, CancellationToken ct = default);
-    Task<BattleMatchResultDto> StartAndResolveMatchAsync(StartBattleRequestDto request, CancellationToken ct = default);
+    Task HeartbeatOnlineAsync(Guid playerId, CancellationToken ct = default);
+    Task<BattleOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
+    Task<List<BattleOpponentDto>> SearchOpponentsAsync(Guid playerId, string? query = null, int limit = 10, CancellationToken ct = default);
+    Task<BattleResultDto> StartBattleAsync(StartBattleRequestDto request, CancellationToken ct = default);
+    Task<List<BattleHistoryItemDto>> GetMatchHistoryAsync(Guid playerId, int limit = 20, CancellationToken ct = default);
+    Task<List<BattleLeaderboardEntryDto>> GetLeaderboardAsync(Guid? currentPlayerId = null, int limit = 20, CancellationToken ct = default);
 }
 
 /// <summary>

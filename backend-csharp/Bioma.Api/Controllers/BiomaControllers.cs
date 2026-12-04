@@ -64,4 +64,11 @@ public class BiomaControllers : ControllerBase
         return Ok(saved);
     }
 
+    [HttpDelete("cards/{cardId:guid}")]
+    public async Task<IActionResult> DeleteCard(Guid cardId)
+    {
+        var deleted = await _service.DeleteCardAsync(cardId);
+        return deleted ? NoContent() : NotFound();
+    }
+
 }

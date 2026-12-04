@@ -117,7 +117,7 @@ else
                                 {
                                     bool native = card.Biome.Equals(_selectedHotspot.Biome.ToString(), StringComparison.OrdinalIgnoreCase);
                                     <option value="@card.Id">
-                                        @card.CommonName (Niv.@card.Level · @card.BiomeLabel@(native ? " ★ Bonus biome" : ""))
+                                        @card.CommonName (Niv.@card.Level · @card.BiomeLabel@(native ? " · Bonus biome" : ""))
                                     </option>
                                 }
                             </select>
@@ -163,8 +163,8 @@ else
                                     <div style="flex: 1; min-width: 0;">
                                         <div style="font-weight: 700; color: var(--figma-text);">@m.CardCommonName</div>
                                         <div style="font-size: 0.76rem; color: var(--figma-text-soft);">@m.HotspotName · @m.HotspotBiomeLabel</div>
-                                        <div style="font-size: 0.74rem; color: @(ready ? "#68C587" : "var(--figma-gold)");">
-                                            @(ready ? "✓ Prête à relever !" : $"Retour dans {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))}s")
+                                        <div class="ico-inline" style="font-size: 0.74rem; color: @(ready ? "#68C587" : "var(--figma-gold)");">
+                                            @if (ready) { <BiomaIcon Name="check" Size="13" /><span>Prête à relever !</span> } else { <span>Retour dans @Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))s</span> }
                                         </div>
                                     </div>
                                 </div>

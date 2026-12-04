@@ -1090,7 +1090,7 @@ public class Showcase3DService : IShowcase3DService
     private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc)
     {
         var species = pc.SpeciesCard;
-        var rarityEnum = species?.Rarity ?? CardRarity.Commune;
+        var rarityEnum = species?.IsHybrid == true ? CardRarity.Hybride : (species?.Rarity ?? CardRarity.Commune);
         string sciName = species?.ScientificName ?? "Species incognita";
         var biomeEnum = ResolveCardBiome(species);
 

@@ -176,6 +176,7 @@ else
             @foreach (var rTab in new[]
             {
                 ("ALL", "Toutes les raretés", ""),
+                ("Hybride", "Hybride", "hybride"),
                 ("Legendaire", "Légendaire", "legendaire"),
                 ("Rare", "Rare", "rare"),
                 ("PeuCommune", "Peu commune", "peu-commune"),
@@ -218,6 +219,7 @@ else
 
             static int RarityRank(string r) => r.ToLowerInvariant() switch
             {
+                "hybride"    => 5,
                 "legendaire" => 4,
                 "rare"       => 3,
                 "peucommune" => 2,

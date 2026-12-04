@@ -60,7 +60,7 @@
                 @if (_freePullsAvailable > 0)
                 {
                     <div class="refuge-free-pull-pill">
-                        🎴 @_freePullsAvailable / @_maxFreePulls tirages gratuits prêts !
+                        <BiomaIcon Name="cards" Size="14" /><span>@_freePullsAvailable / @_maxFreePulls tirages gratuits prêts !</span>
                     </div>
                 }
                 <p class="refuge-pack-desc">
@@ -187,7 +187,7 @@
 <section class="refuge-actions-bar">
     <a href="/tirage" class="refuge-action-cell refuge-action-featured">
         <div>
-            <div class="refuge-action-kicker">🎴 TIRAGES · PACKS POLAROÏD</div>
+            <div class="refuge-action-kicker"><BiomaIcon Name="cards" Size="13" /><span>TIRAGES · PACKS POLAROÏD</span></div>
             <div class="refuge-action-title">@(_freePullsAvailable > 0 ? $"{_freePullsAvailable} tirages gratuits" : "Ouvrir un pack")</div>
         </div>
         <span>→</span>

@@ -19,7 +19,7 @@
             <span class="bioma-stat-number">@_overview.EligibleAdultCards.Count</span>
             <div class="stat-caption">
                 <div>cartes Adultes disponibles</div>
-                <div style="color: var(--figma-gold); font-size: 0.72rem;">@_overview.VirtualCurrency cr. · ⚡ @_overview.Energy/100</div>
+                <div class="ico-inline" style="color: var(--figma-gold); font-size: 0.72rem;">@_overview.VirtualCurrency cr. · <BiomaIcon Name="bolt" Size="12" /> @_overview.Energy/100</div>
             </div>
         </div>
     }
@@ -44,7 +44,7 @@ else
         <section class="bioma-panel">
             <div class="figma-section-header" style="margin-bottom: 1rem;">
                 <h2 class="figma-section-title">Chambre de fusion</h2>
-                <span style="font-size: 0.78rem; color: var(--figma-gold);">Coût : @CurrentCost cr. + @_overview.FusionEnergyCost ⚡</span>
+                <span class="ico-inline" style="font-size: 0.78rem; color: var(--figma-gold);">Coût : @CurrentCost cr. + @_overview.FusionEnergyCost <BiomaIcon Name="bolt" Size="13" /></span>
             </div>
 
             <div class="lab-slots-grid">
@@ -99,7 +99,7 @@ else
             else if (_overview.Energy < _overview.FusionEnergyCost)
             {
                 <div class="bioma-banner warn">
-                    <span>Énergie insuffisante (@_overview.Energy / @_overview.FusionEnergyCost ⚡). Appliquez un soin quotidien dans votre Collection pour recharger +10 ⚡.</span>
+                    <span>Énergie insuffisante (@_overview.Energy / @_overview.FusionEnergyCost EN). Appliquez un soin quotidien dans votre Collection pour recharger +10 énergie.</span>
                 </div>
             }
 
@@ -109,7 +109,7 @@ else
                         style="flex: 1;"
                         disabled="@(!CanFuse || _busy)"
                         @onclick="() => ExecuteFusionAsync(false)">
-                    <span>@(_busy ? "Synthèse CLIP en cours…" : $"Fusionner ({CurrentCost} cr. · {_overview.FusionEnergyCost} ⚡)")</span>
+                    <span>@(_busy ? "Synthèse CLIP en cours…" : $"Fusionner ({CurrentCost} cr. · {_overview.FusionEnergyCost} EN)")</span>
                 </button>
 
                 <button type="button"
@@ -178,14 +178,14 @@ else
                                         disabled="@isB"
                                         title="@(isB ? "Déjà sélectionnée comme Parent B (US-39)" : "Placer en Parent A")"
                                         @onclick="() => _parentA = card">
-                                    @(isA ? "Parent A ✓" : "Parent A")
+                                    @if (isA) { <BiomaIcon Name="check" Size="13" /> } <span>Parent A</span>
                                 </button>
                                 <button type="button"
                                         class="btn-outline touch-btn-sm"
                                         disabled="@isA"
                                         title="@(isA ? "Déjà sélectionnée comme Parent A (US-39)" : "Placer en Parent B")"
                                         @onclick="() => _parentB = card">
-                                    @(isB ? "Parent B ✓" : "Parent B")
+                                    @if (isB) { <BiomaIcon Name="check" Size="13" /> } <span>Parent B</span>
                                 </button>
                             </div>
                         </div>

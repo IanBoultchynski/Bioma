@@ -52,7 +52,8 @@ public sealed class PythonAiClient : IPythonAiClient
         string Habitat,
         string Biology,
         string ImageUrl,
-        List<PyCandidate>? Candidates
+        List<PyCandidate>? Candidates,
+        string? ClassifierBackend = null
     );
 
     private sealed record PyClipResponse(
@@ -119,7 +120,8 @@ public sealed class PythonAiClient : IPythonAiClient
                         body.Habitat,
                         body.Biology,
                         body.ImageUrl,
-                        cands);
+                        cands,
+                        body.ClassifierBackend ?? "python-ai");
                 }
             }
         }
@@ -156,7 +158,9 @@ public sealed class PythonAiClient : IPythonAiClient
                 hybrid_scientific = request.HybridScientific,
                 use_catalyst_boost = request.UseCatalystBoost,
                 simulate_overload = request.SimulateOverload,
-                request_seed = request.RequestSeed
+                request_seed = request.RequestSeed,
+                parent_a_image_url = request.ParentAImageUrl,
+                parent_b_image_url = request.ParentBImageUrl
             };
 
             using var resp = await _http.PostAsJsonAsync("/api/laboratory/fuse-clip", payload, SnakeCaseJson, ct);
@@ -398,7 +402,8 @@ public sealed class PythonAiClient : IPythonAiClient
             {
                 new("top1", meta.CommonNameFr, sciName, 0.88),
                 new("top2", "Loup gris", "Canis lupus", 0.09)
-            });
+            },
+            "csharp-offline-fallback");
     }
 
     private static (string Dark, string Mid, string Light) GetBiomePalette(string biome) => biome switch

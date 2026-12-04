@@ -205,7 +205,7 @@ else
         <section class="bioma-panel">
             @if (_composerFriend is not null)
             {
-                <div class="social-composer">
+                <div id="social-composer-box" class="social-composer">
                     <div class="figma-section-header" style="margin-bottom: 0.75rem;">
                         <h2 class="figma-section-title" style="font-size: 1.05rem;">
                             @(_composerIsGift ? $"Offrir une carte à {_composerFriend.Username}" : $"Proposer un échange à {_composerFriend.Username}")
@@ -228,6 +228,7 @@ else
                                         @onclick="() => _selectedMine = card.PlayerCardId">
                                     <img src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
                                     <span class="social-card-name" title="@card.CommonName">@card.CommonName</span>
+                                    <span style="font-size: 0.68rem; color: var(--figma-text-soft);">Niv.@card.Level · @card.Stage</span>
                                     <span class="rarity-badge @PolaroidPrint.RarityCssFromString(card.Rarity)">@card.Rarity</span>
                                 </button>
                             }
@@ -626,7 +627,7 @@ else
 
         if (_composerIsGift)
         {
-            await RunAsync(id => SocialService.SendGiftAsync(id, friendId, mine), refreshInventory: true);
+            await RunAsync(id => SocialService.SendGiftAsync(id, friendId, mine, requestId: Guid.NewGuid()), refreshInventory: true);
         }
         else
         {

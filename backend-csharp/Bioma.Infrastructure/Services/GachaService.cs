@@ -86,13 +86,17 @@ public class GachaService : IGachaService
         int v2 = (hash / 11) % 9;
         int v3 = (hash / 23) % 9;
 
-        return rarity switch
+        var meta = ScientificSpeciesCatalog.Find(scientificName);
+
+        var (atk, def, spd, fallbackWeight) = rarity switch
         {
             CardRarity.Legendaire => (88 + v1, 82 + v2, 84 + v3, 45.0),
             CardRarity.Rare       => (72 + v1, 64 + v2, 68 + v3, 35.0),
             CardRarity.PeuCommune => (54 + v1, 48 + v2, 58 + v3, 12.0),
             _                     => (36 + v1, 34 + v2, 48 + v3, 5.0)
         };
+
+        return (atk, def, spd, meta?.WeightKg ?? fallbackWeight);
     }
 
     public static long GetEstimatedNaturalOccurrences(string? scientificName, CardRarity rarity)
@@ -122,6 +126,7 @@ public class GachaService : IGachaService
 
     public static string PolaroidFinishForRarity(CardRarity rarity) => rarity switch
     {
+        CardRarity.Hybride    => "Hybride",
         CardRarity.Legendaire => "Holographique",
         CardRarity.Rare       => "Or",
         CardRarity.PeuCommune => "Bronze",
@@ -392,6 +397,7 @@ public class GachaService : IGachaService
         CardRarity.PeuCommune => "Peu commune",
         CardRarity.Rare => "Rare",
         CardRarity.Legendaire => "Légendaire",
+        CardRarity.Hybride => "Hybride",
         _ => rarity.ToString()
     };
 
@@ -419,6 +425,7 @@ public class GachaService : IGachaService
     private SpeciesCard PickSpecies(Dictionary<CardRarity, List<SpeciesCard>> poolByRarity, CardRarity wanted)
     {
         var fallbackOrder = Enum.GetValues<CardRarity>()
+            .Where(r => r != CardRarity.Hybride)
             .OrderBy(r => r > wanted)
             .ThenBy(r => Math.Abs((int)r - (int)wanted));
 

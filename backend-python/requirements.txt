@@ -1,8 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 fastapi>=0.110.0
 uvicorn>=0.29.0
 httpx>=0.27.0
-
-# Dépendances pour la reconnaissance d'image CLIP (animal_id.py - US 9, 10, 11) :
-# torch>=2.2.0
-# transformers>=4.39.0
-# Pillow>=10.2.0
+numpy>=1.26.0
+Pillow>=10.2.0
+scikit-learn>=1.4.0
+joblib>=1.3.0
+torch>=2.2.0
+transformers>=4.45.0

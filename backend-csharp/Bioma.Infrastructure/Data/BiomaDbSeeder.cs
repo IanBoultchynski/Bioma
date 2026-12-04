@@ -89,6 +89,10 @@ public static class BiomaDbSeeder
             if (db.Database.IsNpgsql())
             {
                 await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN IF NOT EXISTS "ObservationCount" bigint, ADD COLUMN IF NOT EXISTS "ObservationSource" text""");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN IF NOT EXISTS "ClientRequestId" text, ADD COLUMN IF NOT EXISTS "IsDuplicateReward" boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS "BonusCurrencyAwarded" integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS "BonusXpAwarded" integer NOT NULL DEFAULT 0""");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PlayerCards" ADD COLUMN IF NOT EXISTS "RestUntil" timestamp with time zone""");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "ExpeditionMissions" ADD COLUMN IF NOT EXISTS "SouvenirImageUrl" text""");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "LaboratoryFusions" ADD COLUMN IF NOT EXISTS "ClipSynergyScore" double precision NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS "ClipCoherenceScore" double precision NOT NULL DEFAULT 0""");
             }
             else
             {
@@ -97,6 +101,30 @@ public static class BiomaDbSeeder
                     await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN "ObservationCount" INTEGER""");
                 if (!columns.Contains("ObservationSource"))
                     await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN "ObservationSource" TEXT""");
+
+                var capCols = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('CaptureAttempts')").ToListAsync();
+                if (!capCols.Contains("ClientRequestId"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN "ClientRequestId" TEXT""");
+                if (!capCols.Contains("IsDuplicateReward"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN "IsDuplicateReward" INTEGER NOT NULL DEFAULT 0""");
+                if (!capCols.Contains("BonusCurrencyAwarded"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN "BonusCurrencyAwarded" INTEGER NOT NULL DEFAULT 0""");
+                if (!capCols.Contains("BonusXpAwarded"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN "BonusXpAwarded" INTEGER NOT NULL DEFAULT 0""");
+
+                var pcCols = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('PlayerCards')").ToListAsync();
+                if (!pcCols.Contains("RestUntil"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PlayerCards" ADD COLUMN "RestUntil" INTEGER""");
+
+                var expCols = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('ExpeditionMissions')").ToListAsync();
+                if (!expCols.Contains("SouvenirImageUrl"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "ExpeditionMissions" ADD COLUMN "SouvenirImageUrl" TEXT""");
+
+                var labCols = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('LaboratoryFusions')").ToListAsync();
+                if (!labCols.Contains("ClipSynergyScore"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "LaboratoryFusions" ADD COLUMN "ClipSynergyScore" REAL NOT NULL DEFAULT 0""");
+                if (!labCols.Contains("ClipCoherenceScore"))
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "LaboratoryFusions" ADD COLUMN "ClipCoherenceScore" REAL NOT NULL DEFAULT 0""");
             }
             await upgrade.CommitAsync();
         }
@@ -129,6 +157,7 @@ public static class BiomaDbSeeder
             CardRarity.PeuCommune,
             65_000);
 
+        await EnsureDefaultHotspotsAsync(db);
         await db.SaveChangesAsync();
 
         // 3. Synchronisation dynamique avec l'API publique iNaturalist / GBIF (uniquement sur base relationnelle réelle)
@@ -168,7 +197,8 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(ianUser);
-            await db.SaveChangesAsync();
+            await EnsureDefaultHotspotsAsync(db);
+        await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -223,7 +253,8 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await db.SaveChangesAsync();
+            await EnsureDefaultHotspotsAsync(db);
+        await db.SaveChangesAsync();
         }
 
         var arfaoumoUser = await db.Players
@@ -251,7 +282,8 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(arfaoumoUser);
-            await db.SaveChangesAsync();
+            await EnsureDefaultHotspotsAsync(db);
+        await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -306,7 +338,8 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await db.SaveChangesAsync();
+            await EnsureDefaultHotspotsAsync(db);
+        await db.SaveChangesAsync();
         }
     }
 
@@ -322,6 +355,7 @@ public static class BiomaDbSeeder
         GachaService.RegisterLiveOccurrenceCount(scientificName, defaultOccurrences);
         var (atk, def, spd, weight) = GachaService.ComputeStatsFromRarity(rarity, scientificName);
         var biome = Showcase3DService.ResolveBiomeForSpecies(scientificName, commonName);
+        var meta = ScientificSpeciesCatalog.Find(scientificName);
 
         var card = await db.Cards.FirstOrDefaultAsync(c => c.Id == id || c.ScientificName == scientificName);
         if (card is null)
@@ -335,25 +369,71 @@ public static class BiomaDbSeeder
                 Kingdom = "Animalia",
                 SourceApi = "iNaturalist",
                 ExternalId = $"seed-{scientificName.ToLowerInvariant().Replace(' ', '-')}",
-                ImageUrl = BuildCleanSvgPlaceholder(commonName, scientificName),
+                ImageUrl = meta?.DefaultPhotoUrl ?? BuildCleanSvgPlaceholder(commonName, scientificName),
                 CountryOrPlace = "Observation naturelle",
                 ObservedDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
                 Rarity = rarity,
                 ObservationCount = defaultOccurrences,
                 ObservationSource = "Estimation",
                 Biome = biome,
-                AverageWeightKg = weight,
+                AverageWeightKg = meta?.WeightKg ?? weight,
+                DangerScore = meta?.DangerScore ?? 25,
+                HabitatDescription = meta?.HabitatDescription ?? string.Empty,
+                BiologicalDescription = meta?.BiologicalDescription ?? string.Empty,
                 BaseAttack = atk,
                 BaseDefense = def,
                 BaseSpeed = spd
             };
             db.Cards.Add(card);
         }
-        else if (card.Biome != biome)
+        else
         {
             card.Biome = biome;
+            if (meta is not null)
+            {
+                card.AverageWeightKg = meta.WeightKg;
+                card.DangerScore = meta.DangerScore;
+                if (string.IsNullOrWhiteSpace(card.HabitatDescription)) card.HabitatDescription = meta.HabitatDescription;
+                if (string.IsNullOrWhiteSpace(card.BiologicalDescription)) card.BiologicalDescription = meta.BiologicalDescription;
+            }
         }
         return card;
+    }
+
+    private static async Task EnsureDefaultHotspotsAsync(BiomaDbContext db)
+    {
+        if (await db.Hotspots.AnyAsync()) return;
+
+        var presets = new (Guid Id, string Name, string Region, double Lat, double Lon, BiomeType Biome, Season Season, int Density)[]
+        {
+            (Guid.Parse("70000000-0000-0000-0000-000000000001"), "Fjords Arctiques du Svalbard", "Norvège", 78.22, 15.63, BiomeType.Toundra, Season.Hiver, 94),
+            (Guid.Parse("70000000-0000-0000-0000-000000000002"), "Taïga Boréale de Carélie", "Finlande", 63.10, 29.80, BiomeType.Taiga, Season.Hiver, 89),
+            (Guid.Parse("70000000-0000-0000-0000-000000000003"), "Crêtes Glaciaires de l'Himalaya", "Népal & Ladakh", 27.98, 86.92, BiomeType.Montagne, Season.Hiver, 86),
+            (Guid.Parse("70000000-0000-0000-0000-000000000004"), "Clairières Tempérées du Jura", "France", 46.55, 6.08, BiomeType.ForetTemperee, Season.Printemps, 88),
+            (Guid.Parse("70000000-0000-0000-0000-000000000005"), "Lagunes Sauvages de Camargue", "France", 43.52, 4.62, BiomeType.ZoneHumide, Season.Printemps, 85),
+            (Guid.Parse("70000000-0000-0000-0000-000000000006"), "Sanctuaire des Bambous du Sichuan", "Chine", 30.65, 103.05, BiomeType.Montagne, Season.Printemps, 92),
+            (Guid.Parse("70000000-0000-0000-0000-000000000007"), "Plaines Dorées du Serengeti", "Tanzanie", -2.33, 34.83, BiomeType.Savane, Season.Ete, 97),
+            (Guid.Parse("70000000-0000-0000-0000-000000000008"), "Récifs Pélagiques de la Mer de Corail", "Australie", -18.28, 147.70, BiomeType.MilieuMarin, Season.Ete, 95),
+            (Guid.Parse("70000000-0000-0000-0000-000000000009"), "Ergs Dorés du Hoggar", "Sahara", 23.28, 5.53, BiomeType.Desert, Season.Ete, 78),
+            (Guid.Parse("70000000-0000-0000-0000-000000000010"), "Lacs & Rivières d'Algonquin", "Canada", 45.83, -78.38, BiomeType.EauDouce, Season.Automne, 87),
+            (Guid.Parse("70000000-0000-0000-0000-000000000011"), "Vallées Sauvages de Yellowstone", "États-Unis", 44.60, -110.50, BiomeType.Montagne, Season.Automne, 91),
+            (Guid.Parse("70000000-0000-0000-0000-000000000012"), "Canopée Primaire d'Amazonie", "Brésil", -3.46, -62.21, BiomeType.ForetTropicale, Season.Automne, 98),
+        };
+
+        foreach (var h in presets)
+        {
+            db.Hotspots.Add(new BiodiversityHotspot
+            {
+                Id = h.Id,
+                Name = h.Name,
+                CountryOrRegion = h.Region,
+                Latitude = h.Lat,
+                Longitude = h.Lon,
+                Biome = h.Biome,
+                ActiveSeason = h.Season,
+                SpeciesDensityScore = h.Density
+            });
+        }
     }
 
     /// <summary>
@@ -479,6 +559,7 @@ public static class BiomaDbSeeder
             }
         }
 
+        await EnsureDefaultHotspotsAsync(db);
         await db.SaveChangesAsync();
     }
 

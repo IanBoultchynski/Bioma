@@ -31,13 +31,13 @@
 
 @if (!string.IsNullOrEmpty(_notification))
 {
-    <div style="padding: 0.65rem 1rem; margin-bottom: 1.25rem; border-radius: 8px; background: rgba(46, 158, 91, 0.22); border: 1px solid rgba(72, 187, 120, 0.55); font-size: 0.82rem; color: var(--figma-text); display: flex; justify-content: space-between; align-items: center;">
+    <div style="padding: 0.65rem 1rem; margin-bottom: 1.25rem; border-radius: 8px; background: @(_notificationIsError ? "rgba(220, 75, 75, 0.22)" : "rgba(46, 158, 91, 0.22)"); border: 1px solid @(_notificationIsError ? "rgba(239, 68, 68, 0.55)" : "rgba(72, 187, 120, 0.55)"); font-size: 0.82rem; color: var(--figma-text); display: flex; justify-content: space-between; align-items: center;">
         <span>@_notification</span>
         <button type="button" @onclick="() => _notification = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
     </div>
 }
 
-<div class="refuge-grid" style="grid-template-columns: 1.15fr 1fr; gap: 1.75rem; align-items: start;">
+<div class="bioma-split-grid split-equal">
     <!-- COLONNE GAUCHE : Recherche directe GBIF & iNaturalist -->
     <section class="bioma-panel">
         <div class="figma-section-header" style="margin-bottom: 0.9rem;">
@@ -136,7 +136,7 @@
                                     class="btn-sand"
                                     style="margin-top: 0.65rem; padding: 0.42rem 0.65rem; font-size: 0.74rem;"
                                     @onclick="() => SaveToBackOfficeAsync(obs)">
-                                <span>Ajouter à ma collection</span>
+                                <span>Enrichir la base + ma collection</span>
                             </button>
                         </div>
                     </div>
@@ -178,7 +178,41 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 0.9rem; max-height: 700px; overflow-y: auto; padding-right: 0.25rem;">
             @foreach (var card in FilteredCatalogCards)
             {
-                <PolaroidCard Card="card" OnSelect="(c) => SelectPresetAsync(c.ScientificSubtitle)" />
+                bool confirming = _confirmDeleteId == card.Id;
+                <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+                    <PolaroidCard Card="card" OnSelect="(c) => SelectPresetAsync(c.ScientificSubtitle)" />
+                    @if (confirming)
+                    {
+                        <div style="display: flex; gap: 0.3rem;">
+                            <button type="button"
+                                    class="btn-outline"
+                                    style="flex: 1; padding: 0.28rem 0.45rem; font-size: 0.7rem; border-color: rgba(239, 68, 68, 0.7); color: #FCA5A5; background: rgba(220, 38, 38, 0.22);"
+                                    disabled="@_isMutating"
+                                    @onclick="() => ConfirmDeleteCardAsync(card)">
+                                <span>Confirmer</span>
+                            </button>
+                            <button type="button"
+                                    class="btn-outline"
+                                    style="padding: 0.28rem 0.45rem; font-size: 0.7rem;"
+                                    disabled="@_isMutating"
+                                    @onclick="() => _confirmDeleteId = null">
+                                <span>Annuler</span>
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="btn-outline ico-inline"
+                                style="width: 100%; justify-content: center; padding: 0.28rem 0.45rem; font-size: 0.7rem; border-color: rgba(239, 68, 68, 0.35); color: #FCA5A5;"
+                                disabled="@_isMutating"
+                                title="Supprimer cette espèce du catalogue en base de données"
+                                @onclick="() => _confirmDeleteId = card.Id">
+                            <BiomaIcon Name="trash" Size="12" />
+                            <span>Supprimer de la BDD</span>
+                        </button>
+                    }
+                </div>
             }
         </div>
     </section>
@@ -190,7 +224,10 @@
     private string _sortMode = "rarity_desc";
     private string _catalogRarityFilter = "ALL";
     private bool _isLoading;
+    private bool _isMutating;
+    private Guid? _confirmDeleteId;
     private string? _notification;
+    private bool _notificationIsError;
 
     private ApiSearchResultDto? _searchResult;
     private List<CardDto> _savedCards = new();
@@ -262,20 +299,77 @@
 
     private async Task SaveToBackOfficeAsync(ExternalObservationDto obs)
     {
-        var saved = await BiodiversityService.SaveObservationToBackOfficeAsync(obs, Session.PlayerId);
-        _savedCards = await BiodiversityService.GetSavedCardsAsync();
-        if (Session.CurrentProfile is not null)
+        if (_isMutating) return;
+        _isMutating = true;
+        _notificationIsError = false;
+        try
         {
-            var refreshed = await UserService.GetProfileWithInventoryAsync(Session.CurrentProfile.Id);
-            if (refreshed is not null)
+            Guid? playerId = Session.IsAuthenticated ? Session.PlayerId : null;
+            var saved = await BiodiversityService.SaveObservationToBackOfficeAsync(obs, playerId);
+            _savedCards = await BiodiversityService.GetSavedCardsAsync();
+            if (Session.CurrentProfile is not null)
             {
-                Session.SetSession(refreshed);
+                var refreshed = await UserService.GetProfileWithInventoryAsync(Session.CurrentProfile.Id);
+                if (refreshed is not null)
+                {
+                    Session.SetSession(refreshed);
+                }
+                _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée à l'inventaire de {Session.CurrentProfile.Username} et enregistrée en base.";
             }
-            _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée à l'inventaire de {Session.CurrentProfile.Username} et synchronisée sur Supabase.";
+            else
+            {
+                _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée au catalogue en base.";
+            }
         }
-        else
+        catch (Exception ex)
         {
-            _notification = $"Carte « {saved.Name} » ({saved.RarityLabel}) ajoutée au catalogue Supabase.";
+            _notificationIsError = true;
+            _notification = $"Erreur lors de l'ajout en base : {ex.Message}";
+        }
+        finally
+        {
+            _isMutating = false;
+        }
+    }
+
+    private async Task ConfirmDeleteCardAsync(CardDto card)
+    {
+        if (_isMutating) return;
+        _isMutating = true;
+        _notificationIsError = false;
+        try
+        {
+            bool deleted = await BiodiversityService.DeleteCardAsync(card.Id);
+            _confirmDeleteId = null;
+            _savedCards = await BiodiversityService.GetSavedCardsAsync();
+
+            if (Session.CurrentProfile is not null)
+            {
+                var refreshed = await UserService.GetProfileWithInventoryAsync(Session.CurrentProfile.Id);
+                if (refreshed is not null)
+                {
+                    Session.SetSession(refreshed);
+                }
+            }
+
+            if (deleted)
+            {
+                _notification = $"Espèce « {card.Name} » ({card.ScientificSubtitle}) supprimée proprement de la base de données.";
+            }
+            else
+            {
+                _notificationIsError = true;
+                _notification = $"Impossible de supprimer « {card.Name} » : cette carte n'existe plus en base.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _notificationIsError = true;
+            _notification = $"Erreur lors de la suppression de « {card.Name} » : {ex.Message}";
+        }
+        finally
+        {
+            _isMutating = false;
         }
     }
 }

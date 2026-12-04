@@ -47,9 +47,15 @@ public class BattleController : ControllerBase
     public async Task<ActionResult<BattleResultDto>> StartBattle(
         Guid playerId,
         [FromBody] StartBattleRequestDto? request,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey = null,
         CancellationToken ct = default)
     {
-        var payload = (request ?? new StartBattleRequestDto(playerId)) with { PlayerId = playerId };
+        var baseReq = request ?? new StartBattleRequestDto(playerId);
+        var payload = baseReq with
+        {
+            PlayerId = playerId,
+            RequestId = baseReq.RequestId ?? idempotencyKey
+        };
         var result = await _battleService.StartBattleAsync(payload, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }

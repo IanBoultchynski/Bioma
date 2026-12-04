@@ -1,4 +1,5 @@
 @page "/profil"
+@page "/parametres"
 @implements IDisposable
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
@@ -8,6 +9,7 @@
 @inject IUserProfileService UserService
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
+@inject IJSRuntime JS
 
 <div class="bioma-page-header">
     <div>
@@ -40,7 +42,7 @@
 
 @if (Session.CurrentProfile is null)
 {
-    <div class="refuge-grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">
+    <div class="bioma-split-grid split-equal">
         <section class="bioma-panel">
             <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Se connecter</h2>
             <div style="display: flex; flex-direction: column; gap: 0.8rem;">
@@ -174,6 +176,7 @@ else
             @foreach (var rTab in new[]
             {
                 ("ALL", "Toutes les raretés", ""),
+                ("Hybride", "Hybride", "hybride"),
                 ("Legendaire", "Légendaire", "legendaire"),
                 ("Rare", "Rare", "rare"),
                 ("PeuCommune", "Peu commune", "peu-commune"),
@@ -216,6 +219,7 @@ else
 
             static int RarityRank(string r) => r.ToLowerInvariant() switch
             {
+                "hybride"    => 5,
                 "legendaire" => 4,
                 "rare"       => 3,
                 "peucommune" => 2,
@@ -250,29 +254,41 @@ else
                 @foreach (var card in displayedCards)
                 {
                     string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
-                    bool isGoldFinish = card.PolaroidFinish.Equals("Or", StringComparison.OrdinalIgnoreCase);
-                    <div class="polaroid-card rarity-border-@rCss @(card.IsInActiveDeck ? "selected" : "")"
-                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between; @(isGoldFinish ? "box-shadow: 0 0 0 2px #DEB861, 0 10px 24px rgba(222, 184, 97, 0.25);" : "")">
+                    string finishCss = $"finish-{(card.PolaroidFinish ?? "Standard").ToLowerInvariant()}";
+                    bool isResting = card.State.Equals("AuRepos", StringComparison.OrdinalIgnoreCase);
+                    bool isOnExpedition = card.State.Equals("EnExpedition", StringComparison.OrdinalIgnoreCase);
+                    int xpInLevel = card.ExperiencePoints % 100;
+                    <div class="polaroid-card rarity-border-@rCss @finishCss @(card.IsInActiveDeck ? "selected" : "")"
+                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
                             <div class="polaroid-photo-wrap">
                                 <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
-                                <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.56rem; padding: 2px 7px;">
+                                <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.62rem; padding: 2px 7px;">
                                     @card.RarityLabel
                                 </span>
-                                <span style="position: absolute; bottom: 6px; left: 6px; background: @(card.Stage == "Adulte" ? "rgba(222, 184, 97, 0.95)" : "rgba(17, 36, 27, 0.85)"); color: @(card.Stage == "Adulte" ? "#15291E" : "#F5F1E6"); font-size: 0.56rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                                <span style="position: absolute; bottom: 6px; left: 6px; background: @(card.Stage == "Adulte" ? "rgba(222, 184, 97, 0.95)" : "rgba(17, 36, 27, 0.88)"); color: @(card.Stage == "Adulte" ? "#15291E" : "#F5F1E6"); font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
                                     Niv. @card.Level · @card.Stage
                                 </span>
+                                @if (isResting || isOnExpedition)
+                                {
+                                    <span style="position: absolute; top: 6px; left: 6px; background: rgba(15, 23, 42, 0.9); color: #FDE68A; font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                                        @(isResting ? "Au repos" : "En expédition")
+                                    </span>
+                                }
                             </div>
 
                             <div class="polaroid-name" title="@card.CommonName">@card.CommonName</div>
                             <div class="polaroid-scientific" title="@card.ScientificName">@card.ScientificName</div>
 
-                            <div style="font-size: 0.62rem; color: #3D5647; margin-bottom: 0.3rem; font-weight: 600;">
-                                @card.NaturalOccurrencesCount.ToString("N0") (@card.ObservationSource) obs. · ATK @card.CurrentAttack · DEF @card.CurrentDefense
+                            <div style="font-size: 0.7rem; color: #3D5647; margin-bottom: 0.25rem; font-weight: 600;">
+                                ATK @card.CurrentAttack · DEF @card.CurrentDefense · VIT @card.CurrentSpeed · @card.WeightKg.ToString("0.#") kg
                             </div>
 
-                            <div style="font-size: 0.6rem; color: #4A6654; margin-bottom: 0.4rem;">
-                                XP : @card.ExperiencePoints pts · Finition @card.PolaroidFinish
+                            <div style="font-size: 0.68rem; color: #4A6654; margin-bottom: 0.25rem;">
+                                XP : @card.ExperiencePoints pts · Finition <strong>@card.PolaroidFinish</strong>
+                            </div>
+                            <div class="xp-bar-track" style="margin-bottom: 0.45rem;" title="@xpInLevel / 100 XP">
+                                <div class="xp-bar-fill" style="width: @(Math.Clamp(xpInLevel, 6, 100))%;"></div>
                             </div>
 
                             <div class="polaroid-footer" style="margin-bottom: 0.5rem;">
@@ -286,21 +302,38 @@ else
 
                         <div style="display: flex; flex-direction: column; gap: 0.35rem;">
                             <div style="display: flex; gap: 0.35rem;">
+                                @if (isResting)
+                                {
+                                    <button type="button"
+                                            class="touch-btn-sm"
+                                            @onclick="() => WakeUpCardAsync(card.Id)"
+                                            style="flex: 1; border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #FDE68A; color: #15291E;">
+                                        Réveiller (US-46)
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="touch-btn-sm"
+                                            disabled="@isOnExpedition"
+                                            @onclick="() => GiveCareAsync(card.Id)"
+                                            style="flex: 1; border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #EAE1CA; color: #15291E;">
+                                        Soigner (+35 XP)
+                                    </button>
+                                }
                                 <button type="button"
-                                        @onclick="() => GiveCareAsync(card.Id)"
-                                        style="flex: 1; padding: 0.38rem 0.45rem; border-radius: 5px; border: 1px solid #2D5A3F; font-size: 0.68rem; font-weight: 700; cursor: pointer; background: #EAE1CA; color: #15291E;">
-                                    Soigner (+35 XP · 25 cr.)
-                                </button>
-                                <button type="button"
+                                        class="touch-btn-sm"
                                         @onclick="() => _inspectedCard = card"
-                                        style="padding: 0.38rem 0.55rem; border-radius: 5px; border: 1px solid #2D5A3F; font-size: 0.68rem; font-weight: 700; cursor: pointer; background: #F6F2E7; color: #15291E;">
+                                        style="border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #F6F2E7; color: #15291E;">
                                     Fiche bio
                                 </button>
                             </div>
                             <button type="button"
+                                    class="touch-btn-sm"
+                                    disabled="@(isResting || isOnExpedition)"
                                     @onclick="() => ToggleDeckStatusAsync(card.Id)"
-                                    style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 5px; border: none; font-size: 0.73rem; font-weight: 700; cursor: pointer; background: @(card.IsInActiveDeck ? "#1E3B2B" : "#DEB861"); color: @(card.IsInActiveDeck ? "#F5F1E6" : "#15291E");">
-                                @(card.IsInActiveDeck ? "Dans le Deck (Retirer)" : "Équiper dans le Deck")
+                                    style="width: 100%; border-radius: 5px; border: none; font-weight: 700; cursor: pointer; background: @(card.IsInActiveDeck ? "#1E3B2B" : "#DEB861"); color: @(card.IsInActiveDeck ? "#F5F1E6" : "#15291E");">
+                                @(card.IsInActiveDeck ? "Dans le Deck (Retirer)" : "Équiper dans le Deck (max 3)")
                             </button>
                         </div>
                     </div>
@@ -311,25 +344,23 @@ else
 
     @if (_inspectedCard is not null)
     {
-        <div style="position: fixed; inset: 0; background: rgba(8, 18, 12, 0.78); backdrop-filter: blur(6px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem;"
-             @onclick="() => _inspectedCard = null">
-            <div class="bioma-panel" style="max-width: 520px; width: 100%; padding: 1.5rem;" @onclick:stopPropagation="true">
+        <div class="bio-modal-backdrop" role="dialog" aria-modal="true" @onclick="() => _inspectedCard = null">
+            <div class="bioma-panel bio-modal-sheet" @onclick:stopPropagation="true">
                 <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1rem;">
                     <div>
-                        <h3 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-text);">@_inspectedCard.CommonName</h3>
-                        <div style="font-style: italic; font-size: 0.82rem; color: var(--figma-text-soft);">@_inspectedCard.ScientificName · @_inspectedCard.Family</div>
+                        <h3 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-text); margin: 0;">@_inspectedCard.CommonName</h3>
+                        <div style="font-style: italic; font-size: 0.84rem; color: var(--figma-text-soft);">@_inspectedCard.ScientificName · @_inspectedCard.Family</div>
                     </div>
-                    <button type="button" class="btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.75rem;" @onclick="() => _inspectedCard = null">Fermer</button>
+                    <button type="button" class="btn-outline touch-btn-sm" @onclick="() => _inspectedCard = null">Fermer</button>
                 </div>
 
-                <img src="@_inspectedCard.ImageUrl" alt="@_inspectedCard.CommonName" style="width: 100%; height: 210px; object-fit: cover; border-radius: 6px; margin-bottom: 1rem;" />
+                <img src="@_inspectedCard.ImageUrl" alt="@_inspectedCard.CommonName" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; margin-bottom: 1rem;" />
 
-                <p style="font-size: 0.85rem; color: var(--figma-text); line-height: 1.55; margin-bottom: 0.75rem;">
-                    @_inspectedCard.BiologicalDescription
-                </p>
-                <p style="font-size: 0.8rem; color: var(--figma-text-soft); margin-bottom: 1rem;">
+                <p class="bio-text">@_inspectedCard.BiologicalDescription</p>
+                <p style="font-size: 0.84rem; color: var(--figma-text-soft); line-height: 1.55; margin-bottom: 0.5rem;">
                     <strong>Habitat :</strong> @_inspectedCard.HabitatDescription<br />
-                    <strong>Poids moyen :</strong> @_inspectedCard.WeightKg.ToString("0.0") kg · <strong>Stade :</strong> @_inspectedCard.Stage (Niv. @_inspectedCard.Level, @_inspectedCard.ExperiencePoints XP)<br />
+                    <strong>Poids moyen :</strong> @_inspectedCard.WeightKg.ToString("0.##") kg · <strong>Dangerosité :</strong> @_inspectedCard.DangerScore/100<br />
+                    <strong>Stade :</strong> @_inspectedCard.Stage (Niv. @_inspectedCard.Level · @_inspectedCard.ExperiencePoints XP · Finition @_inspectedCard.PolaroidFinish)<br />
                     <strong>Combat :</strong> ATK @_inspectedCard.CurrentAttack · DEF @_inspectedCard.CurrentDefense · VIT @_inspectedCard.CurrentSpeed
                 </p>
             </div>
@@ -464,16 +495,21 @@ else
     private async Task TogglePushNotificationsAsync()
     {
         if (Session.CurrentProfile is null) return;
+        bool nextState = !Session.CurrentProfile.PushNotificationsEnabled;
+        if (nextState)
+        {
+            try { await JS.InvokeAsync<string>("BiomaDevice.requestPushPermission"); } catch { }
+        }
         var updated = await UserService.UpdatePushNotificationsAsync(
             Session.CurrentProfile.Id,
-            !Session.CurrentProfile.PushNotificationsEnabled);
+            nextState);
         if (updated is not null)
         {
             Session.SetSession(updated);
             _feedbackSuccess = true;
             _feedbackMessage = updated.PushNotificationsEnabled
-                ? "Notifications push activées."
-                : "Notifications push désactivées.";
+                ? "Notifications push activées (US-66)."
+                : "Notifications push désactivées (US-66).";
         }
     }
 
@@ -481,6 +517,18 @@ else
     {
         if (Session.CurrentProfile is null) return;
         var res = await UserService.GiveDailyCareAsync(Session.CurrentProfile.Id, playerCardId);
+        _feedbackSuccess = res.Success;
+        _feedbackMessage = res.Message;
+        if (res.Profile is not null)
+        {
+            Session.SetSession(res.Profile);
+        }
+    }
+
+    private async Task WakeUpCardAsync(Guid playerCardId)
+    {
+        if (Session.CurrentProfile is null) return;
+        var res = await UserService.WakeUpRestedCardAsync(Session.CurrentProfile.Id, playerCardId);
         _feedbackSuccess = res.Success;
         _feedbackMessage = res.Message;
         if (res.Profile is not null)

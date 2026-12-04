@@ -3,7 +3,7 @@ using Bioma.Domain.Enums;
 namespace Bioma.Application.DTOs;
 
 /// <summary>
-/// Carte du deck actif présentée pour la préparation et la résolution d'une bataille 1v1 (US-56, US-57).
+/// Carte du deck actif ou de l'inventaire présentée pour la préparation et la résolution d'une bataille 1v1 (US-56, US-57).
 /// </summary>
 public record BattleDeckCardDto(
     Guid PlayerCardId,
@@ -22,11 +22,12 @@ public record BattleDeckCardDto(
     int CurrentSpeed,
     double WeightKg,
     int DangerScore,
-    string PolaroidFinish
+    string PolaroidFinish,
+    bool IsInActiveDeck = true
 );
 
 /// <summary>
-/// Adversaire disponible pour un duel 1v1 en ligne ou classé (US-55, US-58).
+/// Adversaire disponible pour un duel 1v1 en ligne, classé ou IA d'entraînement (US-55, US-58).
 /// </summary>
 public record BattleOpponentDto(
     Guid PlayerId,
@@ -39,7 +40,8 @@ public record BattleOpponentDto(
     int ActiveDeckCount,
     List<string> ActiveDeckPreviewNames,
     bool IsFriend,
-    bool IsOnline
+    bool IsOnline,
+    bool IsBot = false
 );
 
 /// <summary>
@@ -59,7 +61,7 @@ public record BattleLeaderboardEntryDto(
 );
 
 /// <summary>
-/// Détail d'un échange/tour lors du duel tactique (US-57, US-59, US-60).
+/// Détail d'un échange/tour lors du duel tactique PV tour par tour (US-57, US-59, US-60).
 /// </summary>
 public record BattleRoundLogDto(
     int RoundNumber,
@@ -94,17 +96,18 @@ public record BattleCombatantSummaryDto(
 );
 
 /// <summary>
-/// Requête pour rechercher un adversaire en ligne et lancer un duel tactique 1v1 (US-55 à US-58).
+/// Requête idempotente pour lancer un duel tactique 1v1 (US-55 à US-58).
 /// </summary>
 public record StartBattleRequestDto(
     Guid PlayerId,
     Guid? OpponentId = null,
     BiomeType? ArenaBiome = null,
-    List<Guid>? SelectedCardIds = null
+    List<Guid>? SelectedCardIds = null,
+    Guid? RequestId = null
 );
 
 /// <summary>
-/// Résultat complet d'un duel 1v1 avec déroulé pour l'animation et impact Elo (US-57 à US-59).
+/// Résultat complet d'un duel 1v1 avec déroulé tour par tour, impact Elo et récompenses (US-57 à US-59).
 /// </summary>
 public record BattleResultDto(
     bool Success,
@@ -117,7 +120,9 @@ public record BattleResultDto(
     BattleCombatantSummaryDto? OpponentSide,
     List<BattleRoundLogDto> Rounds,
     string ScientificSummary,
-    DateTimeOffset PlayedAt
+    DateTimeOffset PlayedAt,
+    int RewardCurrency = 0,
+    int RewardXp = 0
 );
 
 /// <summary>
@@ -141,7 +146,7 @@ public record BattleHistoryItemDto(
 );
 
 /// <summary>
-/// Vue d'ensemble du module Bataille 1v1 : deck actif, adversaires en ligne, historique et classement Elo.
+/// Vue d'ensemble du module Bataille 1v1 : deck actif, inventaire disponible, adversaires, historique et classement Elo.
 /// </summary>
 public record BattleOverviewDto(
     Guid PlayerId,
@@ -153,5 +158,6 @@ public record BattleOverviewDto(
     List<BattleDeckCardDto> ActiveDeck,
     List<BattleOpponentDto> OnlineOpponents,
     List<BattleHistoryItemDto> History,
-    List<BattleLeaderboardEntryDto> Leaderboard
+    List<BattleLeaderboardEntryDto> Leaderboard,
+    List<BattleDeckCardDto>? EligibleInventoryCards = null
 );

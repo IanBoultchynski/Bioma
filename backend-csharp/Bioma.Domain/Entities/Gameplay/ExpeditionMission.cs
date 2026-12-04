@@ -21,6 +21,7 @@ public class ExpeditionMission
     public int RewardCurrency { get; set; }
     public int RewardXp { get; set; }
     public Guid? DiscoveredSpeciesCardId { get; set; }
+    public string? SouvenirImageUrl { get; set; }
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset EndsAt { get; set; }
 }

@@ -830,40 +830,78 @@ window.BiomaVitrine3D = (function () {
 
         instances.set(canvasId, state);
 
-        // OrbitControls mouse & touch interactions
+        // OrbitControls mouse & multi-touch interactions (1-finger orbit, 2-finger pinch-zoom & pan, tap raycast)
+        canvas.style.touchAction = "none";
+        const activePointers = new Map();
         let isDragging = false;
         let dragButton = 0;
         let startX = 0, startY = 0;
         let lastX = 0, lastY = 0;
         let pointerMoved = false;
+        let lastPinchDistance = 0;
+        let lastMidX = 0, lastMidY = 0;
 
         canvas.addEventListener("contextmenu", e => e.preventDefault());
 
         canvas.addEventListener("pointerdown", e => {
-            isDragging = true;
-            dragButton = e.button;
-            startX = lastX = e.clientX;
-            startY = lastY = e.clientY;
-            pointerMoved = false;
-            canvas.setPointerCapture(e.pointerId);
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (activePointers.size === 1) {
+                isDragging = true;
+                dragButton = e.button;
+                startX = lastX = e.clientX;
+                startY = lastY = e.clientY;
+                pointerMoved = false;
+            } else if (activePointers.size === 2) {
+                const pts = Array.from(activePointers.values());
+                lastPinchDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                lastMidX = (pts[0].x + pts[1].x) * 0.5;
+                lastMidY = (pts[0].y + pts[1].y) * 0.5;
+                pointerMoved = true;
+            }
+            try { canvas.setPointerCapture(e.pointerId); } catch {}
         });
 
         canvas.addEventListener("pointermove", e => {
+            if (!activePointers.has(e.pointerId)) return;
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (activePointers.size === 2) {
+                const pts = Array.from(activePointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                const midX = (pts[0].x + pts[1].x) * 0.5;
+                const midY = (pts[0].y + pts[1].y) * 0.5;
+                if (lastPinchDistance > 8) {
+                    const deltaPinch = lastPinchDistance - dist;
+                    state.camera.goalRadius = Math.max(2.6, Math.min(13.5, state.camera.goalRadius + deltaPinch * 0.025));
+                }
+                const panDx = midX - lastMidX;
+                const panDy = midY - lastMidY;
+                const panFactor = state.camera.radius * 0.0016;
+                const rightX = Math.cos(state.camera.theta);
+                const rightZ = -Math.sin(state.camera.theta);
+                state.camera.goalTarget[0] = Math.max(-2.5, Math.min(2.5, state.camera.goalTarget[0] - panDx * rightX * panFactor));
+                state.camera.goalTarget[2] = Math.max(-2.5, Math.min(2.5, state.camera.goalTarget[2] - panDx * rightZ * panFactor));
+                state.camera.goalTarget[1] = Math.max(-0.2, Math.min(2.0, state.camera.goalTarget[1] + panDy * panFactor));
+                lastPinchDistance = dist;
+                lastMidX = midX;
+                lastMidY = midY;
+                pointerMoved = true;
+                return;
+            }
+
             if (!isDragging) return;
             const dx = e.clientX - lastX;
             const dy = e.clientY - lastY;
-            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 5) {
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) {
                 pointerMoved = true;
             }
             lastX = e.clientX;
             lastY = e.clientY;
 
             if (dragButton === 0 && !e.shiftKey) {
-                // Orbit 360°
                 state.camera.goalTheta -= dx * 0.0075;
                 state.camera.goalPhi = Math.max(0.22, Math.min(1.46, state.camera.goalPhi - dy * 0.0065));
             } else {
-                // Pan
                 const panFactor = state.camera.radius * 0.0014;
                 const rightX = Math.cos(state.camera.theta);
                 const rightZ = -Math.sin(state.camera.theta);
@@ -873,15 +911,29 @@ window.BiomaVitrine3D = (function () {
             }
         });
 
-        canvas.addEventListener("pointerup", e => {
-            if (!isDragging) return;
-            isDragging = false;
+        function finishPointerGesture(e, allowClick) {
+            activePointers.delete(e.pointerId);
             try { canvas.releasePointerCapture(e.pointerId); } catch {}
-
-            if (!pointerMoved && dragButton === 0) {
-                handleCanvasClick(state, e);
+            if (activePointers.size < 2) {
+                lastPinchDistance = 0;
             }
-        });
+            if (activePointers.size === 1) {
+                const remaining = Array.from(activePointers.values())[0];
+                lastX = remaining.x;
+                lastY = remaining.y;
+                return;
+            }
+            if (activePointers.size === 0) {
+                const shouldClick = allowClick && isDragging && !pointerMoved && dragButton === 0;
+                isDragging = false;
+                if (shouldClick) {
+                    handleCanvasClick(state, e);
+                }
+            }
+        }
+
+        canvas.addEventListener("pointerup", e => finishPointerGesture(e, true));
+        canvas.addEventListener("pointercancel", e => finishPointerGesture(e, false));
 
         canvas.addEventListener("wheel", e => {
             e.preventDefault();

@@ -267,17 +267,10 @@ public class QuizService : IQuizService
                 player.ExperiencePoints += earnedXp;
                 player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
 
-                // Les cartes équipées dans le Deck actif gagnent aussi de l'expérience biologique
-                foreach (var deckCard in player.InventoryCards.Where(c => c.IsInActiveDeck))
+                // Les cartes disponibles équipées dans le Deck actif gagnent aussi de l'expérience biologique (US-32 à US-35)
+                foreach (var deckCard in player.InventoryCards.Where(c => c.IsInActiveDeck && c.State == CardState.Disponible))
                 {
-                    deckCard.ExperiencePoints += 15;
-                    if (deckCard.ExperiencePoints >= 100 && deckCard.Stage == LifeStage.Juvenile)
-                    {
-                        deckCard.Stage = LifeStage.Adulte;
-                        deckCard.Level += 1;
-                        deckCard.CurrentAttack += 6;
-                        deckCard.CurrentDefense += 5;
-                    }
+                    ProgressionService.ApplyCardExperience(deckCard, 15);
                 }
             }
 

@@ -64,4 +64,68 @@ public class BiomaGameServiceTests
         var deleted = await service.DeleteCardAsync(saved.Id);
         Assert.True(deleted);
     }
+
+    [Fact]
+    public async Task DeleteCardAsync_OnRelationalSqlite_CleansUpRestrictedForeignKeysSafely()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"bioma-del-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = new DbContextOptionsBuilder<BiomaDbContext>()
+                .UseSqlite($"Data Source={dbPath};Pooling=False")
+                .Options;
+
+            await using var db = new BiomaDbContext(options);
+            await BiomaDbSeeder.SeedAsync(db, demo: true, syncCatalogue: false);
+
+            var ianId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+            var arfId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+            var foxCard = await db.Cards.FirstAsync(c => c.ScientificName == "Vulpes vulpes");
+            var ianFox = await db.PlayerCards.FirstAsync(pc => pc.PlayerId == ianId && pc.SpeciesCardId == foxCard.Id);
+            var hotspot = await db.Hotspots.FirstAsync();
+
+            // Ajoute toutes les dépendances à contrainte FK Restrict / SetNull
+            db.GachaPulls.Add(new Bioma.Domain.Entities.GachaPullRecord
+            {
+                PlayerId = ianId,
+                PlayerCardId = ianFox.Id,
+                Rarity = foxCard.Rarity,
+                CurrencySpent = 0
+            });
+            db.Expeditions.Add(new Bioma.Domain.Entities.ExpeditionMission
+            {
+                PlayerId = ianId,
+                PlayerCardId = ianFox.Id,
+                HotspotId = hotspot.Id,
+                DiscoveredSpeciesCardId = foxCard.Id,
+                EndsAt = DateTimeOffset.UtcNow.AddMinutes(5)
+            });
+            db.ShowcasePedestals.Add(new Bioma.Domain.Entities.ShowcasePedestal
+            {
+                OwnerPlayerId = ianId,
+                SlotIndex = 10000,
+                DisplayedPlayerCardId = ianFox.Id
+            });
+            db.TradeOffers.Add(new Bioma.Domain.Entities.TradeOffer
+            {
+                SenderPlayerId = ianId,
+                ReceiverPlayerId = arfId,
+                OfferedPlayerCardId = ianFox.Id
+            });
+            await db.SaveChangesAsync();
+
+            var service = new BiomaGameService(db, new HttpClient { Timeout = TimeSpan.FromSeconds(2) });
+            var deleted = await service.DeleteCardAsync(foxCard.Id);
+
+            Assert.True(deleted);
+            Assert.False(await db.Cards.AnyAsync(c => c.Id == foxCard.Id));
+            Assert.False(await db.PlayerCards.AnyAsync(pc => pc.SpeciesCardId == foxCard.Id));
+            var pedestal = await db.ShowcasePedestals.FirstAsync(p => p.OwnerPlayerId == ianId && p.SlotIndex == 10000);
+            Assert.Null(pedestal.DisplayedPlayerCardId);
+        }
+        finally
+        {
+            if (File.Exists(dbPath)) File.Delete(dbPath);
+        }
+    }
 }

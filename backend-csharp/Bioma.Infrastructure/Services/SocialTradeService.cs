@@ -145,6 +145,18 @@ public class SocialTradeService : ISocialTradeService
     /// </summary>
     public async Task<SocialNotificationSummaryDto> GetNotificationSummaryAsync(Guid playerId, DateTimeOffset? giftsSeenUntil, CancellationToken ct = default)
     {
+        // US-66 : Respecter la préférence serveur PushNotificationsEnabled
+        var notificationsEnabled = await _db.Players
+            .AsNoTracking()
+            .Where(p => p.Id == playerId)
+            .Select(p => (bool?)p.PushNotificationsEnabled)
+            .FirstOrDefaultAsync(ct);
+
+        if (notificationsEnabled == false)
+        {
+            return new SocialNotificationSummaryDto(0, 0, 0);
+        }
+
         int friendRequests = await _db.Friendships
             .CountAsync(f => f.AddresseePlayerId == playerId && !f.IsAccepted, ct);
 
@@ -243,6 +255,8 @@ public class SocialTradeService : ISocialTradeService
             return Fail("Vous ne pouvez pas vous ajouter vous-même en ami.");
         }
 
+        await using var tx = await PlayerTransactions.BeginPairAsync(_db, playerId, target.Id, ct);
+
         var existing = await FindLinkAsync(playerId, target.Id, ct);
         if (existing is not null)
         {
@@ -259,6 +273,7 @@ public class SocialTradeService : ISocialTradeService
             // L'autre joueur nous avait déjà envoyé une demande : on l'accepte directement
             existing.IsAccepted = true;
             await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
             return Ok($"{target.Username} vous avait déjà envoyé une demande : vous êtes maintenant amis.");
         }
 
@@ -270,6 +285,7 @@ public class SocialTradeService : ISocialTradeService
             CreatedAt = DateTimeOffset.UtcNow
         });
         await _db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
 
         return Ok($"Demande d'ami envoyée à {target.Username}.");
     }
@@ -404,8 +420,27 @@ public class SocialTradeService : ISocialTradeService
         return Ok($"Proposition envoyée à {friendName} : votre {CardName(offered)} contre son {CardName(requested)}.");
     }
 
-    public async Task<SocialActionResultDto> RespondToTradeAsync(Guid playerId, Guid tradeOfferId, bool accept, CancellationToken ct = default)
+    public async Task<SocialActionResultDto> RespondToTradeAsync(Guid playerId, Guid tradeOfferId, bool accept, CancellationToken ct = default, Guid? requestId = null)
     {
+        var offerPreview = await _db.TradeOffers.AsNoTracking().FirstOrDefaultAsync(t =>
+            t.Id == tradeOfferId &&
+            t.ReceiverPlayerId == playerId &&
+            t.RequestedPlayerCardId != null, ct);
+
+        if (offerPreview is null)
+        {
+            return Fail("Cette proposition d'échange n'existe plus.");
+        }
+
+        string? opId = requestId.HasValue ? $"trade/{playerId}/{requestId.Value}" : null;
+        await using var tx = await PlayerTransactions.BeginPairAsync(_db, offerPreview.SenderPlayerId, offerPreview.ReceiverPlayerId, ct);
+
+        if (opId is not null)
+        {
+            var cached = await PlayerTransactions.TryGetReceiptAsync<SocialActionResultDto>(_db, opId, ct);
+            if (cached is not null) return cached;
+        }
+
         var offer = await _db.TradeOffers.FirstOrDefaultAsync(t =>
             t.Id == tradeOfferId &&
             t.ReceiverPlayerId == playerId &&
@@ -420,11 +455,14 @@ public class SocialTradeService : ISocialTradeService
         if (!accept)
         {
             offer.Status = TradeStatus.Refuse;
+            var refused = Ok("Échange refusé.");
+            if (opId is not null) PlayerTransactions.WriteReceipt(_db, opId, refused);
             await _db.SaveChangesAsync(ct);
-            return Ok("Échange refusé.");
+            if (tx is not null) await tx.CommitAsync(ct);
+            return refused;
         }
 
-        // Tout est revérifié au moment de l'acceptation : c'est ce qui rend l'échange sûr
+        // Tout est revérifié sous verrou transactionnel ordonné des deux joueurs : anti double-dépense garanti !
         var offered = await FindTradeableCardAsync(offer.SenderPlayerId, offer.OfferedPlayerCardId, ct);
         var requested = await FindTradeableCardAsync(offer.ReceiverPlayerId, offer.RequestedPlayerCardId!.Value, ct);
         bool stillFriends = await AreFriendsAsync(offer.SenderPlayerId, offer.ReceiverPlayerId, ct);
@@ -433,6 +471,7 @@ public class SocialTradeService : ISocialTradeService
         {
             offer.Status = TradeStatus.Annule;
             await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
             return Fail("Échange impossible : une des deux cartes n'est plus disponible. La proposition a été annulée.");
         }
 
@@ -441,10 +480,13 @@ public class SocialTradeService : ISocialTradeService
         offer.Status = TradeStatus.Accepte;
         await CancelOtherPendingOffersAsync(offer.Id, new[] { offered.Id, requested.Id }, ct);
 
-        // Un seul SaveChanges : les deux cartes changent de main ensemble, ou pas du tout
-        await _db.SaveChangesAsync(ct);
+        var okResult = Ok($"Échange réussi : vous recevez {CardName(offered)} et donnez {CardName(requested)}.");
+        if (opId is not null) PlayerTransactions.WriteReceipt(_db, opId, okResult);
 
-        return Ok($"Échange réussi : vous recevez {CardName(offered)} et donnez {CardName(requested)}.");
+        await _db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+
+        return okResult;
     }
 
     public async Task<SocialActionResultDto> CancelTradeAsync(Guid playerId, Guid tradeOfferId, CancellationToken ct = default)
@@ -468,8 +510,17 @@ public class SocialTradeService : ISocialTradeService
     // US-54 : CADEAU DIRECT
     // ========================================================================
 
-    public async Task<SocialActionResultDto> SendGiftAsync(Guid playerId, Guid friendId, Guid playerCardId, CancellationToken ct = default)
+    public async Task<SocialActionResultDto> SendGiftAsync(Guid playerId, Guid friendId, Guid playerCardId, CancellationToken ct = default, Guid? requestId = null)
     {
+        string? opId = requestId.HasValue ? $"gift/{playerId}/{requestId.Value}" : null;
+        await using var tx = await PlayerTransactions.BeginPairAsync(_db, playerId, friendId, ct);
+
+        if (opId is not null)
+        {
+            var cached = await PlayerTransactions.TryGetReceiptAsync<SocialActionResultDto>(_db, opId, ct);
+            if (cached is not null) return cached;
+        }
+
         if (!await AreFriendsAsync(playerId, friendId, ct))
         {
             return Fail("Vous ne pouvez offrir des cartes qu'à vos amis.");
@@ -484,7 +535,6 @@ public class SocialTradeService : ISocialTradeService
         await TransferCardAsync(card, friendId, "Cadeau", ct);
         await CancelOtherPendingOffersAsync(Guid.Empty, new[] { card.Id }, ct);
 
-        // Le cadeau est enregistré comme un échange déjà accepté, sans carte demandée en retour
         _db.TradeOffers.Add(new TradeOffer
         {
             SenderPlayerId = playerId,
@@ -494,10 +544,15 @@ public class SocialTradeService : ISocialTradeService
             Status = TradeStatus.Accepte,
             CreatedAt = DateTimeOffset.UtcNow
         });
-        await _db.SaveChangesAsync(ct);
 
         string friendName = await UsernameAsync(friendId, ct);
-        return Ok($"Vous avez offert {CardName(card)} à {friendName}.");
+        var okResult = Ok($"Vous avez offert {CardName(card)} à {friendName}.");
+        if (opId is not null) PlayerTransactions.WriteReceipt(_db, opId, okResult);
+
+        await _db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+
+        return okResult;
     }
 
     // ========================================================================
@@ -583,7 +638,9 @@ public class SocialTradeService : ISocialTradeService
         CardName(pc),
         pc.SpeciesCard?.ImageUrl ?? string.Empty,
         RarityLabel(pc.SpeciesCard?.Rarity ?? CardRarity.Commune),
-        pc.Level);
+        pc.Level,
+        pc.Stage.ToString(),
+        pc.PolaroidFinish);
 
     private static SocialActionResultDto Ok(string message) => new(true, message);
 

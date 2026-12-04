@@ -213,47 +213,48 @@ else
         </div>
     }
 
-    <div class="refuge-grid" style="grid-template-columns: 1.45fr 1fr; gap: 1.25rem; align-items: start;">
+    <div class="bioma-split-grid split-wide-left">
         <!-- COLONNE GAUCHE : VIEWPORT 3D + 5 SOCLES -->
         <section class="bioma-panel" style="padding: 0.95rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
                 <span style="font-size: 0.78rem; color: var(--figma-gold); font-weight: 700;">
-                    Socle #@(_selectedSlotIndex + 1) sélectionné
+                    @(IsVisitorMode ? $"Visite · Vitrine de {_showcase.OwnerUsername}" : $"Socle #{_selectedSlotIndex + 1} sélectionné")
                 </span>
 
                 <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-                    <button type="button" class="pill-tab" style="padding: 0.25rem 0.65rem; font-size: 0.71rem;" @onclick='() => SetCameraPresetAsync("reset")'>
+                    <button type="button" class="pill-tab" @onclick='() => SetCameraPresetAsync("reset")'>
                         Reset vue
                     </button>
                     <button type="button"
                             class="pill-tab @(_autoRotate ? "active" : "")"
-                            style="padding: 0.25rem 0.65rem; font-size: 0.71rem;"
                             @onclick="ToggleAutoRotateAsync">
                         @(_autoRotate ? "Rotation : ON" : "Rotation Auto")
                     </button>
                     <button type="button"
                             class="pill-tab @(_atmosphere == "night" ? "active" : "")"
-                            style="padding: 0.25rem 0.65rem; font-size: 0.71rem;"
                             @onclick="ToggleDayNightAsync">
                         @(_atmosphere == "night" ? "Mode Jour" : "Mode Nuit")
+                    </button>
+                    <button type="button" class="pill-tab mobile-only-btn" @onclick="() => _mobileDrawerCollapsed = !_mobileDrawerCollapsed">
+                        @(_mobileDrawerCollapsed ? "Déplier cartes ▲" : "Agrandir 3D ▼")
                     </button>
                 </div>
             </div>
 
             <!-- Scène WebGL 3D -->
-            <div style="position: relative; width: 100%; height: 495px; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #163323 0%, #09150E 100%); border: 1px solid var(--figma-border-strong);">
+            <div class="vitrine-3d-stage">
                 <canvas id="bioma-vitrine-canvas"
                         style="width: 100%; height: 100%; display: block; cursor: @(_placementMode ? "crosshair" : "grab");">
                 </canvas>
 
-                <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(10, 22, 15, 0.82); border: 1px solid var(--figma-border-strong); border-radius: 7px; padding: 0.35rem 0.7rem; font-size: 0.69rem; color: var(--figma-text-soft); pointer-events: none;">
-                    @if (_placementMode)
+                <div style="position: absolute; bottom: 10px; left: 10px; right: 10px; background: rgba(10, 22, 15, 0.82); border: 1px solid var(--figma-border-strong); border-radius: 7px; padding: 0.35rem 0.7rem; font-size: 0.72rem; color: var(--figma-text-soft); pointer-events: none;">
+                    @if (_placementMode && !IsVisitorMode)
                     {
-                        <strong style="color: var(--figma-gold);">Cliquez sur le terrain 3D pour placer le Socle #@(_selectedSlotIndex + 1)</strong>
+                        <strong style="color: var(--figma-gold);">Touchez le terrain 3D pour placer le Socle #@(_selectedSlotIndex + 1)</strong>
                     }
                     else
                     {
-                        <span>Glisser : tourner 360° · Molette : zoomer · Clic socle : sélectionner</span>
+                        <span>1 doigt : tourner 360° · 2 doigts / molette : zoomer · Toucher socle : inspecter</span>
                     }
                 </div>
             </div>
@@ -261,35 +262,37 @@ else
             <!-- BARRE DES 5 SOCLES 3D -->
             <div style="margin-top: 0.85rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.4rem;">
-                    <span style="font-size: 0.76rem; font-weight: 700; color: var(--figma-cream);">
-                        Mes 5 socles 3D
+                    <span style="font-size: 0.78rem; font-weight: 700; color: var(--figma-cream);">
+                        @(IsVisitorMode ? "Socles exposés (5)" : "Mes 5 socles 3D")
                     </span>
-                    <button type="button"
-                            class="@(_placementMode ? "btn-sand" : "btn-outline")"
-                            style="width: auto; padding: 0.28rem 0.75rem; font-size: 0.71rem;"
-                            @onclick="TogglePlacementModeAsync">
-                        <span>@(_placementMode ? "Terminer le déplacement" : $"Déplacer le Socle #{_selectedSlotIndex + 1}")</span>
-                    </button>
+                    @if (!IsVisitorMode)
+                    {
+                        <button type="button"
+                                class="@(_placementMode ? "btn-sand" : "btn-outline") touch-btn-sm"
+                                @onclick="TogglePlacementModeAsync">
+                            <span>@(_placementMode ? "Terminer le déplacement" : $"Déplacer le Socle #{_selectedSlotIndex + 1}")</span>
+                        </button>
+                    }
                 </div>
 
-                <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem;">
+                <div class="pedestal-strip">
                     @foreach (var ped in _showcase.Pedestals)
                     {
                         bool isSel = ped.LocalSlotIndex == _selectedSlotIndex;
                         var card = ped.DisplayedCard;
                         <div @onclick="() => SelectPedestalFromUiAsync(ped.LocalSlotIndex)"
-                             style="padding: 0.45rem 0.55rem; border-radius: 8px; cursor: pointer; background: @(isSel ? "rgba(46, 125, 75, 0.38)" : "rgba(13, 28, 19, 0.78)"); border: 1.5px solid @(isSel ? "var(--figma-gold)" : "var(--figma-border-strong)"); display: flex; flex-direction: column; justify-content: space-between; gap: 0.3rem;">
+                             class="pedestal-tile @(isSel ? "is-selected" : "")">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-weight: 700; font-size: 0.71rem; color: @(isSel ? "var(--figma-gold)" : "var(--figma-cream)");">
+                                <span style="font-weight: 700; font-size: 0.74rem; color: @(isSel ? "var(--figma-gold)" : "var(--figma-cream)");">
                                     Socle #@(ped.LocalSlotIndex + 1)
                                 </span>
-                                @if (card is not null)
+                                @if (card is not null && !IsVisitorMode)
                                 {
                                     <button type="button"
                                             title="Retirer du socle"
+                                            class="pedestal-remove-btn"
                                             @onclick:stopPropagation="true"
-                                            @onclick="() => RemoveCardFromSlotAsync(ped.LocalSlotIndex)"
-                                            style="background: none; border: none; color: #FCA5A5; font-size: 0.85rem; line-height: 1; cursor: pointer; padding: 0 2px;">
+                                            @onclick="() => RemoveCardFromSlotAsync(ped.LocalSlotIndex)">
                                         ×
                                     </button>
                                 }
@@ -299,14 +302,14 @@ else
                             {
                                 <div style="display: flex; align-items: center; gap: 0.4rem;">
                                     <img src="@card.ImageUrl" alt="@card.CommonName" style="width: 30px; height: 30px; border-radius: 5px; object-fit: cover; border: 1px solid var(--figma-gold);" />
-                                    <div style="font-weight: 700; font-size: 0.68rem; color: var(--figma-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    <div style="font-weight: 700; font-size: 0.72rem; color: var(--figma-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         @card.CommonName
                                     </div>
                                 </div>
                             }
                             else
                             {
-                                <div style="font-size: 0.66rem; color: var(--figma-text-muted); padding: 0.35rem 0; text-align: center; border: 1px dashed var(--figma-border); border-radius: 5px;">
+                                <div style="font-size: 0.7rem; color: var(--figma-text-muted); padding: 0.35rem 0; text-align: center; border: 1px dashed var(--figma-border); border-radius: 5px;">
                                     Libre
                                 </div>
                             }
@@ -316,77 +319,113 @@ else
             </div>
         </section>
 
-        <!-- COLONNE DROITE : TOUTES LES CARTES DU JOUEUR (LIBREMENT EXPOSABLES) -->
-        <section class="bioma-panel" style="padding: 0.95rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
-                <div>
-                    <h2 class="figma-section-title" style="margin-bottom: 0.15rem;">
-                        Mes cartes (@FilteredInventoryCards.Count())
-                    </h2>
-                    <div style="font-size: 0.72rem; color: var(--figma-text-soft);">
-                        Exposez librement n'importe quelle carte sur le <strong>Socle #@(_selectedSlotIndex + 1)</strong>.
-                    </div>
-                </div>
-
-                <input type="text"
-                       class="bioma-input"
-                       style="max-width: 175px; padding: 0.35rem 0.65rem; font-size: 0.74rem;"
-                       @bind="_cardSearch"
-                       @bind:event="oninput"
-                       placeholder="Rechercher..." />
-            </div>
-
-            @if (!_showcase.InventoryCards.Any())
+        <!-- COLONNE DROITE / TIROIR MOBILE : LECTURE SEULE EN MODE VISITE (US-63) OU INVENTAIRE PROPRIÉTAIRE (US-62) -->
+        <section class="bioma-panel mobile-sheet @(_mobileDrawerCollapsed ? "is-collapsed" : "")" style="padding: 0.95rem;">
+            @if (IsVisitorMode)
             {
-                <div class="bioma-panel-dark" style="text-align: center; padding: 1.75rem 1.25rem;">
-                    <div style="font-family: var(--font-serif); font-size: 1rem; color: var(--figma-cream); margin-bottom: 0.35rem;">
-                        Aucune carte dans votre inventaire
+                var visitedPedestal = _showcase.Pedestals.FirstOrDefault(p => p.LocalSlotIndex == _selectedSlotIndex);
+                var visitedCard = visitedPedestal?.DisplayedCard;
+                <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                    <div>
+                        <h2 class="figma-section-title" style="margin-bottom: 0.15rem;">Mode Visite (US-63)</h2>
+                        <div style="font-size: 0.76rem; color: var(--figma-text-soft);">
+                            Vous admirez la Vitrine 3D de <strong>@_showcase.OwnerUsername</strong>. Touchez un socle pour inspecter la créature.
+                        </div>
                     </div>
-                    <p style="font-size: 0.75rem; color: var(--figma-text-muted); margin-bottom: 0.9rem;">
-                        Obtenez des espèces via le Tirage Gacha ou l'Explorateur pour les exposer ici.
-                    </p>
-                    <a href="/tirage" class="btn-sand" style="display: inline-flex; width: auto; padding: 0.45rem 0.95rem; font-size: 0.75rem;">
-                        <span>Ouvrir le Tirage</span>
-                    </a>
                 </div>
+
+                @if (visitedCard is not null)
+                {
+                    <div class="bioma-panel-dark" style="padding: 1rem; border-radius: 8px;">
+                        <img src="@visitedCard.ImageUrl" alt="@visitedCard.CommonName" style="width: 100%; height: 210px; object-fit: cover; border-radius: 6px; margin-bottom: 0.75rem;" />
+                        <div style="font-family: var(--font-serif); font-size: 1.25rem; color: var(--figma-text);">@visitedCard.CommonName</div>
+                        <div style="font-style: italic; font-size: 0.8rem; color: var(--figma-text-soft); margin-bottom: 0.5rem;">@visitedCard.ScientificName · @visitedCard.RarityLabel · Finition @visitedCard.PolaroidFinish</div>
+                        <div style="font-size: 0.8rem; color: var(--figma-cream); margin-bottom: 0.65rem;">
+                            Niv. @visitedCard.Level (@visitedCard.Stage) · ATK @visitedCard.CurrentAttack · DEF @visitedCard.CurrentDefense · VIT @visitedCard.CurrentSpeed · @visitedCard.WeightKg.ToString("0.#") kg
+                        </div>
+                        <p class="bio-text">@visitedCard.BiologicalDescription</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="bioma-panel-dark" style="padding: 1.5rem; border-radius: 8px; text-align: center;">
+                        <p class="muted" style="margin: 0;">Aucune créature exposée sur le Socle #@(_selectedSlotIndex + 1). Sélectionnez un autre socle occupé.</p>
+                    </div>
+                }
             }
             else
             {
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(162px, 1fr)); gap: 0.8rem; max-height: 550px; overflow-y: auto; padding-right: 0.2rem;">
-                    @foreach (var card in FilteredInventoryCards)
-                    {
-                        string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
-                        var occupiedPedestal = _showcase.Pedestals.FirstOrDefault(p => p.DisplayedCard?.Id == card.Id);
-                        bool isOnCurrentSlot = occupiedPedestal?.LocalSlotIndex == _selectedSlotIndex;
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                    <div>
+                        <h2 class="figma-section-title" style="margin-bottom: 0.15rem;">
+                            Mes cartes (@FilteredInventoryCards.Count())
+                        </h2>
+                        <div style="font-size: 0.74rem; color: var(--figma-text-soft);">
+                            Exposez librement une carte disponible sur le <strong>Socle #@(_selectedSlotIndex + 1)</strong>.
+                        </div>
+                    </div>
 
-                        <div class="polaroid-card rarity-border-@rCss @(isOnCurrentSlot ? "selected" : "")"
-                             style="cursor: default; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 6px 8px;">
-                            <div>
-                                <div class="polaroid-photo-wrap" style="height: 110px; margin-bottom: 5px;">
-                                    <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
-                                    <span class="rarity-badge @rCss" style="position: absolute; top: 5px; right: 5px; font-size: 0.52rem; padding: 2px 6px;">
-                                        @card.RarityLabel
-                                    </span>
-                                    @if (occupiedPedestal is not null)
-                                    {
-                                        <span style="position: absolute; bottom: 5px; left: 5px; background: rgba(222, 184, 97, 0.95); color: #13261B; font-size: 0.56rem; font-weight: 800; padding: 2px 6px; border-radius: 4px;">
-                                            Socle #@(occupiedPedestal.LocalSlotIndex + 1)
+                    <input type="text"
+                           class="bioma-input"
+                           style="max-width: 185px;"
+                           @bind="_cardSearch"
+                           @bind:event="oninput"
+                           placeholder="Rechercher..." />
+                </div>
+
+                @if (!_showcase.InventoryCards.Any())
+                {
+                    <div class="bioma-panel-dark" style="text-align: center; padding: 1.75rem 1.25rem;">
+                        <div style="font-family: var(--font-serif); font-size: 1rem; color: var(--figma-cream); margin-bottom: 0.35rem;">
+                            Aucune carte dans votre inventaire
+                        </div>
+                        <p style="font-size: 0.78rem; color: var(--figma-text-muted); margin-bottom: 0.9rem;">
+                            Obtenez des espèces via la Capture IRL ou le Tirage pour les exposer ici.
+                        </p>
+                        <a href="/tirage" class="btn-sand touch-btn" style="display: inline-flex; width: auto;">
+                            <span>Ouvrir le Tirage</span>
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="vitrine-cards-grid">
+                        @foreach (var card in FilteredInventoryCards)
+                        {
+                            string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
+                            var occupiedPedestal = _showcase.Pedestals.FirstOrDefault(p => p.DisplayedCard?.Id == card.Id);
+                            bool isOnCurrentSlot = occupiedPedestal?.LocalSlotIndex == _selectedSlotIndex;
+
+                            <div class="polaroid-card rarity-border-@rCss finish-@card.PolaroidFinish.ToLowerInvariant() @(isOnCurrentSlot ? "selected" : "")"
+                                 style="cursor: default; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 6px 8px;">
+                                <div>
+                                    <div class="polaroid-photo-wrap" style="height: 110px; margin-bottom: 5px;">
+                                        <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
+                                        <span class="rarity-badge @rCss" style="position: absolute; top: 5px; right: 5px; font-size: 0.56rem; padding: 2px 6px;">
+                                            @card.RarityLabel
                                         </span>
-                                    }
+                                        @if (occupiedPedestal is not null)
+                                        {
+                                            <span style="position: absolute; bottom: 5px; left: 5px; background: rgba(222, 184, 97, 0.95); color: #13261B; font-size: 0.58rem; font-weight: 800; padding: 2px 6px; border-radius: 4px;">
+                                                Socle #@(occupiedPedestal.LocalSlotIndex + 1)
+                                            </span>
+                                        }
+                                    </div>
+
+                                    <div class="polaroid-name" style="font-size: 0.82rem;" title="@card.CommonName">@card.CommonName</div>
+                                    <div class="polaroid-scientific" style="font-size: 0.68rem; margin-bottom: 6px;" title="@card.ScientificName">@card.ScientificName</div>
                                 </div>
 
-                                <div class="polaroid-name" style="font-size: 0.79rem;" title="@card.CommonName">@card.CommonName</div>
-                                <div class="polaroid-scientific" style="font-size: 0.62rem; margin-bottom: 6px;" title="@card.ScientificName">@card.ScientificName</div>
+                                <button type="button"
+                                        class="touch-btn-sm"
+                                        @onclick="() => ToggleCardOnSelectedSlotAsync(card.Id, isOnCurrentSlot)"
+                                        style="width: 100%; border-radius: 5px; border: none; font-weight: 700; cursor: pointer; background: @(isOnCurrentSlot ? "#1E3B2B" : "#DEB861"); color: @(isOnCurrentSlot ? "#F5F1E6" : "#15291E");">
+                                    @(isOnCurrentSlot ? "Retirer" : $"Exposer Socle #{_selectedSlotIndex + 1}")
+                                </button>
                             </div>
-
-                            <button type="button"
-                                    @onclick="() => ToggleCardOnSelectedSlotAsync(card.Id, isOnCurrentSlot)"
-                                    style="width: 100%; padding: 0.38rem 0.5rem; border-radius: 5px; border: none; font-size: 0.7rem; font-weight: 700; cursor: pointer; background: @(isOnCurrentSlot ? "#1E3B2B" : "#DEB861"); color: @(isOnCurrentSlot ? "#F5F1E6" : "#15291E");">
-                                @(isOnCurrentSlot ? "Retirer" : $"Exposer Socle #{_selectedSlotIndex + 1}")
-                            </button>
-                        </div>
-                    }
-                </div>
+                        }
+                    </div>
+                }
             }
         </section>
     </div>
@@ -397,6 +436,7 @@ else
     [Parameter] public Guid? TargetPlayerId { get; set; }
 
     private bool IsVisitorMode => TargetPlayerId.HasValue && TargetPlayerId.Value != Guid.Empty && TargetPlayerId.Value != Session.PlayerId;
+    private bool _mobileDrawerCollapsed;
 
     private PlayerBiomesOverviewDto? _overview;
     private ShowcaseViewDto? _showcase;

@@ -5,18 +5,17 @@ using Bioma.Domain.Entities;
 using Bioma.Domain.Enums;
 using Bioma.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Bioma.Infrastructure.Services;
 
 /// <summary>
-/// Épique 10 : Batailles 1v1 (US-55 à US-60).
-/// - US-55 : Matchmaking et recherche d'adversaires en ligne / classés
-/// - US-56 : Utilisation de l'équipe active du deck du joueur
-/// - US-57 : Résolution tactique scientifique (poids, dangerosité, biome réel d'arène)
-/// - US-58 : Mise à jour symétrique du score Elo et classement général
-/// - US-59 : Journal tour par tour structuré pour l'animation de victoire/défaite
-/// - US-60 : Historique complet et symétrique des matchs pour analyse
+/// Épique 10 : Batailles 1v1 Scientifiques unifiées (US-55 à US-60).
+/// - Moteur de combat PV tour par tour (poids, dangerosité, critiques, matrice d'affinité biome)
+/// - Présence en ligne temps réel, recherche d'adversaires par pseudo &amp; bot d'entraînement Ranger Darwin (IA)
+/// - Idempotence transactionnelle anti double-soumission / double calcul Elo (PlayerOperation + verrous ordonnés)
+/// - Récompenses de combat (crédits, XP joueur &amp; XP des cartes engagées avec évolution Juvénile → Adulte)
+/// - Support complet des espèces naturelles et Hybrides (CardRarity.Hybride)
+/// - Historique symétrique dépliable &amp; Classement Elo mondial
 /// </summary>
 public class BattleService : IBattleService
 {
@@ -24,6 +23,7 @@ public class BattleService : IBattleService
     public const int EloKFactor = 32;
     public const int MinEloRating = 100;
     public const int MaxRounds = 30;
+    public static readonly Guid RangerBotId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static readonly TimeSpan OnlineWindow = TimeSpan.FromMinutes(2);
     private const string OnlineKeyPrefix = "battle-online/";
 
@@ -98,7 +98,8 @@ public class BattleService : IBattleService
             .FirstOrDefaultAsync(p => p.Id == playerId, ct)
             ?? throw new KeyNotFoundException($"Joueur introuvable : {playerId}");
 
-        var activeCards = await LoadEligibleDeckCardsAsync(playerId, ct);
+        var eligibleCards = await LoadAllAvailableCardsAsync(playerId, ct);
+        var activeCards = eligibleCards.Where(c => c.IsInActiveDeck).Take(MaxTeamSize).ToList();
         var opponents = await SearchOpponentsAsync(playerId, null, 12, ct);
         var history = await GetMatchHistoryAsync(playerId, 15, ct);
         var leaderboard = await GetLeaderboardAsync(playerId, 15, ct);
@@ -116,7 +117,8 @@ public class BattleService : IBattleService
             activeCards,
             opponents,
             history,
-            leaderboard
+            leaderboard,
+            eligibleCards
         );
     }
 
@@ -159,88 +161,112 @@ public class BattleService : IBattleService
             .Take(60)
             .ToListAsync(ct);
 
-        if (candidates.Count == 0)
+        var result = new List<BattleOpponentDto>();
+
+        if (candidates.Count > 0)
         {
-            return new List<BattleOpponentDto>();
-        }
+            var candidateIds = candidates.Select(c => c.Id).ToList();
 
-        var candidateIds = candidates.Select(c => c.Id).ToList();
-
-        var deckCards = await _db.PlayerCards
-            .AsNoTracking()
-            .Include(pc => pc.SpeciesCard)
-            .Where(pc => candidateIds.Contains(pc.PlayerId)
-                         && pc.IsInActiveDeck
-                         && pc.State == CardState.Disponible)
-            .OrderByDescending(pc => pc.Level)
-            .ThenByDescending(pc => pc.CurrentAttack)
-            .Select(pc => new
-            {
-                pc.PlayerId,
-                CommonName = pc.CustomNickname ?? (pc.SpeciesCard != null ? pc.SpeciesCard.CommonName : "Espèce")
-            })
-            .ToListAsync(ct);
-
-        var deckByPlayer = deckCards
-            .GroupBy(x => x.PlayerId)
-            .ToDictionary(g => g.Key, g => g.Select(x => x.CommonName).ToList());
-
-        var friendLinks = await _db.Friendships
-            .AsNoTracking()
-            .Where(f => f.IsAccepted && (f.RequesterPlayerId == playerId || f.AddresseePlayerId == playerId))
-            .Select(f => f.RequesterPlayerId == playerId ? f.AddresseePlayerId : f.RequesterPlayerId)
-            .ToListAsync(ct);
-        var friendSet = friendLinks.ToHashSet();
-
-        var onlineKeys = candidateIds.Select(id => $"{OnlineKeyPrefix}{id}").ToList();
-        var onlineOps = await _db.PlayerOperations
-            .AsNoTracking()
-            .Where(o => onlineKeys.Contains(o.Id))
-            .ToListAsync(ct);
-
-        var onlineCutoff = _clock.GetUtcNow() - OnlineWindow;
-        var onlineSet = new HashSet<Guid>();
-        foreach (var op in onlineOps)
-        {
-            if (DateTimeOffset.TryParse(op.Payload, out var lastSeen) && lastSeen >= onlineCutoff)
-            {
-                var idPart = op.Id[OnlineKeyPrefix.Length..];
-                if (Guid.TryParse(idPart, out var oid))
+            var deckCards = await _db.PlayerCards
+                .AsNoTracking()
+                .Include(pc => pc.SpeciesCard)
+                .Where(pc => candidateIds.Contains(pc.PlayerId)
+                             && pc.IsInActiveDeck
+                             && pc.State == CardState.Disponible)
+                .OrderByDescending(pc => pc.Level)
+                .ThenByDescending(pc => pc.CurrentAttack)
+                .Select(pc => new
                 {
-                    onlineSet.Add(oid);
+                    pc.PlayerId,
+                    CommonName = pc.CustomNickname ?? (pc.SpeciesCard != null ? pc.SpeciesCard.CommonName : "Espèce")
+                })
+                .ToListAsync(ct);
+
+            var deckByPlayer = deckCards
+                .GroupBy(x => x.PlayerId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.CommonName).ToList());
+
+            var friendLinks = await _db.Friendships
+                .AsNoTracking()
+                .Where(f => f.IsAccepted && (f.RequesterPlayerId == playerId || f.AddresseePlayerId == playerId))
+                .Select(f => f.RequesterPlayerId == playerId ? f.AddresseePlayerId : f.RequesterPlayerId)
+                .ToListAsync(ct);
+            var friendSet = friendLinks.ToHashSet();
+
+            var onlineKeys = candidateIds.Select(id => $"{OnlineKeyPrefix}{id}").ToList();
+            var onlineOps = await _db.PlayerOperations
+                .AsNoTracking()
+                .Where(o => onlineKeys.Contains(o.Id))
+                .ToListAsync(ct);
+
+            var onlineCutoff = _clock.GetUtcNow() - OnlineWindow;
+            var onlineSet = new HashSet<Guid>();
+            foreach (var op in onlineOps)
+            {
+                if (DateTimeOffset.TryParse(op.Payload, out var lastSeen) && lastSeen >= onlineCutoff)
+                {
+                    var idPart = op.Id[OnlineKeyPrefix.Length..];
+                    if (Guid.TryParse(idPart, out var oid))
+                    {
+                        onlineSet.Add(oid);
+                    }
                 }
             }
+
+            result = candidates
+                .Where(c => deckByPlayer.TryGetValue(c.Id, out var list) && list.Count > 0)
+                .Select(c =>
+                {
+                    var deckNames = deckByPlayer[c.Id];
+                    return new BattleOpponentDto(
+                        c.Id,
+                        c.Username,
+                        string.IsNullOrWhiteSpace(c.AvatarUrl)
+                            ? UserProfileService.BuildDefaultAvatarSvg(c.Username)
+                            : c.AvatarUrl,
+                        c.Level,
+                        c.EloRating,
+                        c.TotalVictories,
+                        c.TotalDefeats,
+                        deckNames.Count,
+                        deckNames.Take(MaxTeamSize).ToList(),
+                        friendSet.Contains(c.Id),
+                        onlineSet.Contains(c.Id),
+                        false
+                    );
+                })
+                .OrderByDescending(o => o.IsOnline)
+                .ThenByDescending(o => o.IsFriend)
+                .ThenBy(o => Math.Abs(o.EloRating - selfElo))
+                .ThenBy(o => o.Username, StringComparer.OrdinalIgnoreCase)
+                .Take(Math.Max(1, limit - 1))
+                .ToList();
         }
 
-        return candidates
-            .Where(c => deckByPlayer.TryGetValue(c.Id, out var list) && list.Count > 0)
-            .Select(c =>
-            {
-                var deckNames = deckByPlayer[c.Id];
-                return new BattleOpponentDto(
-                    c.Id,
-                    c.Username,
-                    c.AvatarUrl,
-                    c.Level,
-                    c.EloRating,
-                    c.TotalVictories,
-                    c.TotalDefeats,
-                    deckNames.Count,
-                    deckNames.Take(MaxTeamSize).ToList(),
-                    friendSet.Contains(c.Id),
-                    onlineSet.Contains(c.Id)
-                );
-            })
-            .OrderByDescending(o => o.IsOnline)
-            .ThenByDescending(o => o.IsFriend)
-            .ThenBy(o => Math.Abs(o.EloRating - selfElo))
-            .ThenBy(o => o.Username, StringComparer.OrdinalIgnoreCase)
-            .Take(limit)
-            .ToList();
+        // Propose toujours le Ranger Darwin (IA) lorsque la recherche est vide ou cible le bot
+        if (cleanQuery.Length == 0 || "ranger darwin (ia)".Contains(cleanQuery, StringComparison.OrdinalIgnoreCase))
+        {
+            result.Add(new BattleOpponentDto(
+                RangerBotId,
+                "Ranger Darwin (IA)",
+                UserProfileService.BuildDefaultAvatarSvg("RD"),
+                5,
+                Math.Max(900, selfElo - 15),
+                12,
+                10,
+                MaxTeamSize,
+                new List<string> { "Loup gris", "Pygargue à tête blanche", "Renard roux" },
+                false,
+                true,
+                true
+            ));
+        }
+
+        return result.Take(limit).ToList();
     }
 
     // ========================================================================
-    // MATCHMAKING & RÉSOLUTION TACTIQUE 1v1 (US-55, US-56, US-57, US-58, US-59)
+    // MATCHMAKING & RÉSOLUTION TACTIQUE 1v1 (US-55 à US-59)
     // ========================================================================
 
     public async Task<BattleResultDto> StartBattleAsync(StartBattleRequestDto request, CancellationToken ct = default)
@@ -258,7 +284,7 @@ public class BattleService : IBattleService
 
         try
         {
-            return await ExecuteBattleCoreAsync(request, isRelational, ct);
+            return await ExecuteBattleCoreAsync(request, ct);
         }
         finally
         {
@@ -271,175 +297,293 @@ public class BattleService : IBattleService
 
     private async Task<BattleResultDto> ExecuteBattleCoreAsync(
         StartBattleRequestDto request,
-        bool isRelational,
         CancellationToken ct)
     {
-        var playerA = await _db.Players.FirstOrDefaultAsync(p => p.Id == request.PlayerId, ct);
+        string? opId = request.RequestId.HasValue
+            ? $"battle/{request.PlayerId}/{request.RequestId.Value}"
+            : null;
+
+        // Pré-résolution de l'adversaire hors verrou afin d'ordonner les verrous Guid sans deadlock
+        Guid targetOpponentId;
+        bool isBotBattle;
+
+        if (request.OpponentId.HasValue)
+        {
+            targetOpponentId = request.OpponentId.Value;
+            isBotBattle = targetOpponentId == RangerBotId;
+        }
+        else
+        {
+            var candidates = await SearchOpponentsAsync(request.PlayerId, null, 10, ct);
+            var humans = candidates.Where(o => !o.IsBot).ToList();
+            if (humans.Count > 0)
+            {
+                var pool = humans.Take(Math.Min(3, humans.Count)).ToList();
+                var onlinePool = pool.Where(o => o.IsOnline).ToList();
+                var chosenPool = onlinePool.Count > 0 ? onlinePool : pool;
+                targetOpponentId = chosenPool[_rng.Next(chosenPool.Count)].PlayerId;
+                isBotBattle = false;
+            }
+            else
+            {
+                targetOpponentId = RangerBotId;
+                isBotBattle = true;
+            }
+        }
+
+        await using var tx = isBotBattle
+            ? await PlayerTransactions.BeginAsync(_db, request.PlayerId, ct)
+            : await PlayerTransactions.BeginPairAsync(_db, request.PlayerId, targetOpponentId, ct);
+
+        // Vérification d'idempotence sous verrou transactionnel (anti double-clic / anti double-Elo)
+        if (opId is not null)
+        {
+            var cached = await PlayerTransactions.TryGetReceiptAsync<BattleResultDto>(_db, opId, ct);
+            if (cached is not null)
+            {
+                return cached;
+            }
+        }
+
+        var playerA = await _db.Players
+            .Include(p => p.InventoryCards)
+                .ThenInclude(pc => pc.SpeciesCard)
+            .FirstOrDefaultAsync(p => p.Id == request.PlayerId, ct);
+
         if (playerA is null)
         {
             return FailBattle("Profil joueur introuvable.");
         }
 
-        var cardsA = await LoadEligibleDeckCardsAsync(request.PlayerId, ct);
-        if (cardsA.Count == 0)
+        var now = _clock.GetUtcNow();
+        bool refreshedAny = false;
+        foreach (var c in playerA.InventoryCards)
         {
-            return FailBattle("Votre deck actif ne contient aucune carte disponible. Équipez au moins 1 carte dans Collection.");
+            if (ProgressionService.AutoRefreshRestState(c, now))
+            {
+                refreshedAny = true;
+            }
+        }
+        if (refreshedAny)
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var activeEntitiesA = playerA.InventoryCards
+            .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+            .OrderByDescending(pc => pc.Level)
+            .ThenByDescending(pc => pc.CurrentAttack)
+            .ToList();
+
+        if (activeEntitiesA.Count == 0)
+        {
+            return FailBattle("Votre deck actif ne contient aucune carte disponible. Équipez au moins 1 carte dans Collection ou depuis l'arène.");
         }
 
         if (request.SelectedCardIds is { Count: > 0 })
         {
             var requestedSet = request.SelectedCardIds.Distinct().ToHashSet();
-            var filtered = cardsA.Where(c => requestedSet.Contains(c.PlayerCardId)).Take(MaxTeamSize).ToList();
+            var filtered = activeEntitiesA.Where(c => requestedSet.Contains(c.Id)).Take(MaxTeamSize).ToList();
             if (filtered.Count == 0)
             {
                 return FailBattle("Les cartes sélectionnées ne sont pas disponibles dans votre deck actif.");
             }
-            cardsA = filtered;
+            activeEntitiesA = filtered;
         }
         else
         {
-            cardsA = cardsA.Take(MaxTeamSize).ToList();
+            activeEntitiesA = activeEntitiesA.Take(MaxTeamSize).ToList();
         }
 
-        // Sélection de l'adversaire (ciblé ou matchmaking Elo/en ligne)
-        Guid? opponentId = request.OpponentId;
-        if (!opponentId.HasValue)
+        var cardsA = activeEntitiesA.Select(MapToBattleDeckCard).ToList();
+
+        PlayerProfile? playerB = null;
+        string oppUsername;
+        string oppAvatar;
+        int eloBBefore;
+        List<BattleDeckCardDto> cardsB;
+
+        if (!isBotBattle)
         {
-            var candidates = await SearchOpponentsAsync(request.PlayerId, null, 10, ct);
-            if (candidates.Count == 0)
+            playerB = await _db.Players
+                .Include(p => p.InventoryCards)
+                    .ThenInclude(pc => pc.SpeciesCard)
+                .FirstOrDefaultAsync(p => p.Id == targetOpponentId, ct);
+
+            if (playerB is null)
             {
-                return FailBattle("Aucun adversaire en ligne ou éligible n'a été trouvé pour le moment.");
+                return FailBattle("L'adversaire sélectionné est introuvable.");
             }
 
-            // Prendre le meilleur candidat (en ligne / Elo le plus proche) parmi les top 3 pour garder de la variété
-            var pool = candidates.Take(Math.Min(3, candidates.Count)).ToList();
-            var onlinePool = pool.Where(o => o.IsOnline).ToList();
-            var chosenPool = onlinePool.Count > 0 ? onlinePool : pool;
-            opponentId = chosenPool[_rng.Next(chosenPool.Count)].PlayerId;
+            foreach (var c in playerB.InventoryCards)
+            {
+                ProgressionService.AutoRefreshRestState(c, now);
+            }
+
+            var activeEntitiesB = playerB.InventoryCards
+                .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+                .OrderByDescending(pc => pc.Level)
+                .ThenByDescending(pc => pc.CurrentAttack)
+                .Take(MaxTeamSize)
+                .ToList();
+
+            if (activeEntitiesB.Count == 0)
+            {
+                return FailBattle($"{playerB.Username} n'a aucune carte disponible dans son deck actif.");
+            }
+
+            oppUsername = playerB.Username;
+            oppAvatar = string.IsNullOrWhiteSpace(playerB.AvatarUrl)
+                ? UserProfileService.BuildDefaultAvatarSvg(playerB.Username)
+                : playerB.AvatarUrl;
+            eloBBefore = playerB.EloRating;
+            cardsB = activeEntitiesB.Select(MapToBattleDeckCard).ToList();
+        }
+        else
+        {
+            oppUsername = "Ranger Darwin (IA)";
+            oppAvatar = UserProfileService.BuildDefaultAvatarSvg("RD");
+            eloBBefore = Math.Max(900, playerA.EloRating - 15);
+            cardsB = BuildRangerBotCards(Math.Clamp(cardsA.Count, 1, MaxTeamSize));
         }
 
-        var playerB = await _db.Players.FirstOrDefaultAsync(p => p.Id == opponentId.Value, ct);
-        if (playerB is null)
+        var arenaBiome = request.ArenaBiome ?? PickArenaBiome();
+        var arenaLabel = Showcase3DService.GetBiomeLabel(arenaBiome);
+
+        var fightersA = cardsA.Select(c => BuildFighter(c, arenaBiome)).ToList();
+        var fightersB = cardsB.Select(c => BuildFighter(c, arenaBiome)).ToList();
+
+        var (outcomeForA, rounds) = SimulateCombat(fightersA, fightersB, arenaLabel);
+
+        int eloABefore = playerA.EloRating;
+        var (deltaA, deltaB) = ComputeEloDeltas(eloABefore, eloBBefore, outcomeForA);
+
+        int eloAAfter = Math.Max(MinEloRating, eloABefore + deltaA);
+        int eloBAfter = Math.Max(MinEloRating, eloBBefore + deltaB);
+        int appliedDeltaA = eloAAfter - eloABefore;
+        int appliedDeltaB = eloBAfter - eloBBefore;
+
+        playerA.EloRating = eloAAfter;
+        playerA.LastCloudSyncAt = now;
+
+        int rewardCurrency = outcomeForA switch
         {
-            return FailBattle("L'adversaire sélectionné est introuvable.");
+            BattleOutcome.Victoire => 70,
+            BattleOutcome.Egalite => 30,
+            _ => 15
+        };
+        int rewardXp = outcomeForA switch
+        {
+            BattleOutcome.Victoire => 45,
+            BattleOutcome.Egalite => 25,
+            _ => 15
+        };
+        int cardXp = outcomeForA == BattleOutcome.Victoire ? 20 : 10;
+
+        playerA.VirtualCurrency += rewardCurrency;
+        playerA.ExperiencePoints += rewardXp;
+        playerA.Level = Math.Max(playerA.Level, 1 + (playerA.ExperiencePoints / 100));
+
+        foreach (var engagedCard in activeEntitiesA)
+        {
+            ProgressionService.ApplyCardExperience(engagedCard, cardXp);
         }
 
-        var cardsB = (await LoadEligibleDeckCardsAsync(playerB.Id, ct)).Take(MaxTeamSize).ToList();
-        if (cardsB.Count == 0)
+        if (outcomeForA == BattleOutcome.Victoire)
         {
-            return FailBattle($"{playerB.Username} n'a aucune carte disponible dans son deck actif.");
+            playerA.TotalVictories++;
+            if (playerB is not null) playerB.TotalDefeats++;
+        }
+        else if (outcomeForA == BattleOutcome.Defaite)
+        {
+            playerA.TotalDefeats++;
+            if (playerB is not null) playerB.TotalVictories++;
         }
 
-        IDbContextTransaction? tx = null;
-        if (isRelational)
+        if (playerB is not null)
         {
-            // Verrouiller les deux profils dans un ordre déterministe pour éviter tout deadlock
-            tx = await _db.Database.BeginTransactionAsync(ct);
-            var firstId = playerA.Id.CompareTo(playerB.Id) < 0 ? playerA.Id : playerB.Id;
-            var secondId = playerA.Id.CompareTo(playerB.Id) < 0 ? playerB.Id : playerA.Id;
-            await _db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Players\" SET \"Id\" = \"Id\" WHERE \"Id\" = {firstId}", ct);
-            await _db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Players\" SET \"Id\" = \"Id\" WHERE \"Id\" = {secondId}", ct);
-
-            await _db.Entry(playerA).ReloadAsync(ct);
-            await _db.Entry(playerB).ReloadAsync(ct);
-        }
-
-        try
-        {
-            var arenaBiome = request.ArenaBiome ?? PickArenaBiome();
-            var arenaLabel = Showcase3DService.GetBiomeLabel(arenaBiome);
-
-            var fightersA = cardsA.Select(c => BuildFighter(c, arenaBiome)).ToList();
-            var fightersB = cardsB.Select(c => BuildFighter(c, arenaBiome)).ToList();
-
-            var (outcomeForA, rounds) = SimulateCombat(fightersA, fightersB, arenaLabel);
-
-            int eloABefore = playerA.EloRating;
-            int eloBBefore = playerB.EloRating;
-            var (deltaA, deltaB) = ComputeEloDeltas(eloABefore, eloBBefore, outcomeForA);
-
-            int eloAAfter = Math.Max(MinEloRating, eloABefore + deltaA);
-            int eloBAfter = Math.Max(MinEloRating, eloBBefore + deltaB);
-            int appliedDeltaA = eloAAfter - eloABefore;
-            int appliedDeltaB = eloBAfter - eloBBefore;
-
-            playerA.EloRating = eloAAfter;
             playerB.EloRating = eloBAfter;
-            playerA.LastCloudSyncAt = _clock.GetUtcNow();
-            playerB.LastCloudSyncAt = _clock.GetUtcNow();
-
-            if (outcomeForA == BattleOutcome.Victoire)
-            {
-                playerA.TotalVictories++;
-                playerB.TotalDefeats++;
-            }
-            else if (outcomeForA == BattleOutcome.Defaite)
-            {
-                playerA.TotalDefeats++;
-                playerB.TotalVictories++;
-            }
-
-            string scientificSummary = BuildScientificSummary(arenaLabel, fightersA, fightersB);
-            var playedAt = _clock.GetUtcNow();
-
-            var logPayload = new BattleMatchLogPayload(
-                scientificSummary,
-                cardsA.Select(c => c.CommonName).ToList(),
-                cardsB.Select(c => c.CommonName).ToList(),
-                rounds
-            );
-
-            var match = new BattleMatch
-            {
-                PlayerAId = playerA.Id,
-                PlayerBId = playerB.Id,
-                ArenaBiome = arenaBiome,
-                OutcomeForPlayerA = outcomeForA,
-                EloDeltaPlayerA = appliedDeltaA,
-                EloDeltaPlayerB = appliedDeltaB,
-                BattleSummaryLog = JsonSerializer.Serialize(logPayload),
-                PlayedAt = playedAt
-            };
-
-            _db.BattleMatches.Add(match);
-            await _db.SaveChangesAsync(ct);
-
-            if (tx is not null)
-            {
-                await tx.CommitAsync(ct);
-            }
-
-            var summaryA = BuildCombatantSummary("A", playerA, eloABefore, eloAAfter, appliedDeltaA, fightersA);
-            var summaryB = BuildCombatantSummary("B", playerB, eloBBefore, eloBAfter, appliedDeltaB, fightersB);
-
-            string message = outcomeForA switch
-            {
-                BattleOutcome.Victoire => $"Victoire contre {playerB.Username} dans {arenaLabel} ! ({FormatDelta(appliedDeltaA)} Elo)",
-                BattleOutcome.Defaite => $"Défaite face à {playerB.Username} dans {arenaLabel}. ({FormatDelta(appliedDeltaA)} Elo)",
-                _ => $"Égalité tactique face à {playerB.Username} dans {arenaLabel}."
-            };
-
-            return new BattleResultDto(
-                true,
-                message,
-                match.Id,
-                arenaBiome,
-                arenaLabel,
-                outcomeForA,
-                summaryA,
-                summaryB,
-                rounds,
-                scientificSummary,
-                playedAt
-            );
+            playerB.LastCloudSyncAt = now;
         }
-        finally
+
+        string scientificSummary = BuildScientificSummary(arenaLabel, fightersA, fightersB);
+
+        var logPayload = new BattleMatchLogPayload(
+            scientificSummary,
+            cardsA.Select(c => c.CommonName).ToList(),
+            cardsB.Select(c => c.CommonName).ToList(),
+            rounds
+        );
+
+        var match = new BattleMatch
         {
-            if (tx is not null)
-            {
-                await tx.DisposeAsync();
-            }
+            PlayerAId = playerA.Id,
+            PlayerBId = playerB?.Id ?? RangerBotId,
+            ArenaBiome = arenaBiome,
+            OutcomeForPlayerA = outcomeForA,
+            EloDeltaPlayerA = appliedDeltaA,
+            EloDeltaPlayerB = appliedDeltaB,
+            BattleSummaryLog = JsonSerializer.Serialize(logPayload),
+            PlayedAt = now
+        };
+
+        _db.BattleMatches.Add(match);
+
+        var summaryA = BuildCombatantSummary(
+            "A",
+            playerA.Id,
+            playerA.Username,
+            string.IsNullOrWhiteSpace(playerA.AvatarUrl) ? UserProfileService.BuildDefaultAvatarSvg(playerA.Username) : playerA.AvatarUrl,
+            eloABefore,
+            eloAAfter,
+            appliedDeltaA,
+            fightersA);
+
+        var summaryB = BuildCombatantSummary(
+            "B",
+            playerB?.Id ?? RangerBotId,
+            oppUsername,
+            oppAvatar,
+            eloBBefore,
+            eloBAfter,
+            appliedDeltaB,
+            fightersB);
+
+        string message = outcomeForA switch
+        {
+            BattleOutcome.Victoire => $"Victoire contre {oppUsername} dans {arenaLabel} ! ({FormatDelta(appliedDeltaA)} Elo · +{rewardCurrency} cr. · +{rewardXp} XP)",
+            BattleOutcome.Defaite => $"Défaite face à {oppUsername} dans {arenaLabel}. ({FormatDelta(appliedDeltaA)} Elo · +{rewardCurrency} cr. · +{cardXp} XP cartes)",
+            _ => $"Égalité tactique face à {oppUsername} dans {arenaLabel}. (+{rewardCurrency} cr. · +{rewardXp} XP)"
+        };
+
+        var result = new BattleResultDto(
+            true,
+            message,
+            match.Id,
+            arenaBiome,
+            arenaLabel,
+            outcomeForA,
+            summaryA,
+            summaryB,
+            rounds,
+            scientificSummary,
+            now,
+            rewardCurrency,
+            rewardXp
+        );
+
+        if (opId is not null)
+        {
+            PlayerTransactions.WriteReceipt(_db, opId, result);
         }
+
+        await _db.SaveChangesAsync(ct);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
+
+        return result;
     }
 
     // ========================================================================
@@ -467,6 +611,7 @@ public class BattleService : IBattleService
 
         var opponentIds = matches
             .Select(bm => bm.PlayerAId == playerId ? bm.PlayerBId : bm.PlayerAId)
+            .Where(id => id != RangerBotId)
             .Distinct()
             .ToList();
 
@@ -480,7 +625,26 @@ public class BattleService : IBattleService
         {
             bool isPlayerA = bm.PlayerAId == playerId;
             Guid opponentId = isPlayerA ? bm.PlayerBId : bm.PlayerAId;
-            opponents.TryGetValue(opponentId, out var opp);
+
+            string oppName;
+            string oppAvatar;
+            if (opponentId == RangerBotId)
+            {
+                oppName = "Ranger Darwin (IA)";
+                oppAvatar = UserProfileService.BuildDefaultAvatarSvg("RD");
+            }
+            else if (opponents.TryGetValue(opponentId, out var opp))
+            {
+                oppName = opp.Username;
+                oppAvatar = string.IsNullOrWhiteSpace(opp.AvatarUrl)
+                    ? UserProfileService.BuildDefaultAvatarSvg(opp.Username)
+                    : opp.AvatarUrl;
+            }
+            else
+            {
+                oppName = "Explorateur";
+                oppAvatar = UserProfileService.BuildDefaultAvatarSvg("EX");
+            }
 
             BattleOutcome outcome = isPlayerA
                 ? bm.OutcomeForPlayerA
@@ -505,17 +669,17 @@ public class BattleService : IBattleService
 
             string summaryText = outcome switch
             {
-                BattleOutcome.Victoire => $"Victoire vs {opp?.Username ?? "Adversaire"}",
-                BattleOutcome.Defaite => $"Défaite vs {opp?.Username ?? "Adversaire"}",
-                _ => $"Égalité vs {opp?.Username ?? "Adversaire"}"
+                BattleOutcome.Victoire => $"Victoire vs {oppName}",
+                BattleOutcome.Defaite => $"Défaite vs {oppName}",
+                _ => $"Égalité vs {oppName}"
             };
 
             return new BattleHistoryItemDto(
                 bm.Id,
                 bm.PlayedAt,
                 opponentId,
-                opp?.Username ?? "Explorateur",
-                opp?.AvatarUrl ?? string.Empty,
+                oppName,
+                oppAvatar,
                 bm.ArenaBiome,
                 arenaLabel,
                 outcome,
@@ -562,7 +726,7 @@ public class BattleService : IBattleService
                 index + 1,
                 p.Id,
                 p.Username,
-                p.AvatarUrl,
+                string.IsNullOrWhiteSpace(p.AvatarUrl) ? UserProfileService.BuildDefaultAvatarSvg(p.Username) : p.AvatarUrl,
                 p.Level,
                 p.EloRating,
                 p.TotalVictories,
@@ -577,46 +741,86 @@ public class BattleService : IBattleService
     // MOTEUR SCIENTIFIQUE : POIDS, DANGEROSITÉ, BIOME & ELO
     // ========================================================================
 
-    private async Task<List<BattleDeckCardDto>> LoadEligibleDeckCardsAsync(Guid playerId, CancellationToken ct)
+    private async Task<List<BattleDeckCardDto>> LoadAllAvailableCardsAsync(Guid playerId, CancellationToken ct)
     {
         var cards = await _db.PlayerCards
             .AsNoTracking()
             .Include(pc => pc.SpeciesCard)
-            .Where(pc => pc.PlayerId == playerId
-                         && pc.IsInActiveDeck
-                         && pc.State == CardState.Disponible)
-            .OrderByDescending(pc => pc.Level)
+            .Where(pc => pc.PlayerId == playerId && pc.State == CardState.Disponible)
+            .OrderByDescending(pc => pc.IsInActiveDeck)
+            .ThenByDescending(pc => pc.Level)
             .ThenByDescending(pc => pc.CurrentAttack)
             .ToListAsync(ct);
 
-        return cards.Select(pc =>
-        {
-            var sp = pc.SpeciesCard;
-            var rarity = sp?.Rarity ?? CardRarity.Commune;
-            var biome = sp?.Biome ?? BiomeType.ForetTemperee;
-            double weight = pc.WeightKg > 0 ? pc.WeightKg : (sp?.AverageWeightKg ?? 10.0);
-            int danger = Math.Clamp(sp?.DangerScore ?? 25, 1, 100);
+        return cards.Select(MapToBattleDeckCard).ToList();
+    }
 
-            return new BattleDeckCardDto(
-                pc.Id,
-                pc.SpeciesCardId,
-                pc.CustomNickname ?? sp?.CommonName ?? "Espèce",
-                sp?.ScientificName ?? string.Empty,
-                sp?.ImageUrl ?? string.Empty,
-                rarity.ToString(),
-                GachaService.RarityLabel(rarity),
-                biome,
-                Showcase3DService.GetBiomeLabel(biome),
-                pc.Stage.ToString(),
-                pc.Level,
-                pc.CurrentAttack,
-                pc.CurrentDefense,
-                pc.CurrentSpeed,
-                Math.Round(weight, 2),
-                danger,
-                pc.PolaroidFinish
-            );
-        }).ToList();
+    private static BattleDeckCardDto MapToBattleDeckCard(PlayerCard pc)
+    {
+        var sp = pc.SpeciesCard;
+        var rarity = sp?.IsHybrid == true ? CardRarity.Hybride : (sp?.Rarity ?? CardRarity.Commune);
+        var meta = ScientificSpeciesCatalog.Find(sp?.ScientificName);
+        var biome = sp?.IsHybrid == true
+            ? sp.Biome
+            : (sp is not null ? sp.Biome : BiomeType.ForetTemperee);
+
+        double weight = pc.WeightKg > 0
+            ? pc.WeightKg
+            : (sp?.AverageWeightKg > 0 ? sp.AverageWeightKg : (meta?.WeightKg ?? 10.0));
+        int danger = sp is not null && sp.DangerScore > 0 && sp.DangerScore != 20
+            ? Math.Clamp(sp.DangerScore, 1, 100)
+            : Math.Clamp(meta?.DangerScore ?? sp?.DangerScore ?? 25, 1, 100);
+
+        return new BattleDeckCardDto(
+            pc.Id,
+            pc.SpeciesCardId,
+            pc.CustomNickname ?? sp?.CommonName ?? "Espèce",
+            sp?.ScientificName ?? string.Empty,
+            sp?.ImageUrl ?? string.Empty,
+            rarity.ToString(),
+            GachaService.RarityLabel(rarity),
+            biome,
+            Showcase3DService.GetBiomeLabel(biome),
+            pc.Stage.ToString(),
+            pc.Level,
+            pc.CurrentAttack,
+            pc.CurrentDefense,
+            pc.CurrentSpeed,
+            Math.Round(weight, 2),
+            danger,
+            pc.PolaroidFinish,
+            pc.IsInActiveDeck
+        );
+    }
+
+    private static List<BattleDeckCardDto> BuildRangerBotCards(int count)
+    {
+        var pool = new[]
+        {
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000001"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000011"),
+                "Loup gris", "Canis lupus",
+                ScientificSpeciesCatalog.Find("Canis lupus")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Rare), "Rare", BiomeType.Taiga, Showcase3DService.GetBiomeLabel(BiomeType.Taiga),
+                nameof(LifeStage.Adulte), 2, 62, 54, 66, 45.0, 72, "Or", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000002"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000012"),
+                "Pygargue à tête blanche", "Haliaeetus leucocephalus",
+                ScientificSpeciesCatalog.Find("Haliaeetus leucocephalus")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.PeuCommune), "Peu commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
+                nameof(LifeStage.Adulte), 2, 58, 46, 74, 5.2, 52, "Bronze", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000003"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000013"),
+                "Renard roux", "Vulpes vulpes",
+                ScientificSpeciesCatalog.Find("Vulpes vulpes")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Commune), "Commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
+                nameof(LifeStage.Juvenile), 1, 44, 38, 58, 7.5, 25, "Standard", true)
+        };
+
+        return pool.Take(Math.Clamp(count, 1, MaxTeamSize)).ToList();
     }
 
     private BiomeType PickArenaBiome()
@@ -629,15 +833,12 @@ public class BattleService : IBattleService
     {
         var (biomeMultiplier, biomeRelationLabel) = GetBiomeAffinity(card.Biome, arenaBiome);
 
-        // Impact du poids : les animaux plus lourds ont une meilleure masse vitale et inertie
         double safeWeight = Math.Max(0.1, card.WeightKg);
         double weightFactor = 1.0 + Math.Min(0.45, Math.Log10(safeWeight + 1.0) * 0.16);
 
-        // Impact de la dangerosité (1 à 100) : létalité offensive + chance de coup critique
         double dangerFactor = 1.0 + (card.DangerScore / 100.0) * 0.40;
         double critChance = 0.06 + (card.DangerScore / 100.0) * 0.24;
 
-        // Impact du stade adulte et du niveau
         double stageFactor = string.Equals(card.Stage, nameof(LifeStage.Adulte), StringComparison.OrdinalIgnoreCase)
             ? 1.15
             : 1.0;
@@ -658,7 +859,6 @@ public class BattleService : IBattleService
             2.0,
             45.0);
 
-        // Les petites espèces légères gagnent un léger bonus d'agilité en vitesse
         double agilityBonus = safeWeight < 15.0 ? 1.10 : 1.0;
         double effectiveSpeed = card.CurrentSpeed * biomeMultiplier * agilityBonus;
 
@@ -708,8 +908,9 @@ public class BattleService : IBattleService
         {
             (BiomeType.MilieuMarin, BiomeType.Desert or BiomeType.Savane or BiomeType.ZoneUrbaine or BiomeType.Montagne) => true,
             (BiomeType.Desert, BiomeType.MilieuMarin or BiomeType.Toundra or BiomeType.EauDouce) => true,
-            (BiomeType.Toundra, BiomeType.ForetTropicale or BiomeType.Desert or BiomeType.Savane) => true,
+            (BiomeType.Toundra, BiomeType.Desert or BiomeType.Savane or BiomeType.ForetTropicale) => true,
             (BiomeType.ForetTropicale, BiomeType.Toundra or BiomeType.Desert) => true,
+            (BiomeType.Savane, BiomeType.Toundra or BiomeType.MilieuMarin) => true,
             _ => false
         };
 
@@ -861,7 +1062,9 @@ public class BattleService : IBattleService
 
     private static BattleCombatantSummaryDto BuildCombatantSummary(
         string side,
-        PlayerProfile player,
+        Guid playerId,
+        string username,
+        string avatarUrl,
         int eloBefore,
         int eloAfter,
         int eloDelta,
@@ -875,9 +1078,9 @@ public class BattleService : IBattleService
 
         return new BattleCombatantSummaryDto(
             side,
-            player.Id,
-            player.Username,
-            player.AvatarUrl,
+            playerId,
+            username,
+            avatarUrl,
             eloBefore,
             eloAfter,
             eloDelta,

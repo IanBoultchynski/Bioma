@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject UserSessionState Session
 @inject IUserProfileService UserService
+@inject CheatTestUiState CheatUi
 @inject ProtectedLocalStorage LocalStorage
 
 <header class="bioma-navbar">
@@ -19,34 +20,33 @@
             </span>
         </a>
 
-        <nav class="bioma-nav-links">
-            <NavLink class="bioma-nav-link" href="" Match="NavLinkMatch.All">Refuge</NavLink>
-            <NavLink class="bioma-nav-link" href="tirage">Tirages</NavLink>
-            <NavLink class="bioma-nav-link" href="vitrine">Mes biomes</NavLink>
-            <NavLink class="bioma-nav-link" href="profil">Collection</NavLink>
-            <NavLink class="bioma-nav-link" href="quiz">Quiz</NavLink>
-            <NavLink class="bioma-nav-link" href="bataille">Batailles</NavLink>
-            <NavLink class="bioma-nav-link" href="social">Social <SocialNotificationBadge /></NavLink>
-            <NavLink class="bioma-nav-link" href="explorateur">Explorateur</NavLink>
+        <nav class="bioma-nav-links" aria-label="Navigation principale">
+            <NavLink class="bioma-nav-link" href="" Match="NavLinkMatch.All"><BiomaIcon Name="home" Size="14" /><span>Refuge</span></NavLink>
+            <NavLink class="bioma-nav-link nav-tirage-highlight" href="tirage"><BiomaIcon Name="cards" Size="14" /><span>Tirages</span></NavLink>
+            <NavLink class="bioma-nav-link" href="explorateur"><BiomaIcon Name="search" Size="14" /><span>Explorateur</span></NavLink>
+            <NavLink class="bioma-nav-link" href="capture"><BiomaIcon Name="camera" Size="14" /><span>Capture</span></NavLink>
+            <NavLink class="bioma-nav-link" href="expeditions"><BiomaIcon Name="globe" Size="14" /><span>Globe 3D</span></NavLink>
+            <NavLink class="bioma-nav-link" href="bataille"><BiomaIcon Name="swords" Size="14" /><span>Arène 1v1</span></NavLink>
+            <NavLink class="bioma-nav-link" href="laboratoire"><BiomaIcon Name="dna" Size="14" /><span>Labo CLIP</span></NavLink>
+            <NavLink class="bioma-nav-link" href="vitrine"><BiomaIcon Name="cube" Size="14" /><span>Vitrine 3D</span></NavLink>
+            <NavLink class="bioma-nav-link" href="profil"><BiomaIcon Name="book" Size="14" /><span>Collection</span></NavLink>
+            <NavLink class="bioma-nav-link" href="quiz"><BiomaIcon Name="timer" Size="14" /><span>Quiz</span></NavLink>
+            <NavLink class="bioma-nav-link" href="social"><BiomaIcon Name="users" Size="14" /><span>Social</span> <SocialNotificationBadge /></NavLink>
         </nav>
     </div>
 
-    <div class="bioma-user-bar" style="gap: 1.15rem;">
+    <div class="bioma-user-bar">
         @if (Session.CurrentProfile is not null)
         {
-            <a href="/tirage"
-               title="Monnaie de jeu"
-               style="display: inline-flex; align-items: center; gap: 0.5rem; color: var(--figma-cream); font-size: 0.9rem; font-weight: 500; letter-spacing: 0.01em;">
-                <span style="width: 24px; height: 24px; border-radius: 50%; border: 1.4px solid rgba(234, 225, 202, 0.55); display: inline-flex; align-items: center; justify-content: center; color: var(--figma-cream); opacity: 0.9;">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                    </svg>
-                </span>
-                <span>@Session.CurrentProfile.Stats.VirtualCurrency.ToString("N0")</span>
+            <a href="/tirage" class="topbar-stat-pill" title="Monnaie de jeu">
+                <BiomaIcon Name="leaf" Size="14" /><span>@Session.CurrentProfile.Stats.VirtualCurrency.ToString("N0")</span>
             </a>
 
-            <a href="/profil" title="Profil @Session.CurrentProfile.Username">
+            <a href="/laboratoire" class="topbar-stat-pill topbar-energy-pill" title="Énergie Laboratoire">
+                <BiomaIcon Name="bolt" Size="14" /><span>@Session.CurrentProfile.Stats.Energy</span>
+            </a>
+
+            <a href="/profil" title="Profil @Session.CurrentProfile.Username" class="topbar-avatar-link">
                 <img src="@Session.CurrentProfile.AvatarUrl"
                      alt="@Session.CurrentProfile.Username"
                      class="bioma-avatar"
@@ -55,30 +55,98 @@
         }
         else
         {
-            <a href="/profil" class="btn-outline" style="padding: 0.35rem 0.85rem; font-size: 0.78rem;">
-                <span>Se connecter</span>
+            <a href="/profil" class="btn-outline touch-btn-sm">
+                <span>Connexion</span>
             </a>
         }
     </div>
 </header>
 
 <main class="bioma-container">
-    @if (_ready && (Session.IsAuthenticated || new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/') == "/profil"))
+    @if (_ready && (Session.IsAuthenticated || IsPublicProfileRoute))
     {
-        @Body
+        <div @key="CheatUi.RenderVersion">
+            @Body
+        </div>
     }
     else if (_ready)
     {
-        <a class="btn-sand" href="/profil">Se connecter pour jouer</a>
+        <div class="bioma-panel" style="max-width: 440px; margin: 2rem auto; text-align: center;">
+            <h2 class="figma-section-title" style="margin-bottom: 0.75rem;">Bienvenue sur Bioma</h2>
+            <p class="muted" style="margin-bottom: 1.25rem;">Connectez-vous pour retrouver votre collection, vos biomes 3D et votre classement Elo.</p>
+            <a class="btn-sand touch-btn full" href="/profil"><span>Se connecter pour jouer</span></a>
+        </div>
     }
 </main>
 
+<CheatTestPanel />
+
+<!-- TIROIR MENU MOBILE (PLUS D'OPTIONS) -->
+@if (_mobileMenuOpen)
+{
+    <div class="mobile-more-backdrop" @onclick="() => _mobileMenuOpen = false">
+        <div class="mobile-more-sheet" @onclick:stopPropagation="true">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                <strong style="font-family: var(--font-serif); font-size: 1.1rem; color: var(--figma-cream);">Explorer Bioma</strong>
+                <button type="button" class="banner-close" aria-label="Fermer le menu" @onclick="() => _mobileMenuOpen = false">×</button>
+            </div>
+            <div class="mobile-more-grid">
+                <a href="/expeditions" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="globe" Size="16" /><span>Globe 3D &amp; Expéditions</span></a>
+                <a href="/laboratoire" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="dna" Size="16" /><span>Laboratoire CLIP</span></a>
+                <a href="/vitrine" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="cube" Size="16" /><span>Vitrine 3D</span></a>
+                <a href="/profil" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="book" Size="16" /><span>Collection &amp; Profil</span></a>
+                <a href="/quiz" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="timer" Size="16" /><span>Quiz Biologie</span></a>
+                <a href="/social" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="users" Size="16" /><span>Social &amp; Échanges</span></a>
+                <a href="/explorateur" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="search" Size="16" /><span>Explorateur GBIF</span></a>
+                <a href="/parametres" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="settings" Size="16" /><span>Paramètres &amp; Push</span></a>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- BARRE DE NAVIGATION INFÉRIEURE MOBILE (TIRAGES AU CENTRE) -->
+<nav class="mobile-bottom-nav" aria-label="Navigation mobile">
+    <NavLink class="mobile-nav-tab" href="" Match="NavLinkMatch.All" @onclick="CloseMobileMenu">
+        <span class="tab-ico"><BiomaIcon Name="home" Size="20" /></span>
+        <span>Refuge</span>
+    </NavLink>
+    <NavLink class="mobile-nav-tab" href="capture" @onclick="CloseMobileMenu">
+        <span class="tab-ico"><BiomaIcon Name="camera" Size="20" /></span>
+        <span>Capture</span>
+    </NavLink>
+    <NavLink class="mobile-nav-tab tab-featured" href="tirage" @onclick="CloseMobileMenu">
+        <span class="tab-ico"><BiomaIcon Name="cards" Size="20" /></span>
+        <span>Tirages</span>
+    </NavLink>
+    <NavLink class="mobile-nav-tab" href="batailles" @onclick="CloseMobileMenu">
+        <span class="tab-ico"><BiomaIcon Name="swords" Size="20" /></span>
+        <span>Arène</span>
+    </NavLink>
+    <button type="button" class="mobile-nav-tab @(_mobileMenuOpen ? "active" : "")" @onclick="() => _mobileMenuOpen = !_mobileMenuOpen">
+        <span class="tab-ico"><BiomaIcon Name="menu" Size="20" /></span>
+        <span>Plus</span>
+    </button>
+</nav>
+
 @code {
     private bool _ready;
+    private bool _mobileMenuOpen;
+
+    private bool IsPublicProfileRoute
+    {
+        get
+        {
+            var path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+            return path == "/profil" || path == "/parametres";
+        }
+    }
+
+    private void CloseMobileMenu() => _mobileMenuOpen = false;
 
     protected override void OnInitialized()
     {
         Session.OnChange += HandleSessionChanged;
+        CheatUi.OnRefreshRequested += HandleSessionChanged;
     }
 
     private void HandleSessionChanged()
@@ -106,5 +174,6 @@
     public void Dispose()
     {
         Session.OnChange -= HandleSessionChanged;
+        CheatUi.OnRefreshRequested -= HandleSessionChanged;
     }
 }

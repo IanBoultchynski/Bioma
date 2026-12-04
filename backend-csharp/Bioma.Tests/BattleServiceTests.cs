@@ -230,4 +230,66 @@ public class BattleServiceTests
         Assert.NotEmpty(ianEntry.Rounds);
         Assert.NotEmpty(arfEntry.Rounds);
     }
+
+    [Fact]
+    public async Task StartBattle_SupportsRangerBotAndHybridCardsWithRewards()
+    {
+        var (service, db) = Create(nameof(StartBattle_SupportsRangerBotAndHybridCardsWithRewards));
+
+        var hybridSpecies = new SpeciesCard
+        {
+            CommonName = "Renard × Lion",
+            ScientificName = "Hybridus vulpes-leo",
+            Family = "Hybridae",
+            Rarity = CardRarity.Hybride,
+            Biome = BiomeType.Savane,
+            AverageWeightKg = 98.0,
+            DangerScore = 76,
+            BaseAttack = 84,
+            BaseDefense = 72,
+            BaseSpeed = 76,
+            IsHybrid = true
+        };
+        db.Cards.Add(hybridSpecies);
+
+        foreach (var pc in await db.PlayerCards.Where(c => c.PlayerId == IanId).ToListAsync())
+        {
+            pc.IsInActiveDeck = false;
+        }
+
+        var hybridCard = new PlayerCard
+        {
+            PlayerId = IanId,
+            SpeciesCardId = hybridSpecies.Id,
+            CustomNickname = hybridSpecies.CommonName,
+            Level = 2,
+            Stage = LifeStage.Adulte,
+            State = CardState.Disponible,
+            IsInActiveDeck = true,
+            CurrentAttack = 84,
+            CurrentDefense = 72,
+            CurrentSpeed = 76,
+            WeightKg = 98.0,
+            PolaroidFinish = "Hybride"
+        };
+        db.PlayerCards.Add(hybridCard);
+        await db.SaveChangesAsync();
+
+        var ianBefore = await db.Players.AsNoTracking().FirstAsync(p => p.Id == IanId);
+        var res = await service.StartBattleAsync(new StartBattleRequestDto(
+            IanId,
+            BattleService.RangerBotId,
+            BiomeType.Savane,
+            new List<Guid> { hybridCard.Id },
+            Guid.NewGuid()));
+
+        Assert.True(res.Success);
+        Assert.Equal("Ranger Darwin (IA)", res.OpponentSide!.Username);
+        Assert.Equal("Hybride", res.PlayerSide!.Cards.Single().RarityLabel);
+        Assert.True(res.RewardCurrency > 0);
+        Assert.True(res.RewardXp > 0);
+
+        var ianAfter = await db.Players.AsNoTracking().FirstAsync(p => p.Id == IanId);
+        Assert.Equal(ianBefore.VirtualCurrency + res.RewardCurrency, ianAfter.VirtualCurrency);
+    }
 }

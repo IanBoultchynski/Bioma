@@ -7,10 +7,12 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents(options => options.DetailedErrors = true);
+    .AddInteractiveServerComponents(options => options.DetailedErrors = true)
+    .AddHubOptions(options => options.MaximumReceiveMessageSize = 10 * 1024 * 1024);
 
 builder.Services.AddScoped<UserSessionState>();
 builder.Services.AddScoped<SocialNotificationState>();
+builder.Services.AddScoped<CheatTestUiState>();
 
 builder.Services.AddDbContext<BiomaDbContext>(options =>
 {
@@ -18,12 +20,23 @@ builder.Services.AddDbContext<BiomaDbContext>(options =>
 }, contextLifetime: ServiceLifetime.Transient, optionsLifetime: ServiceLifetime.Transient);
 
 builder.Services.AddTransient<IUserProfileService, UserProfileService>();
+builder.Services.AddTransient<IProgressionService, ProgressionService>();
 builder.Services.AddTransient<IGachaService, GachaService>();
 builder.Services.AddTransient<IQuizService, QuizService>();
 builder.Services.AddTransient<IShowcase3DService, Showcase3DService>();
 builder.Services.AddTransient<ISocialTradeService, SocialTradeService>();
 builder.Services.AddTransient<ILaboratoryService, LaboratoryService>();
+builder.Services.AddTransient<ICaptureIrlService, CaptureIrlService>();
+builder.Services.AddTransient<IExpeditionService, ExpeditionService>();
 builder.Services.AddTransient<IBattleService, BattleService>();
+builder.Services.AddTransient<ICheatTestService, CheatTestService>();
+
+var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
+builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
+{
+    client.BaseAddress = new Uri(pythonBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(90);
+});
 
 builder.Services.AddHttpClient("ImageProxy", client =>
 {
@@ -203,6 +216,16 @@ app.MapGet("/api/showcase/image-proxy", async (string url, IHttpClientFactory ht
 
 app.MapStaticAssets();
 app.UseStaticFiles();
+
+if (app.Environment.IsDevelopment())
+{
+    var fallbackBlazorJs = Environment.GetEnvironmentVariable("BIOMA_BLAZOR_WEB_JS_PATH");
+    if (!string.IsNullOrWhiteSpace(fallbackBlazorJs) && File.Exists(fallbackBlazorJs))
+    {
+        app.MapGet("/_framework/blazor.web.js", () => Results.File(fallbackBlazorJs, "application/javascript; charset=utf-8"));
+    }
+}
+
 app.UseAntiforgery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

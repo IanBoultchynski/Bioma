@@ -96,4 +96,38 @@ public class UserProfileController : ControllerBase
         return updated is null ? NotFound() : Ok(updated);
     }
 
+    public record PushPreferenceBody(bool Enabled);
+
+    /// <summary>US-66 : Activer ou désactiver les notifications push.</summary>
+    [HttpPut("{playerId:guid}/notifications")]
+    public async Task<ActionResult<UserProfileDto>> UpdateNotifications(
+        Guid playerId,
+        [FromBody] PushPreferenceBody body,
+        CancellationToken ct = default)
+    {
+        var updated = await _userService.UpdatePushNotificationsAsync(playerId, body.Enabled, ct);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    /// <summary>US-36 : Appliquer un soin virtuel quotidien (+XP et évolution éventuelle).</summary>
+    [HttpPost("{playerId:guid}/cards/{playerCardId:guid}/care")]
+    public async Task<ActionResult<CardCareResultDto>> GiveDailyCare(
+        Guid playerId,
+        Guid playerCardId,
+        CancellationToken ct = default)
+    {
+        var result = await _userService.GiveDailyCareAsync(playerId, playerCardId, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>US-46 : Réveiller une carte au repos après fusion.</summary>
+    [HttpPost("{playerId:guid}/cards/{playerCardId:guid}/wakeup")]
+    public async Task<ActionResult<CardCareResultDto>> WakeUpCard(
+        Guid playerId,
+        Guid playerCardId,
+        CancellationToken ct = default)
+    {
+        var result = await _userService.WakeUpRestedCardAsync(playerId, playerCardId, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
 }

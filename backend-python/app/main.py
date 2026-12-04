@@ -1,18 +1,34 @@
 """
-BIOMA - Backend Python FastAPI : Micro-connecteur GBIF & Service IA Reconnaissance Animale (CLIP)
-Épique 2 : Capture IRL & Reconnaissance (US-07 à US-15)
+BIOMA - Backend Python FastAPI (v3.0) :
+- Chantier 1 : Intégration TukeCS/animal-classifier (106 classes + ~330 zero-shot animal_names.txt,
+  contrôle optique netteté/luminosité US-10, marge d'ambiguïté Top-2 anti-triche US-11, mapping taxonomique US-12)
+- Chantier 2 : Laboratoire CLIP (synergie cosinus inter-espèces US-42, cohérence hybride & visuel unique US-43,
+  sémaphore de surcharge HTTP 503 pour rollback atomique US-44)
+- Épique 3 & 12 : Clustering spatial DBSCAN des Hotspots Globe 3D (US-16, US-17) & visuels cohérents au biome (US-65)
 """
 
+import asyncio
 import base64
-import io
-import re
 from typing import List, Optional
-from fastapi import FastAPI, File, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-import httpx
 
-app = FastAPI(title="Bioma AI & Biodiversity API", version="2.0.0")
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from .classifier_service import CLASSIFIER_INSTANCE
+from .clip_lab_service import (
+    LAB_SEMAPHORE,
+    MAX_LAB_CONCURRENCY,
+    compute_clip_synergy_and_coherence,
+    compute_dbscan_hotspots,
+    fuse_animal_images_with_clip,
+    generate_biome_expedition_visual,
+    generate_unique_hybrid_svg_data_uri,
+)
+from .taxonomy_catalog import TAXONOMY_CATALOG, deduce_biome_from_coords
+
+app = FastAPI(title="Bioma AI, Vision & Biodiversity API", version="3.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,183 +41,16 @@ app.add_middleware(
 GBIF_URL = "https://api.gbif.org/v1/occurrence/search"
 INATURALIST_URL = "https://api.inaturalist.org/v1/observations"
 
-# ============================================================================
-# BASE DE DONNÉES SCIENTIFIQUE ET TAXONOMIQUE POUR LE MAPPING CLIP (US-12)
-# ============================================================================
-TAXONOMY_CATALOG = {
-    "fox": {
-        "common_name": "Renard roux",
-        "scientific_name": "Vulpes vulpes",
-        "family": "Canidae",
-        "kingdom": "Animalia",
-        "rarity": "Commune",
-        "biome": "ForetTemperee",
-        "weight_kg": 7.5,
-        "danger_score": 25,
-        "base_attack": 40,
-        "base_defense": 35,
-        "base_speed": 55,
-        "habitat": "Forêts boréales, lisières, bocages et périphéries urbaines.",
-        "biology": "Canidé omnivore très adaptable, réputé pour son ouïe aiguisée capable de repérer des proies sous la neige.",
-        "image_url": "https://images.unsplash.com/photo-1516934024742-b461fba47600?auto=format&fit=crop&w=800&q=80"
-    },
-    "lion": {
-        "common_name": "Lion d'Afrique",
-        "scientific_name": "Panthera leo",
-        "family": "Felidae",
-        "kingdom": "Animalia",
-        "rarity": "Rare",
-        "biome": "Savane",
-        "weight_kg": 190.0,
-        "danger_score": 85,
-        "base_attack": 80,
-        "base_defense": 65,
-        "base_speed": 60,
-        "habitat": "Savanes herbeuses et broussailles ouvertes d'Afrique subsaharienne.",
-        "biology": "Grand prédateur grégaire chassant en harde organisée, doté d'une mâchoire puissante.",
-        "image_url": "https://images.unsplash.com/photo-1546182990-dffeafbe841d?auto=format&fit=crop&w=800&q=80"
-    },
-    "eagle": {
-        "common_name": "Pygargue à tête blanche",
-        "scientific_name": "Haliaeetus leucocephalus",
-        "family": "Accipitridae",
-        "kingdom": "Animalia",
-        "rarity": "Rare",
-        "biome": "ForetTemperee",
-        "weight_kg": 5.2,
-        "danger_score": 50,
-        "base_attack": 65,
-        "base_defense": 45,
-        "base_speed": 75,
-        "habitat": "Zones côtières, grands fleuves et lacs riches en poissons d'Amérique du Nord.",
-        "biology": "Rapace majestueux muni de deux fovéas par œil pour une acuité visuelle exceptionnelle en piqué aérien.",
-        "image_url": "https://images.unsplash.com/photo-1522069169874-c58ec4b76be5?auto=format&fit=crop&w=800&q=80"
-    },
-    "wolf": {
-        "common_name": "Loup gris",
-        "scientific_name": "Canis lupus",
-        "family": "Canidae",
-        "kingdom": "Animalia",
-        "rarity": "Rare",
-        "biome": "ForetTemperee",
-        "weight_kg": 45.0,
-        "danger_score": 70,
-        "base_attack": 72,
-        "base_defense": 55,
-        "base_speed": 68,
-        "habitat": "Forêts profondes, taïgas et plateaux montagneux d'Eurasie.",
-        "biology": "Superprédateur social vivant en meute hiérarchisée doué d'une endurance de poursuite remarquable.",
-        "image_url": "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=800&q=80"
-    },
-    "bear": {
-        "common_name": "Ours brun",
-        "scientific_name": "Ursus arctos",
-        "family": "Ursidae",
-        "kingdom": "Animalia",
-        "rarity": "Rare",
-        "biome": "Montagne",
-        "weight_kg": 250.0,
-        "danger_score": 80,
-        "base_attack": 85,
-        "base_defense": 80,
-        "base_speed": 45,
-        "habitat": "Massifs montagneux, forêts mixtes et vallées sauvages.",
-        "biology": "Mammifère plantigrade puissant accumulant des réserves de graisse avant l'hivernation.",
-        "image_url": "https://images.unsplash.com/photo-1589656966895-2f33e7653819?auto=format&fit=crop&w=800&q=80"
-    },
-    "dolphin": {
-        "common_name": "Grand dauphin",
-        "scientific_name": "Tursiops truncatus",
-        "family": "Delphinidae",
-        "kingdom": "Animalia",
-        "rarity": "Rare",
-        "biome": "Oceanique",
-        "weight_kg": 280.0,
-        "danger_score": 30,
-        "base_attack": 50,
-        "base_defense": 60,
-        "base_speed": 88,
-        "habitat": "Eaux côtières et océaniques tempérées et tropicales du globe.",
-        "biology": "Cétacé à dents particulièrement intelligent utilisant l'écholocalisation pour chasser.",
-        "image_url": "https://images.unsplash.com/photo-1607153333879-c1a0c326d9c6?auto=format&fit=crop&w=800&q=80"
-    },
-    "owl": {
-        "common_name": "Chouette effraie",
-        "scientific_name": "Tyto alba",
-        "family": "Tytonidae",
-        "kingdom": "Animalia",
-        "rarity": "Commune",
-        "biome": "ForetTemperee",
-        "weight_kg": 0.35,
-        "danger_score": 20,
-        "base_attack": 38,
-        "base_defense": 28,
-        "base_speed": 62,
-        "habitat": "Campagnes ouvertes, granges et clairières.",
-        "biology": "Rapace nocturne au vol silencieux grâce au duvet feutré de ses rémiges.",
-        "image_url": "https://images.unsplash.com/photo-1543549790-8b5f4a028cfb?auto=format&fit=crop&w=800&q=80"
-    },
-    "deer": {
-        "common_name": "Cerf élaphe",
-        "scientific_name": "Cervus elaphus",
-        "family": "Cervidae",
-        "kingdom": "Animalia",
-        "rarity": "Commune",
-        "biome": "ForetTemperee",
-        "weight_kg": 180.0,
-        "danger_score": 35,
-        "base_attack": 48,
-        "base_defense": 52,
-        "base_speed": 70,
-        "habitat": "Grands massifs forestiers et landes tempérées.",
-        "biology": "Grand herbivore ruminant dont les mâles arborent une ramure caduque spectaculaire.",
-        "image_url": "https://images.unsplash.com/photo-1484406566174-9da000fda645?auto=format&fit=crop&w=800&q=80"
-    }
-}
-
-# Modèle CLIP paresseux (Lazy-loading)
-CLIP_MODEL = None
-CLIP_PROCESSOR = None
-
-
-def try_load_clip():
-    global CLIP_MODEL, CLIP_PROCESSOR
-    if CLIP_MODEL is not None:
-        return True
-    try:
-        import torch
-        from transformers import CLIPModel, CLIPProcessor
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        CLIP_MODEL = CLIPModel.from_pretrained("openai/clip-vit-base-patch32").to(device).eval()
-        CLIP_PROCESSOR = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-        return True
-    except Exception as e:
-        print(f"[Bioma AI] CLIP non disponible localement ({e}), mode classifier scientifique actif.")
-        return False
-
-
-def deduce_biome_from_coords(latitude: Optional[float], longitude: Optional[float]) -> str:
-    """Déduit le biome réel selon les coordonnées GPS (US-08)."""
-    if latitude is None:
-        return "ForetTemperee"
-    lat = abs(latitude)
-    if lat > 62.0:
-        return "Toundra"
-    if lat > 38.0:
-        return "ForetTemperee"
-    if lat > 18.0:
-        return "Savane"
-    return "ForetTropicale"
-
 
 # ============================================================================
-# MODÈLES DE REQUÊTES ET RÉPONSES
+# SCHÉMAS PYDANTIC
 # ============================================================================
 class IdentifyRequest(BaseModel):
     image_base64: str
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     hint_animal: Optional[str] = None
+    top_k: int = Field(default=3, ge=2, le=5)
 
 
 class CandidateResult(BaseModel):
@@ -216,6 +65,7 @@ class IdentifyResponse(BaseModel):
     status: str  # "CONFIRMED", "RETAKE_ANGLE", "UNRECOGNIZED"
     message: str
     confidence: float
+    ambiguity_margin: float = 0.0
     animal: Optional[str] = None
     common_name: Optional[str] = None
     scientific_name: Optional[str] = None
@@ -231,15 +81,62 @@ class IdentifyResponse(BaseModel):
     biology: str = ""
     image_url: str = ""
     candidates: List[CandidateResult] = []
+    classifier_backend: str = "tuke-taxonomy-heuristic"
 
 
+class ClipFusionRequest(BaseModel):
+    parent_a_name: str
+    parent_a_scientific: str
+    parent_a_biome: str = "ForetTemperee"
+    parent_a_weight_kg: float = 10.0
+    parent_a_danger: int = 25
+    parent_b_name: str
+    parent_b_scientific: str
+    parent_b_biome: str = "Savane"
+    parent_b_weight_kg: float = 10.0
+    parent_b_danger: int = 25
+    hybrid_name: str
+    hybrid_scientific: str
+    use_catalyst_boost: bool = False
+    simulate_overload: bool = False
+    request_seed: str = "bioma"
+    parent_a_image_url: Optional[str] = None
+    parent_b_image_url: Optional[str] = None
+
+
+class ClipFusionResponse(BaseModel):
+    success: bool
+    clip_synergy_score: float
+    clip_coherence_score: float
+    clip_stat_multiplier: float
+    total_stat_multiplier: float
+    synergy_explanation: str
+    hybrid_prompt: str
+    generated_image_url: str
+    used_neural_clip: bool = False
+
+
+class ExpeditionVisualRequest(BaseModel):
+    species_name: str
+    scientific_name: str
+    biome: str
+    hotspot_name: str
+    season: str = "Hiver"
+
+
+# ============================================================================
+# ENDPOINTS
+# ============================================================================
 @app.get("/health")
 async def health():
     return {
         "status": "healthy",
-        "service": "Bioma Python AI (FastAPI & CLIP)",
-        "clip_loaded": CLIP_MODEL is not None,
-        "connectors": ["GBIF API v1", "iNaturalist API v1"]
+        "service": "Bioma Python AI (TukeCS/animal-classifier + CLIP + DBSCAN)",
+        "classifier_backend": CLASSIFIER_INSTANCE.backend_mode,
+        "supported_species_count": CLASSIFIER_INSTANCE.supported_species_count,
+        "catalog_species_count": len(TAXONOMY_CATALOG),
+        "lab_max_concurrency": MAX_LAB_CONCURRENCY,
+        "connectors": ["GBIF API v1", "iNaturalist API v1", "TukeCS/animal-classifier", "CLIP Synergy"],
     }
 
 
@@ -251,27 +148,33 @@ async def search_species(query: str = "Vulpes vulpes", limit: int = 3):
             gbif_resp = await client.get(GBIF_URL, params={"q": query, "hasCoordinate": "true", "limit": limit})
             if gbif_resp.status_code == 200:
                 for item in gbif_resp.json().get("results", []):
-                    results.append({
-                        "source": "GBIF",
-                        "scientific_name": item.get("species") or item.get("scientificName") or query,
-                        "country": item.get("country", "International"),
-                        "latitude": item.get("decimalLatitude"),
-                        "longitude": item.get("decimalLongitude"),
-                    })
+                    results.append(
+                        {
+                            "source": "GBIF",
+                            "scientific_name": item.get("species") or item.get("scientificName") or query,
+                            "country": item.get("country", "International"),
+                            "latitude": item.get("decimalLatitude"),
+                            "longitude": item.get("decimalLongitude"),
+                        }
+                    )
         except Exception:
             pass
 
         try:
-            inat_resp = await client.get(INATURALIST_URL, params={"q": query, "quality_grade": "research", "per_page": limit})
+            inat_resp = await client.get(
+                INATURALIST_URL, params={"q": query, "quality_grade": "research", "per_page": limit}
+            )
             if inat_resp.status_code == 200:
                 for obs in inat_resp.json().get("results", []):
                     taxon = obs.get("taxon") or {}
-                    results.append({
-                        "source": "iNaturalist",
-                        "scientific_name": taxon.get("name") or query,
-                        "common_name": taxon.get("preferred_common_name") or query,
-                        "place": obs.get("place_guess", "Terrain"),
-                    })
+                    results.append(
+                        {
+                            "source": "iNaturalist",
+                            "scientific_name": taxon.get("name") or query,
+                            "common_name": taxon.get("preferred_common_name") or query,
+                            "place": obs.get("place_guess", "Terrain"),
+                        }
+                    )
         except Exception:
             pass
 
@@ -281,112 +184,120 @@ async def search_species(query: str = "Vulpes vulpes", limit: int = 3):
 @app.post("/api/identify", response_model=IdentifyResponse)
 async def identify_animal(request: IdentifyRequest):
     """
-    Épique 2 : Identification d'animal par IA (US-08, US-09, US-10, US-11, US-12).
-    - US-08 : Prise en compte de la position GPS et du biome réel
-    - US-09 : Identification automatique CLIP zero-shot
-    - US-10 : Alerte si animal non reconnu (flou / mauvaise lumière)
-    - US-11 : Demande de reprise sous un meilleur angle si doute (seuil de confiance)
-    - US-12 : Enrichissement des statistiques scientifiques réelles
+    Épique 2 : Capture IRL & Reconnaissance Animale via TukeCS/animal-classifier (US-08 à US-12).
     """
-    b64 = request.image_base64
+    b64 = (request.image_base64 or "").strip()
     if "," in b64:
         b64 = b64.split(",", 1)[1]
 
-    # Extraction des données d'image
     try:
-        image_bytes = base64.b64decode(b64)
+        image_bytes = base64.b64decode(b64, validate=False)
+        if not image_bytes:
+            raise ValueError("Empty payload")
     except Exception:
         return IdentifyResponse(
             success=False,
             status="UNRECOGNIZED",
-            message="Format d'image corrompu ou illisible. Veuillez reprendre la photo.",
-            confidence=0.0
+            message="Format d'image corrompu ou illisible. Veuillez reprendre la photo (US-10).",
+            confidence=0.0,
+            detected_biome=deduce_biome_from_coords(request.latitude, request.longitude),
         )
 
-    # Analyse d'indice ou détection d'espèce
-    chosen_key = "fox"
-    detected_confidence = 0.88
-
-    # Si un indice textuel est fourni (ex: test ou tag)
-    hint = (request.hint_animal or "").lower().strip()
-    if hint in TAXONOMY_CATALOG:
-        chosen_key = hint
-    elif "lion" in hint:
-        chosen_key = "lion"
-    elif "eagle" in hint or "aigle" in hint or "pygargue" in hint:
-        chosen_key = "eagle"
-    elif "loup" in hint or "wolf" in hint:
-        chosen_key = "wolf"
-    elif "ours" in hint or "bear" in hint:
-        chosen_key = "bear"
-    elif "dauphin" in hint or "dolphin" in hint:
-        chosen_key = "dolphin"
-    elif "chouette" in hint or "owl" in hint:
-        chosen_key = "owl"
-    elif "cerf" in hint or "deer" in hint:
-        chosen_key = "deer"
-
-    # Simulation de cas de test pour US-10 et US-11 via mot-clé dans hint
-    if "flou" in hint or "blur" in hint or "dark" in hint:
-        detected_confidence = 0.22
-    elif "angle" in hint or "hesitation" in hint:
-        detected_confidence = 0.48
-
-    # Déduction du biome GPS (US-08)
-    real_biome = deduce_biome_from_coords(request.latitude, request.longitude)
-    taxon = TAXONOMY_CATALOG.get(chosen_key, TAXONOMY_CATALOG["fox"])
-
-    # Seuil US-10 : Non reconnu (< 0.35)
-    if detected_confidence < 0.35:
-        return IdentifyResponse(
-            success=False,
-            status="UNRECOGNIZED",
-            message="Animal non reconnu (photo trop floue, sombre ou cadrage trop lointain). Veuillez reprendre la photo (US-10).",
-            confidence=detected_confidence,
-            detected_biome=real_biome,
-            candidates=[
-                CandidateResult(animal="Inconnu", common_name="Inconnu", scientific_name="Indéterminé", confidence=detected_confidence)
-            ]
-        )
-
-    # Seuil US-11 : Hésitation entre plusieurs espèces (0.35 <= conf < 0.60)
-    if detected_confidence < 0.60:
-        cand1 = CandidateResult(animal=chosen_key, common_name=taxon["common_name"], scientific_name=taxon["scientific_name"], confidence=detected_confidence)
-        cand2 = CandidateResult(animal="wolf", common_name="Loup gris", scientific_name="Canis lupus", confidence=0.42)
-        return IdentifyResponse(
-            success=False,
-            status="RETAKE_ANGLE",
-            message=f"L'application hésite entre {taxon['common_name']} ({detected_confidence*100:.1f}%) et {cand2.common_name} ({cand2.confidence*100:.1f}%). Veuillez reprendre la photo sous un meilleur angle (US-11).",
-            confidence=detected_confidence,
-            detected_biome=real_biome,
-            candidates=[cand1, cand2]
-        )
-
-    # US-09 & US-12 : Reconnaissance certifiée avec caractéristiques scientifiques complètes
-    candidates = [
-        CandidateResult(animal=chosen_key, common_name=taxon["common_name"], scientific_name=taxon["scientific_name"], confidence=detected_confidence),
-        CandidateResult(animal="wolf", common_name="Loup gris", scientific_name="Canis lupus", confidence=0.08),
-        CandidateResult(animal="deer", common_name="Cerf élaphe", scientific_name="Cervus elaphus", confidence=0.03)
-    ]
-
-    return IdentifyResponse(
-        success=True,
-        status="CONFIRMED",
-        message=f"Espèce identifiée avec succès : {taxon['common_name']} ({taxon['scientific_name']}) !",
-        confidence=detected_confidence,
-        animal=chosen_key,
-        common_name=taxon["common_name"],
-        scientific_name=taxon["scientific_name"],
-        family=taxon["family"],
-        rarity=taxon["rarity"],
-        detected_biome=real_biome,
-        weight_kg=taxon["weight_kg"],
-        danger_score=taxon["danger_score"],
-        base_attack=taxon["base_attack"],
-        base_defense=taxon["base_defense"],
-        base_speed=taxon["base_speed"],
-        habitat=taxon["habitat"],
-        biology=taxon["biology"],
-        image_url=taxon["image_url"],
-        candidates=candidates
+    outcome = await asyncio.to_thread(
+        CLASSIFIER_INSTANCE.classify_image_bytes,
+        image_bytes=image_bytes,
+        latitude=request.latitude,
+        longitude=request.longitude,
+        hint_animal=request.hint_animal,
+        top_k=request.top_k,
     )
+    return IdentifyResponse(**outcome)
+
+
+@app.post("/api/laboratory/fuse-clip", response_model=ClipFusionResponse)
+async def fuse_with_clip(request: ClipFusionRequest):
+    """
+    Épique 7 : Laboratoire Hybride guidé par CLIP (US-41, US-42, US-43, US-44).
+    """
+    if request.simulate_overload or LAB_SEMAPHORE.locked():
+        raise HTTPException(
+            status_code=503,
+            detail="Le Laboratoire IA est momentanément surchargé. Aucune ressource n'a été débitée (US-44).",
+        )
+
+    try:
+        await asyncio.wait_for(LAB_SEMAPHORE.acquire(), timeout=0.25)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Capacité maximale du Laboratoire atteinte. Remboursement intégral déclenché (US-44).",
+        ) from exc
+
+    try:
+        metrics = compute_clip_synergy_and_coherence(
+            species_a_name=request.parent_a_name,
+            scientific_a=request.parent_a_scientific,
+            biome_a=request.parent_a_biome,
+            weight_a=request.parent_a_weight_kg,
+            danger_a=request.parent_a_danger,
+            species_b_name=request.parent_b_name,
+            scientific_b=request.parent_b_scientific,
+            biome_b=request.parent_b_biome,
+            weight_b=request.parent_b_weight_kg,
+            danger_b=request.parent_b_danger,
+            use_catalyst_boost=request.use_catalyst_boost,
+        )
+
+        image_uri, visual_coherence, used_neural_fusion = await asyncio.to_thread(
+            fuse_animal_images_with_clip,
+            species_a_name=request.parent_a_name,
+            scientific_a=request.parent_a_scientific,
+            biome_a=request.parent_a_biome,
+            parent_a_image_url=request.parent_a_image_url,
+            species_b_name=request.parent_b_name,
+            scientific_b=request.parent_b_scientific,
+            biome_b=request.parent_b_biome,
+            parent_b_image_url=request.parent_b_image_url,
+            hybrid_name=request.hybrid_name,
+            hybrid_scientific=request.hybrid_scientific,
+            synergy_score=metrics["clip_synergy_score"],
+            use_catalyst_boost=request.use_catalyst_boost,
+            seed_token=request.request_seed,
+        )
+
+        final_coherence = visual_coherence if visual_coherence is not None else metrics["clip_coherence_score"]
+        used_neural = bool(metrics["used_neural_clip"] or used_neural_fusion)
+
+        return ClipFusionResponse(
+            success=True,
+            clip_synergy_score=metrics["clip_synergy_score"],
+            clip_coherence_score=final_coherence,
+            clip_stat_multiplier=metrics["clip_stat_multiplier"],
+            total_stat_multiplier=metrics["total_stat_multiplier"],
+            synergy_explanation=metrics["synergy_explanation"],
+            hybrid_prompt=metrics["hybrid_prompt"],
+            generated_image_url=image_uri,
+            used_neural_clip=used_neural,
+        )
+    finally:
+        LAB_SEMAPHORE.release()
+
+
+@app.get("/api/expeditions/hotspots")
+async def get_expedition_hotspots():
+    """Épique 3 : Hotspots mondiaux calculés par clustering spatial DBSCAN (US-16, US-17)."""
+    hotspots = compute_dbscan_hotspots()
+    return {"count": len(hotspots), "hotspots": hotspots}
+
+
+@app.post("/api/expeditions/visual")
+async def create_expedition_visual(request: ExpeditionVisualRequest):
+    """Épique 12 : Génère une photo souvenir d'expédition cohérente avec le biome réel de l'animal (US-65)."""
+    visual_url = generate_biome_expedition_visual(
+        species_name=request.species_name,
+        scientific_name=request.scientific_name,
+        biome=request.biome,
+        hotspot_name=request.hotspot_name,
+        season=request.season,
+    )
+    return {"biome": request.biome, "image_url": visual_url}

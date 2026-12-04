@@ -16,6 +16,8 @@ public class LaboratoryFusion
     public int CurrencySpent { get; set; }
     public Guid? ResultingPlayerCardId { get; set; }
     public string? GeneratedAiImageUrl { get; set; }
+    public double ClipSynergyScore { get; set; }
+    public double ClipCoherenceScore { get; set; }
     public bool RefundedOnOverload { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

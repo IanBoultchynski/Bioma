@@ -1,4 +1,6 @@
 @page "/bataille"
+@page "/batailles"
+@page "/combat"
 @implements IDisposable
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
@@ -143,6 +145,10 @@ else
 
                         <div class="battle-elo-pill @eloClass">
                             <span>Classement Elo : @_activeBattle.PlayerSide?.EloBefore → @_activeBattle.PlayerSide?.EloAfter (@eloSign)</span>
+                            @if (_activeBattle.RewardCurrency > 0 || _activeBattle.RewardXp > 0)
+                            {
+                                <span>· +@_activeBattle.RewardCurrency cr. · +@_activeBattle.RewardXp XP</span>
+                            }
                         </div>
 
                         <p style="font-size: 0.84rem; color: var(--figma-text-soft); max-width: 680px; margin: 0.35rem auto 0;">
@@ -322,8 +328,35 @@ else
                                 style="width: 100%;"
                                 disabled="@(_busy || _selectedCardIds.Count == 0)"
                                 @onclick="() => LaunchBattleAsync(null)">
-                            <span>Matchmaking rapide (adversaire en ligne) →</span>
+                            <span>Matchmaking rapide (adversaire en ligne ou IA) →</span>
                         </button>
+                    }
+
+                    @if (_overview.EligibleInventoryCards is { Count: > 0 } eligibleAll)
+                    {
+                        <details class="dev-tools" style="margin-top: 0.9rem;" open="@(_overview.ActiveDeck.Count < BattleService.MaxTeamSize)">
+                            <summary>Modifier mon deck actif (@_overview.ActiveDeck.Count / @BattleService.MaxTeamSize · @eligibleAll.Count cartes disponibles)</summary>
+                            <div class="battle-picker-grid">
+                                @foreach (var card in eligibleAll)
+                                {
+                                    bool inDeck = card.IsInActiveDeck;
+                                    bool deckFull = !inDeck && _overview.ActiveDeck.Count >= BattleService.MaxTeamSize;
+                                    <button type="button"
+                                            class="battle-pick-tile @(inDeck ? "is-selected" : "")"
+                                            disabled="@(_busy || deckFull)"
+                                            @onclick="() => ToggleDeckCardAsync(card.PlayerCardId)">
+                                        <img src="@card.ImageUrl" alt="@card.CommonName" />
+                                        <div class="tile-name">@card.CommonName</div>
+                                        <div class="tile-meta">@card.RarityLabel · @card.WeightKg.ToString("0.#")kg · Dng @card.DangerScore</div>
+                                        <span class="tile-badge ico-inline">
+                                            @if (inDeck) { <BiomaIcon Name="check" Size="12" /><span>Équipée</span> }
+                                            else if (deckFull) { <span>Deck plein</span> }
+                                            else { <span>+ Équiper</span> }
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+                        </details>
                     }
                 </section>
 
@@ -361,7 +394,11 @@ else
                                         <div style="min-width: 0;">
                                             <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                                                 <strong style="color: var(--figma-text);">@opp.Username</strong>
-                                                @if (opp.IsOnline)
+                                                @if (opp.IsBot)
+                                                {
+                                                    <span class="battle-tag weight">IA d'entraînement</span>
+                                                }
+                                                else if (opp.IsOnline)
                                                 {
                                                     <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; color: var(--figma-green-accent); font-weight: 600;">
                                                         <span class="battle-online-dot"></span> En ligne
@@ -592,6 +629,26 @@ else
         }
     }
 
+    private async Task ToggleDeckCardAsync(Guid playerCardId)
+    {
+        if (_busy || !Session.IsAuthenticated) return;
+        _busy = true;
+        try
+        {
+            var updated = await UserService.ToggleCardInActiveDeckAsync(Session.PlayerId, playerCardId);
+            if (updated is not null)
+            {
+                Session.SetSession(updated);
+            }
+            await LoadOverviewAsync();
+            _selectedCardIds = _overview!.ActiveDeck
+                .Take(BattleService.MaxTeamSize)
+                .Select(c => c.PlayerCardId)
+                .ToHashSet();
+        }
+        finally { _busy = false; }
+    }
+
     private void ToggleCardSelection(Guid playerCardId)
     {
         if (_selectedCardIds.Contains(playerCardId))
@@ -648,7 +705,8 @@ else
                 Session.PlayerId,
                 opponentId,
                 chosenBiome,
-                _selectedCardIds.ToList()
+                _selectedCardIds.ToList(),
+                Guid.NewGuid()
             );
 
             var result = await BattleSvc.StartBattleAsync(request);

@@ -542,6 +542,11 @@ public class Showcase3DService : IShowcase3DService
         {
             var player = await LoadPlayerWithCardsAsync(playerId, ct);
             var availableModels = ScanAvailableBiomeModels();
+            if (player is null)
+            {
+                var emptyInfos = BuildBiomeSlotInfos(availableModels, new List<ShowcasePedestal>());
+                return new PlayerBiomesOverviewDto(playerId, "Inconnu", 0, new List<BiomeSlotInfoDto>(), emptyInfos.Where(b => b.IsAvailable).ToList());
+            }
             var allPlayerPedestals = await _db.ShowcasePedestals
                 .AsNoTracking()
                 .Where(sp => sp.OwnerPlayerId == player.Id && sp.SlotIndex >= BaseSlotOffset)
@@ -575,6 +580,10 @@ public class Showcase3DService : IShowcase3DService
         try
         {
             var player = await LoadPlayerWithCardsAsync(playerId, ct);
+            if (player is null)
+            {
+                return new ShowcaseActionResultDto(false, "Profil joueur introuvable.", null);
+            }
             var availableModels = ScanAvailableBiomeModels();
             if (!availableModels.TryGetValue(biome, out var modelInfo) || !modelInfo.Available)
             {
@@ -706,6 +715,14 @@ public class Showcase3DService : IShowcase3DService
                 return new ShowcaseActionResultDto(
                     false,
                     "Cette carte n'existe pas dans votre inventaire.",
+                    await GetPlayerShowcaseCoreAsync(playerId, biome, ct));
+            }
+
+            if (playerCard.State != CardState.Disponible)
+            {
+                return new ShowcaseActionResultDto(
+                    false,
+                    $"Impossible d'exposer « {playerCard.SpeciesCard?.CommonName} » car cette carte est actuellement en état {playerCard.State}.",
                     await GetPlayerShowcaseCoreAsync(playerId, biome, ct));
             }
 
@@ -880,7 +897,7 @@ public class Showcase3DService : IShowcase3DService
         }
     }
 
-    private async Task<PlayerProfile> LoadPlayerWithCardsAsync(Guid playerId, CancellationToken ct)
+    private async Task<PlayerProfile?> LoadPlayerWithCardsAsync(Guid playerId, CancellationToken ct)
     {
         var player = await _db.Players
             .Include(p => p.InventoryCards)
@@ -889,11 +906,7 @@ public class Showcase3DService : IShowcase3DService
 
         if (player is null)
         {
-            player = await _db.Players
-                .Include(p => p.InventoryCards)
-                    .ThenInclude(pc => pc.SpeciesCard)
-                .OrderBy(p => p.CreatedAt)
-                .FirstAsync(ct);
+            return null;
         }
 
         // Assure que chaque SpeciesCard possédée a bien son vrai Biome résolu en base
@@ -963,6 +976,10 @@ public class Showcase3DService : IShowcase3DService
         CancellationToken ct)
     {
         var player = await LoadPlayerWithCardsAsync(playerId, ct);
+        if (player is null)
+        {
+            return null;
+        }
         var availableModels = ScanAvailableBiomeModels();
 
         var allPlayerPedestals = await _db.ShowcasePedestals
@@ -1066,13 +1083,14 @@ public class Showcase3DService : IShowcase3DService
     private static BiomeType ResolveCardBiome(SpeciesCard? species)
     {
         if (species is null) return BiomeType.Taiga;
+        if (species.IsHybrid) return species.Biome;
         return ResolveBiomeForSpecies(species.ScientificName, species.CommonName, species.Latitude);
     }
 
     private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc)
     {
         var species = pc.SpeciesCard;
-        var rarityEnum = species?.Rarity ?? CardRarity.Commune;
+        var rarityEnum = species?.IsHybrid == true ? CardRarity.Hybride : (species?.Rarity ?? CardRarity.Commune);
         string sciName = species?.ScientificName ?? "Species incognita";
         var biomeEnum = ResolveCardBiome(species);
 

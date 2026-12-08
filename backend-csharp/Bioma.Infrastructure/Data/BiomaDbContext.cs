@@ -84,6 +84,7 @@ public class BiomaDbContext : DbContext
     public DbSet<SpeciesCard> Cards => Set<SpeciesCard>();
     public DbSet<PlayerProfile> Players => Set<PlayerProfile>();
     public DbSet<PlayerCard> PlayerCards => Set<PlayerCard>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     // Innovation
     public DbSet<CaptureAttempt> CaptureAttempts => Set<CaptureAttempt>();
@@ -135,6 +136,22 @@ public class BiomaDbContext : DbContext
             entity.HasIndex(p => p.Username).IsUnique();
             entity.HasIndex(p => p.Email).IsUnique();
             entity.HasIndex(p => p.EloRating);
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.ToTable("PasswordResetTokens");
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.TokenHash).HasMaxLength(128).IsRequired();
+            entity.Property(t => t.CodeHash).HasMaxLength(128).IsRequired();
+
+            entity.HasOne(t => t.Player)
+                .WithMany()
+                .HasForeignKey(t => t.PlayerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => new { t.PlayerId, t.CreatedAt });
         });
 
         modelBuilder.Entity<PlayerCard>(entity =>

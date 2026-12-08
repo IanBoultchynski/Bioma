@@ -19,6 +19,7 @@ builder.Services.AddDbContext<BiomaDbContext>(options =>
     BiomaDbConfiguration.Configure(options, builder.Configuration, builder.Environment.ContentRootPath);
 }, contextLifetime: ServiceLifetime.Transient, optionsLifetime: ServiceLifetime.Transient);
 
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddTransient<IUserProfileService, UserProfileService>();
 builder.Services.AddTransient<IProgressionService, ProgressionService>();
 builder.Services.AddTransient<IGachaService, GachaService>();

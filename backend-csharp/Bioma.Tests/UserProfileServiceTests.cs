@@ -1,4 +1,5 @@
 using Bioma.Application.DTOs;
+using Bioma.Application.Interfaces;
 using Bioma.Infrastructure.Data;
 using Bioma.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ public class UserProfileServiceTests
             .Options;
 
         var db = new BiomaDbContext(options);
-        BiomaDbSeeder.SeedAsync(db).GetAwaiter().GetResult();
+        BiomaDbSeeder.SeedAsync(db, demo: false, syncCatalogue: false).GetAwaiter().GetResult();
 
         var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         return (new UserProfileService(db), new BiomaGameService(db, httpClient));
@@ -156,5 +157,148 @@ public class UserProfileServiceTests
         Assert.NotNull(restored.Profile);
         Assert.Single(restored.Profile!.Inventory);
         Assert.Single(restored.Profile.ActiveDeck);
+    }
+
+    private sealed class CapturingEmailSender : IEmailSender
+    {
+        public bool IsConfigured => true;
+        public List<(string To, string Username, string Code, string ResetUrl, int ExpiresInMinutes)> Sent { get; } = new();
+
+        public Task<bool> SendPasswordResetEmailAsync(
+            string toEmail,
+            string username,
+            string verificationCode,
+            string resetUrl,
+            int expiresInMinutes,
+            CancellationToken ct = default)
+        {
+            Sent.Add((toEmail, username, verificationCode, resetUrl, expiresInMinutes));
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan delta) => _now = _now.Add(delta);
+    }
+
+    private static (UserProfileService Service, CapturingEmailSender Mailer, ManualTimeProvider Clock) CreateResetServices(string dbName)
+    {
+        var options = new DbContextOptionsBuilder<BiomaDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        var db = new BiomaDbContext(options);
+        BiomaDbSeeder.SeedAsync(db, demo: false, syncCatalogue: false).GetAwaiter().GetResult();
+
+        var clock = new ManualTimeProvider();
+        var mailer = new CapturingEmailSender();
+        return (new UserProfileService(db, clock, mailer), mailer, clock);
+    }
+
+    [Fact]
+    public async Task PasswordReset_ByEmailCode_ValidatesUpdatesPassword_AndPreventsReuse()
+    {
+        var (service, mailer, _) = CreateResetServices(nameof(PasswordReset_ByEmailCode_ValidatesUpdatesPassword_AndPreventsReuse));
+        await service.RegisterAsync(new RegisterUserRequestDto("CamilleReset", "camille@bioma.fr", "OldPass123!"));
+
+        var reqResult = await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("camille@bioma.fr", "https://bioma.example.com"));
+        Assert.True(reqResult.Success);
+        Assert.Single(mailer.Sent);
+        var sent = mailer.Sent[0];
+        Assert.Equal("camille@bioma.fr", sent.To);
+        Assert.Equal(6, sent.Code.Length);
+        Assert.StartsWith("https://bioma.example.com/reinitialiser-mot-de-passe?token=", sent.ResetUrl);
+
+        // Mauvais code refusé
+        var badCode = await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto("camille@bioma.fr", "000000", null));
+        if (sent.Code != "000000") Assert.False(badCode.Success);
+
+        // Bon code validé
+        var validCode = await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto("camille@bioma.fr", sent.Code, null));
+        Assert.True(validCode.Success);
+
+        // Confirmation différente refusée
+        var mismatch = await service.ResetPasswordAsync(new ResetPasswordRequestDto("camille@bioma.fr", sent.Code, null, "NewPass456!", "OtherPass456!"));
+        Assert.False(mismatch.Success);
+
+        // Réinitialisation valide
+        var resetOk = await service.ResetPasswordAsync(new ResetPasswordRequestDto("camille@bioma.fr", sent.Code, null, "NewPass456!", "NewPass456!"));
+        Assert.True(resetOk.Success);
+
+        // L'ancien mot de passe échoue et le nouveau fonctionne
+        Assert.False((await service.LoginAsync(new LoginRequestDto("camille@bioma.fr", "OldPass123!"))).Success);
+        Assert.True((await service.LoginAsync(new LoginRequestDto("camille@bioma.fr", "NewPass456!"))).Success);
+
+        // Le code déjà utilisé ne peut pas être réutilisé
+        var reuse = await service.ResetPasswordAsync(new ResetPasswordRequestDto("camille@bioma.fr", sent.Code, null, "AnotherPass789!", "AnotherPass789!"));
+        Assert.False(reuse.Success);
+    }
+
+    [Fact]
+    public async Task PasswordReset_ByLinkToken_ExpiresAfter15Minutes_AndWorksWhenFresh()
+    {
+        var (service, mailer, clock) = CreateResetServices(nameof(PasswordReset_ByLinkToken_ExpiresAfter15Minutes_AndWorksWhenFresh));
+        await service.RegisterAsync(new RegisterUserRequestDto("LucasToken", "lucas@bioma.fr", "InitPass123!"));
+
+        await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("lucas@bioma.fr", "https://bioma.example.com"));
+        var firstToken = Uri.UnescapeDataString(mailer.Sent[0].ResetUrl.Split("token=", 2)[1]);
+
+        Assert.True((await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto(null, null, firstToken))).Success);
+
+        // Après 16 minutes, le lien doit être expiré
+        clock.Advance(TimeSpan.FromMinutes(16));
+        Assert.False((await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto(null, null, firstToken))).Success);
+        Assert.False((await service.ResetPasswordAsync(new ResetPasswordRequestDto(null, null, firstToken, "FreshPass123!", "FreshPass123!"))).Success);
+
+        // Nouvelle demande après expiration
+        await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("lucas@bioma.fr", "https://bioma.example.com"));
+        var secondToken = Uri.UnescapeDataString(mailer.Sent[1].ResetUrl.Split("token=", 2)[1]);
+
+        var ok = await service.ResetPasswordAsync(new ResetPasswordRequestDto(null, null, secondToken, "FreshPass123!", "FreshPass123!"));
+        Assert.True(ok.Success);
+        Assert.True((await service.LoginAsync(new LoginRequestDto("LucasToken", "FreshPass123!"))).Success);
+    }
+
+    [Fact]
+    public async Task PasswordReset_EnforcesAntiEnumeration_Cooldown_AndMaxAttempts()
+    {
+        var (service, mailer, clock) = CreateResetServices(nameof(PasswordReset_EnforcesAntiEnumeration_Cooldown_AndMaxAttempts));
+        await service.RegisterAsync(new RegisterUserRequestDto("NoraSecu", "nora@bioma.fr", "SafePass123!"));
+
+        // Compte inexistant : réponse générique sans envoi d'e-mail
+        var unknown = await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("inexistant@bioma.fr"));
+        Assert.True(unknown.Success);
+        Assert.Empty(mailer.Sent);
+
+        // Demande réelle + cooldown de 60 secondes
+        var first = await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("nora@bioma.fr"));
+        Assert.True(first.Success);
+        Assert.Single(mailer.Sent);
+
+        var tooFast = await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("nora@bioma.fr"));
+        Assert.False(tooFast.Success);
+        Assert.True(tooFast.RetryAfterSeconds > 0);
+
+        // 5 mauvais codes invalident définitivement le jeton
+        var realCode = mailer.Sent[0].Code;
+        var wrongCode = realCode == "111111" ? "222222" : "111111";
+        for (int i = 0; i < 5; i++)
+        {
+            var attempt = await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto("nora@bioma.fr", wrongCode, null));
+            Assert.False(attempt.Success);
+        }
+
+        // Même avec le vrai code ensuite, le jeton est verrouillé
+        var locked = await service.VerifyPasswordResetAsync(new VerifyPasswordResetRequestDto("nora@bioma.fr", realCode, null));
+        Assert.False(locked.Success);
+
+        // Après 61 secondes, une nouvelle demande est acceptée
+        clock.Advance(TimeSpan.FromSeconds(61));
+        var retry = await service.RequestPasswordResetAsync(new ForgotPasswordRequestDto("nora@bioma.fr"));
+        Assert.True(retry.Success);
+        Assert.Equal(2, mailer.Sent.Count);
     }
 }

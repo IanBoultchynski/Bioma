@@ -33,15 +33,20 @@ public class UserProfileService : IUserProfileService
 
     // Hash factice pour neutraliser les attaques par analyse temporelle (timing attacks) sur les comptes inexistants
     private static readonly string DummyHash = HashPassword("BiomaSafetyDummyPassword2026!");
+    private static readonly TimeSpan PasswordResetLifetime = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan PasswordResetCooldown = TimeSpan.FromSeconds(60);
+    private const int MaxResetVerificationAttempts = 5;
 
     private readonly BiomaDbContext _db;
     private readonly TimeProvider _clock;
+    private readonly IEmailSender? _emailSender;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public UserProfileService(BiomaDbContext db, TimeProvider? clock = null)
+    public UserProfileService(BiomaDbContext db, TimeProvider? clock = null, IEmailSender? emailSender = null)
     {
         _db = db;
         _clock = clock ?? TimeProvider.System;
+        _emailSender = emailSender;
     }
 
     public static string BuildDefaultAvatarSvg(string username)
@@ -241,6 +246,264 @@ public class UserProfileService : IUserProfileService
             token,
             profileDto
         );
+    }
+
+    public async Task<PasswordResetActionResultDto> RequestPasswordResetAsync(
+        ForgotPasswordRequestDto request,
+        CancellationToken ct = default)
+    {
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 128 || !IsValidEmail(email))
+        {
+            return new PasswordResetActionResultDto(
+                false,
+                "Veuillez saisir une adresse e-mail valide (ex. explorateur@bioma.fr).");
+        }
+
+        const string genericSuccessMessage =
+            "Si un compte est associé à cette adresse e-mail, un code et un lien de réinitialisation viennent d'être envoyés.";
+
+        var player = await _db.Players.FirstOrDefaultAsync(
+            p => p.Email.ToLower() == email, ct);
+
+        if (player is null || BiomaDbSeeder.IsDemoPlayer(player.Id))
+        {
+            return new PasswordResetActionResultDto(true, genericSuccessMessage);
+        }
+
+        if (_emailSender is null)
+        {
+            return new PasswordResetActionResultDto(
+                false,
+                "Le service d'envoi d'e-mail est indisponible pour le moment. Réessayez plus tard.");
+        }
+
+        var now = _clock.GetUtcNow();
+
+        var latestToken = await _db.PasswordResetTokens
+            .Where(t => t.PlayerId == player.Id && t.UsedAt == null)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (latestToken is not null && (now - latestToken.CreatedAt) < PasswordResetCooldown)
+        {
+            int remainingSeconds = Math.Max(1, (int)Math.Ceiling((PasswordResetCooldown - (now - latestToken.CreatedAt)).TotalSeconds));
+            return new PasswordResetActionResultDto(
+                false,
+                $"Un e-mail vient déjà d'être envoyé. Patientez {remainingSeconds} seconde(s) avant de réessayer.",
+                remainingSeconds);
+        }
+
+        // Invalide les anciens jetons non utilisés du joueur
+        var activeTokens = await _db.PasswordResetTokens
+            .Where(t => t.PlayerId == player.Id && t.UsedAt == null)
+            .ToListAsync(ct);
+        foreach (var old in activeTokens)
+        {
+            old.UsedAt = now;
+        }
+
+        string rawToken = GenerateUrlSafeToken(32);
+        string rawCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+
+        var resetEntity = new PasswordResetToken
+        {
+            Id = Guid.NewGuid(),
+            PlayerId = player.Id,
+            TokenHash = ComputeSha256Hex(rawToken),
+            CodeHash = ComputeSha256Hex(rawCode),
+            CreatedAt = now,
+            ExpiresAt = now.Add(PasswordResetLifetime),
+            FailedAttempts = 0
+        };
+
+        _db.PasswordResetTokens.Add(resetEntity);
+        await _db.SaveChangesAsync(ct);
+
+        string resetUrl = BuildPasswordResetUrl(request.ResetBaseUrl, rawToken);
+        bool sent = await _emailSender.SendPasswordResetEmailAsync(
+            player.Email,
+            player.Username,
+            rawCode,
+            resetUrl,
+            (int)PasswordResetLifetime.TotalMinutes,
+            ct);
+
+        if (!sent)
+        {
+            resetEntity.UsedAt = _clock.GetUtcNow();
+            await _db.SaveChangesAsync(ct);
+            return new PasswordResetActionResultDto(
+                false,
+                "Impossible d'envoyer l'e-mail de réinitialisation pour le moment. Vérifiez la configuration SMTP ou réessayez plus tard.");
+        }
+
+        return new PasswordResetActionResultDto(true, genericSuccessMessage);
+    }
+
+    public async Task<PasswordResetActionResultDto> VerifyPasswordResetAsync(
+        VerifyPasswordResetRequestDto request,
+        CancellationToken ct = default)
+    {
+        var (token, _, errorMessage) = await ValidateResetCredentialAsync(request.Email, request.Code, request.Token, ct);
+        if (token is null)
+        {
+            return new PasswordResetActionResultDto(false, errorMessage);
+        }
+
+        return new PasswordResetActionResultDto(
+            true,
+            "Validation réussie. Vous pouvez maintenant définir votre nouveau mot de passe.");
+    }
+
+    public async Task<PasswordResetActionResultDto> ResetPasswordAsync(
+        ResetPasswordRequestDto request,
+        CancellationToken ct = default)
+    {
+        var newPassword = request.NewPassword ?? string.Empty;
+        var confirmPassword = request.ConfirmPassword ?? string.Empty;
+
+        if (!string.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+        {
+            return new PasswordResetActionResultDto(
+                false,
+                "Les deux mots de passe ne correspondent pas.");
+        }
+
+        var pwdValidation = ValidatePasswordStrength(newPassword);
+        if (!pwdValidation.IsValid)
+        {
+            return new PasswordResetActionResultDto(false, pwdValidation.ErrorMessage);
+        }
+
+        var (token, player, errorMessage) = await ValidateResetCredentialAsync(request.Email, request.Code, request.Token, ct);
+        if (token is null || player is null)
+        {
+            return new PasswordResetActionResultDto(false, errorMessage);
+        }
+
+        var now = _clock.GetUtcNow();
+        player.PasswordHash = HashPassword(newPassword);
+        player.LastCloudSyncAt = now;
+
+        // Marque tous les jetons ouverts du joueur comme utilisés (usage unique strict)
+        var openTokens = await _db.PasswordResetTokens
+            .Where(t => t.PlayerId == player.Id && t.UsedAt == null)
+            .ToListAsync(ct);
+        foreach (var open in openTokens)
+        {
+            open.UsedAt = now;
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        return new PasswordResetActionResultDto(
+            true,
+            "Votre mot de passe a été réinitialisé avec succès. Vous pouvez maintenant vous connecter.");
+    }
+
+    private async Task<(PasswordResetToken? Token, PlayerProfile? Player, string ErrorMessage)> ValidateResetCredentialAsync(
+        string? email,
+        string? code,
+        string? rawToken,
+        CancellationToken ct)
+    {
+        var now = _clock.GetUtcNow();
+
+        // Mode 1 : validation via le lien reçu par e-mail (?token=...)
+        if (!string.IsNullOrWhiteSpace(rawToken))
+        {
+            string tokenHash = ComputeSha256Hex(rawToken.Trim());
+            var byToken = await _db.PasswordResetTokens
+                .Include(t => t.Player)
+                .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
+
+            if (byToken is null || byToken.Player is null || byToken.UsedAt is not null || byToken.ExpiresAt <= now || byToken.FailedAttempts >= MaxResetVerificationAttempts)
+            {
+                return (null, null, "Ce lien de réinitialisation est invalide ou a expiré. Veuillez faire une nouvelle demande.");
+            }
+
+            return (byToken, byToken.Player, string.Empty);
+        }
+
+        // Mode 2 : validation via l'adresse e-mail et le code à 6 chiffres reçu par e-mail
+        var cleanEmail = email?.Trim().ToLowerInvariant() ?? string.Empty;
+        var cleanCode = new string((code ?? string.Empty).Where(char.IsDigit).ToArray());
+
+        if (string.IsNullOrWhiteSpace(cleanEmail) || !IsValidEmail(cleanEmail))
+        {
+            return (null, null, "Veuillez saisir une adresse e-mail valide.");
+        }
+
+        if (cleanCode.Length != 6)
+        {
+            return (null, null, "Veuillez saisir le code de validation à 6 chiffres reçu par e-mail.");
+        }
+
+        var player = await _db.Players.FirstOrDefaultAsync(p => p.Email.ToLower() == cleanEmail, ct);
+        if (player is null)
+        {
+            return (null, null, "Code invalide ou expiré. Vérifiez le code reçu par e-mail ou demandez-en un nouveau.");
+        }
+
+        var activeToken = await _db.PasswordResetTokens
+            .Where(t => t.PlayerId == player.Id && t.UsedAt == null && t.ExpiresAt > now)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (activeToken is null)
+        {
+            return (null, null, "Code invalide ou expiré. Veuillez demander un nouveau code par e-mail.");
+        }
+
+        string candidateHash = ComputeSha256Hex(cleanCode);
+        bool matches = CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(candidateHash),
+            Encoding.ASCII.GetBytes(activeToken.CodeHash));
+
+        if (!matches)
+        {
+            activeToken.FailedAttempts++;
+            if (activeToken.FailedAttempts >= MaxResetVerificationAttempts)
+            {
+                activeToken.UsedAt = now;
+                await _db.SaveChangesAsync(ct);
+                return (null, null, "Trop de tentatives incorrectes. Ce code a été invalidé, veuillez en demander un nouveau.");
+            }
+
+            await _db.SaveChangesAsync(ct);
+            int remaining = MaxResetVerificationAttempts - activeToken.FailedAttempts;
+            return (null, null, $"Code de validation incorrect ({remaining} essai{(remaining > 1 ? "s" : "")} restant{(remaining > 1 ? "s" : "")}).");
+        }
+
+        return (activeToken, player, string.Empty);
+    }
+
+    private static string GenerateUrlSafeToken(int byteCount)
+    {
+        return Convert.ToBase64String(RandomNumberGenerator.GetBytes(byteCount))
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+    }
+
+    private static string ComputeSha256Hex(string input)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(hash);
+    }
+
+    private static string BuildPasswordResetUrl(string? resetBaseUrl, string rawToken)
+    {
+        string relative = $"/reinitialiser-mot-de-passe?token={Uri.EscapeDataString(rawToken)}";
+        if (!string.IsNullOrWhiteSpace(resetBaseUrl)
+            && Uri.TryCreate(resetBaseUrl.Trim(), UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return $"{uri.GetLeftPart(UriPartial.Authority)}{relative}";
+        }
+
+        return relative;
     }
 
     public async Task<List<UserProfileSummaryDto>> GetAllProfilesAsync(CancellationToken ct = default)

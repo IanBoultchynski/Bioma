@@ -19,12 +19,30 @@ public interface IPythonAiClient
 }
 
 /// <summary>
+/// Service d'envoi d'e-mails transactionnels (ex. réinitialisation de mot de passe).
+/// </summary>
+public interface IEmailSender
+{
+    bool IsConfigured { get; }
+    Task<bool> SendPasswordResetEmailAsync(
+        string toEmail,
+        string username,
+        string verificationCode,
+        string resetUrl,
+        int expiresInMinutes,
+        CancellationToken ct = default);
+}
+
+/// <summary>
 /// Épique 1 : Utilisateurs &amp; Profil (US-01 à US-06) + Progression (US-32 à US-36) + Paramètres (US-66).
 /// </summary>
 public interface IUserProfileService
 {
     Task<AuthResponseDto> RegisterAsync(RegisterUserRequestDto request, CancellationToken ct = default);
     Task<AuthResponseDto> LoginAsync(LoginRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> RequestPasswordResetAsync(ForgotPasswordRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> VerifyPasswordResetAsync(VerifyPasswordResetRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> ResetPasswordAsync(ResetPasswordRequestDto request, CancellationToken ct = default);
     Task<List<UserProfileSummaryDto>> GetAllProfilesAsync(CancellationToken ct = default);
     Task<UserProfileDto?> GetProfileWithInventoryAsync(Guid playerId, CancellationToken ct = default);
     Task<PlayerGlobalStatsDto?> GetGlobalStatsAsync(Guid playerId, CancellationToken ct = default);

@@ -3772,3 +3772,432 @@ html, body {
     object-fit: cover;
     flex-shrink: 0;
 }
+
+/* =========================================================
+   AUTHENTIFICATION & RÉINITIALISATION MOT DE PASSE (UX)
+   ========================================================= */
+.bioma-auth-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem 2.5rem;
+}
+
+.bioma-auth-content {
+    width: 100%;
+    max-width: 440px;
+}
+
+.bioma-auth-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+}
+
+.bioma-auth-brand-mark {
+    font-size: 2rem;
+    justify-content: center;
+}
+
+.bioma-auth-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(234, 225, 202, 0.22);
+    border-top-color: var(--figma-gold);
+    animation: biomaAuthSpin 0.8s linear infinite;
+}
+
+@keyframes biomaAuthSpin {
+    to { transform: rotate(360deg); }
+}
+
+.bioma-auth-cheat-wrap .cheat-fab {
+    bottom: 16px;
+}
+
+.auth-card-wrapper {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.auth-brand-header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.auth-brand-tagline {
+    font-size: 0.82rem;
+    color: var(--figma-text-soft);
+    letter-spacing: 0.02em;
+}
+
+.auth-card {
+    padding: 1.65rem 1.5rem;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+    padding: 0.28rem;
+    background: rgba(15, 32, 24, 0.78);
+    border: 1px solid var(--figma-border);
+    border-radius: 10px;
+}
+
+.auth-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--figma-text-soft);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 0.6rem 0.75rem;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    min-height: 40px;
+}
+
+.auth-tab:hover:not(.active) {
+    color: var(--figma-text);
+}
+
+.auth-tab.active {
+    background: rgba(234, 225, 202, 0.14);
+    border-color: rgba(222, 184, 97, 0.5);
+    color: var(--figma-cream);
+    font-weight: 600;
+}
+
+.auth-header-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.auth-title {
+    font-family: var(--font-serif);
+    font-size: 1.55rem;
+    font-weight: 600;
+    color: var(--figma-text);
+    line-height: 1.2;
+}
+
+.auth-subtitle {
+    font-size: 0.84rem;
+    color: var(--figma-text-soft);
+    line-height: 1.45;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+}
+
+.auth-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.auth-label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--figma-text-soft);
+}
+
+.auth-inline-link {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--figma-gold);
+    transition: color 0.15s ease;
+}
+
+.auth-inline-link:hover,
+.auth-inline-link:focus-visible {
+    color: var(--figma-cream-hover);
+    text-decoration: underline;
+    outline: none;
+}
+
+.auth-input {
+    min-height: 44px;
+    padding: 0.65rem 0.85rem;
+    border-radius: 9px;
+    font-size: 0.92rem;
+}
+
+.auth-password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.auth-input-with-toggle {
+    padding-right: 2.85rem;
+}
+
+.auth-pwd-toggle {
+    position: absolute;
+    right: 0.35rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    color: var(--figma-text-soft);
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.auth-pwd-toggle:hover,
+.auth-pwd-toggle:focus-visible {
+    color: var(--figma-cream);
+    background: rgba(234, 225, 202, 0.1);
+    outline: none;
+}
+
+.auth-submit-btn {
+    justify-content: center;
+    min-height: 46px;
+    font-size: 0.92rem;
+    margin-top: 0.25rem;
+}
+
+.auth-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.83rem;
+    line-height: 1.45;
+    border: 1px solid transparent;
+}
+
+.auth-alert-icon {
+    display: inline-flex;
+    margin-top: 0.1rem;
+    flex-shrink: 0;
+}
+
+.auth-alert.ok {
+    background: rgba(46, 158, 91, 0.18);
+    border-color: rgba(104, 197, 135, 0.5);
+    color: #DDF5E5;
+}
+
+.auth-alert.error {
+    background: rgba(210, 68, 68, 0.18);
+    border-color: rgba(239, 108, 108, 0.55);
+    color: #FDE2E2;
+}
+
+.auth-alert.info {
+    background: rgba(222, 184, 97, 0.14);
+    border-color: rgba(222, 184, 97, 0.45);
+    color: var(--figma-cream);
+}
+
+.auth-pwd-rules {
+    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem 0.65rem;
+    margin-top: 0.25rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    background: rgba(15, 32, 24, 0.55);
+    border: 1px solid var(--figma-border);
+}
+
+.auth-pwd-rules li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.73rem;
+    color: var(--figma-text-muted);
+    transition: color 0.15s ease;
+}
+
+.auth-pwd-rules li.met {
+    color: var(--figma-green-accent);
+}
+
+.auth-footer-switch {
+    text-align: center;
+    font-size: 0.82rem;
+    color: var(--figma-text-soft);
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--figma-border);
+}
+
+.auth-text-btn {
+    background: none;
+    border: none;
+    color: var(--figma-gold);
+    font-family: var(--font-sans);
+    font-size: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0 0.2rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.auth-text-btn:hover {
+    color: var(--figma-cream-hover);
+}
+
+.auth-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--figma-text-soft);
+    align-self: flex-start;
+    transition: color 0.15s ease;
+}
+
+.auth-back-link:hover {
+    color: var(--figma-cream);
+}
+
+/* Indicateur d'étapes du parcours mot de passe oublié */
+.auth-stepper {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.45rem;
+    margin-bottom: 0.15rem;
+}
+
+.auth-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.71rem;
+    color: var(--figma-text-muted);
+    text-align: center;
+}
+
+.auth-step-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--figma-border-strong);
+    background: rgba(15, 32, 24, 0.75);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--figma-text-soft);
+}
+
+.auth-step.active {
+    color: var(--figma-cream);
+    font-weight: 600;
+}
+
+.auth-step.active .auth-step-dot {
+    border-color: var(--figma-gold);
+    background: rgba(222, 184, 97, 0.2);
+    color: var(--figma-gold);
+}
+
+.auth-step.done {
+    color: var(--figma-green-accent);
+}
+
+.auth-step.done .auth-step-dot {
+    border-color: var(--figma-green-accent);
+    background: rgba(104, 197, 135, 0.2);
+    color: var(--figma-green-accent);
+}
+
+.auth-code-input {
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.45rem !important;
+    font-weight: 700;
+    letter-spacing: 0.45em;
+    padding-left: calc(0.85rem + 0.45em);
+}
+
+.auth-email-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 9px;
+    background: rgba(15, 32, 24, 0.65);
+    border: 1px solid var(--figma-border);
+    font-size: 0.8rem;
+    color: var(--figma-cream);
+    word-break: break-all;
+}
+
+.auth-resend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    color: var(--figma-text-soft);
+}
+
+.auth-match-hint {
+    font-size: 0.74rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.auth-match-hint.ok {
+    color: var(--figma-green-accent);
+}
+
+.auth-match-hint.err {
+    color: #F59E9E;
+}
+
+@media (max-width: 480px) {
+    .auth-card {
+        padding: 1.35rem 1.15rem;
+    }
+
+    .auth-pwd-rules {
+        grid-template-columns: 1fr;
+    }
+}

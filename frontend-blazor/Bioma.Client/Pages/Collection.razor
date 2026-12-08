@@ -231,8 +231,8 @@ else
                 </select>
 
                 <select class="bioma-select" style="width: auto; padding: 0.4rem 0.65rem; font-size: 0.75rem;" @bind="_inventorySort">
-                    <option value="cost_asc">Trier : Coût (1 → 5)</option>
                     <option value="rarity_desc">Trier : Rareté (Hybride → Commune)</option>
+                    <option value="cost_asc">Trier : Coût (1 → 5)</option>
                     <option value="level_desc">Trier : Niveau</option>
                     <option value="recent">Trier : Plus récentes</option>
                 </select>
@@ -307,8 +307,8 @@ else
             {
                 "recent"     => sourceList.OrderByDescending(c => c.AcquiredAt),
                 "level_desc" => sourceList.OrderByDescending(c => c.Level).ThenByDescending(c => c.ExperiencePoints),
-                "rarity_desc"=> sourceList.OrderByDescending(c => RarityRank(c.Rarity)).ThenBy(c => c.CommonName),
-                _            => sourceList.OrderBy(c => BiomaSnapEngine.GetCardProfile(c).EnergyCost).ThenBy(c => c.CommonName)
+                "cost_asc"   => sourceList.OrderBy(c => BiomaSnapEngine.GetCardProfile(c).EnergyCost).ThenBy(c => c.CommonName),
+                _            => sourceList.OrderByDescending(c => RarityRank(c.Rarity)).ThenBy(c => c.CommonName)
             }).ToList();
         }
 
@@ -475,7 +475,7 @@ else
     private string _inventoryViewMode = "all";
     private string _inventoryRarityFilter = "ALL";
     private string _inventoryBiomeFilter = "ALL";
-    private string _inventorySort = "cost_asc";
+    private string _inventorySort = "rarity_desc";
     private bool _isDeckBusy;
     private string? _errorMessage;
     private PlayerCardDto? _inspectedCard;

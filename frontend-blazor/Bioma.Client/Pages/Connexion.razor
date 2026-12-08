@@ -1,0 +1,342 @@
+@page "/connexion"
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject IUserProfileService UserService
+@inject UserSessionState Session
+@inject ProtectedLocalStorage LocalStorage
+@inject NavigationManager Navigation
+
+<PageTitle>@(_isRegisterMode ? "Créer un compte" : "Connexion") · Bioma</PageTitle>
+
+<div class="auth-card-wrapper">
+    <div class="auth-brand-header">
+        <div class="bioma-brand bioma-auth-brand-mark">
+            <span>bioma</span>
+            <span class="bioma-brand-leaf" aria-hidden="true">
+                <BiomaIcon Name="leaf" Size="18" />
+            </span>
+        </div>
+        <p class="auth-brand-tagline">Collection scientifique &amp; biodiversité</p>
+    </div>
+
+    <section class="bioma-panel auth-card" aria-labelledby="auth-heading">
+        <div class="auth-tabs" role="tablist" aria-label="Mode d'authentification">
+            <button type="button"
+                    role="tab"
+                    class="auth-tab @(!_isRegisterMode ? "active" : "")"
+                    aria-selected="@(!_isRegisterMode)"
+                    @onclick="() => SwitchMode(false)">
+                Connexion
+            </button>
+            <button type="button"
+                    role="tab"
+                    class="auth-tab @(_isRegisterMode ? "active" : "")"
+                    aria-selected="@_isRegisterMode"
+                    @onclick="() => SwitchMode(true)">
+                Créer un compte
+            </button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
+        {
+            <div class="auth-alert @(_feedbackSuccess ? "ok" : "error")" role="@(_feedbackSuccess ? "status" : "alert")" aria-live="polite">
+                <span class="auth-alert-icon" aria-hidden="true">
+                    <BiomaIcon Name="@(_feedbackSuccess ? "check" : "alert")" Size="16" />
+                </span>
+                <span>@_feedbackMessage</span>
+            </div>
+        }
+
+        @if (!_isRegisterMode)
+        {
+            <div class="auth-header-block">
+                <h1 id="auth-heading" class="auth-title">Bon retour</h1>
+                <p class="auth-subtitle">Connectez-vous pour retrouver votre collection, vos biomes 3D et vos duels.</p>
+            </div>
+
+            <form class="auth-form" @onsubmit="ExecuteLoginAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="login-identifier" class="auth-label">Pseudonyme ou adresse e-mail</label>
+                    <input id="login-identifier"
+                           type="text"
+                           class="bioma-input auth-input"
+                           @bind="_loginIdentifier"
+                           autocomplete="username"
+                           placeholder="Ex : Camille ou camille@bioma.fr"
+                           required
+                           disabled="@_isSubmitting" />
+                </div>
+
+                <div class="auth-field">
+                    <div class="auth-label-row">
+                        <label for="login-password" class="auth-label">Mot de passe</label>
+                        <a href="/mot-de-passe-oublie" class="auth-inline-link">Mot de passe oublié ?</a>
+                    </div>
+                    <div class="auth-password-wrap">
+                        <input id="login-password"
+                               type="@(_showLoginPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_loginPassword"
+                               autocomplete="current-password"
+                               placeholder="Votre mot de passe"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showLoginPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showLoginPassword"
+                                @onclick="() => _showLoginPassword = !_showLoginPassword">
+                            <BiomaIcon Name="@(_showLoginPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Connexion en cours..." : "Se connecter")</span>
+                </button>
+            </form>
+
+            <p class="auth-footer-switch">
+                Pas encore de compte ?
+                <button type="button" class="auth-text-btn" @onclick="() => SwitchMode(true)">Créer un compte</button>
+            </p>
+        }
+        else
+        {
+            <div class="auth-header-block">
+                <h1 id="auth-heading" class="auth-title">Créer un compte</h1>
+                <p class="auth-subtitle">Rejoignez Bioma pour collectionner des espèces réelles et bâtir vos biomes 3D.</p>
+            </div>
+
+            <form class="auth-form" @onsubmit="ExecuteRegisterAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="reg-username" class="auth-label">Pseudonyme</label>
+                    <input id="reg-username"
+                           type="text"
+                           class="bioma-input auth-input"
+                           @bind="_regUsername"
+                           autocomplete="username"
+                           placeholder="Ex : CamilleNaturaliste"
+                           required
+                           disabled="@_isSubmitting" />
+                </div>
+
+                <div class="auth-field">
+                    <label for="reg-email" class="auth-label">Adresse e-mail</label>
+                    <input id="reg-email"
+                           type="email"
+                           class="bioma-input auth-input"
+                           @bind="_regEmail"
+                           autocomplete="email"
+                           placeholder="Ex : camille@bioma.fr"
+                           required
+                           disabled="@_isSubmitting" />
+                </div>
+
+                <div class="auth-field">
+                    <label for="reg-password" class="auth-label">Mot de passe</label>
+                    <div class="auth-password-wrap">
+                        <input id="reg-password"
+                               type="@(_showRegPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_regPassword"
+                               @bind:event="oninput"
+                               autocomplete="new-password"
+                               placeholder="Minimum 8 caractères"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showRegPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showRegPassword"
+                                @onclick="() => _showRegPassword = !_showRegPassword">
+                            <BiomaIcon Name="@(_showRegPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+
+                    <ul class="auth-pwd-rules" aria-label="Critères du mot de passe">
+                        <li class="@(HasMinLength(_regPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>8 caractères minimum</span></li>
+                        <li class="@(HasUpper(_regPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre majuscule</span></li>
+                        <li class="@(HasLower(_regPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre minuscule</span></li>
+                        <li class="@(HasDigitOrSymbol(_regPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 chiffre ou symbole</span></li>
+                    </ul>
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Création en cours..." : "Créer mon compte")</span>
+                </button>
+            </form>
+
+            <p class="auth-footer-switch">
+                Déjà inscrit ?
+                <button type="button" class="auth-text-btn" @onclick="() => SwitchMode(false)">Se connecter</button>
+            </p>
+        }
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "reset")]
+    public string? ResetStatus { get; set; }
+
+    private bool _isRegisterMode;
+    private string _loginIdentifier = string.Empty;
+    private string _loginPassword = string.Empty;
+    private bool _showLoginPassword;
+
+    private string _regUsername = string.Empty;
+    private string _regEmail = string.Empty;
+    private string _regPassword = string.Empty;
+    private bool _showRegPassword;
+
+    private bool _isSubmitting;
+    private string? _feedbackMessage;
+    private bool _feedbackSuccess = true;
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChanged;
+        if (Session.IsAuthenticated)
+        {
+            NavigateAfterAuth();
+            return;
+        }
+
+        if (string.Equals(ResetStatus, "1", StringComparison.Ordinal))
+        {
+            _feedbackSuccess = true;
+            _feedbackMessage = "Votre mot de passe a été réinitialisé avec succès. Connectez-vous avec votre nouveau mot de passe.";
+        }
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (Session.IsAuthenticated)
+            {
+                NavigateAfterAuth();
+                return;
+            }
+            StateHasChanged();
+        });
+    }
+
+    private void SwitchMode(bool registerMode)
+    {
+        if (_isRegisterMode == registerMode) return;
+        _isRegisterMode = registerMode;
+        _feedbackMessage = null;
+    }
+
+    private async Task ExecuteLoginAsync()
+    {
+        if (_isSubmitting) return;
+
+        if (string.IsNullOrWhiteSpace(_loginIdentifier) || string.IsNullOrWhiteSpace(_loginPassword))
+        {
+            _feedbackSuccess = false;
+            _feedbackMessage = "Veuillez renseigner votre identifiant et votre mot de passe.";
+            return;
+        }
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.LoginAsync(new LoginRequestDto(_loginIdentifier.Trim(), _loginPassword));
+            if (res.Success && res.Profile is not null && res.AuthToken is not null)
+            {
+                Session.SetSession(res.Profile, res.AuthToken);
+                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
+                _loginPassword = string.Empty;
+                NavigateAfterAuth();
+            }
+            else
+            {
+                _feedbackSuccess = false;
+                _feedbackMessage = res.Message;
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task ExecuteRegisterAsync()
+    {
+        if (_isSubmitting) return;
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.RegisterAsync(
+                new RegisterUserRequestDto(_regUsername.Trim(), _regEmail.Trim(), _regPassword));
+            if (res.Success && res.Profile is not null && res.AuthToken is not null)
+            {
+                Session.SetSession(res.Profile, res.AuthToken);
+                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
+                _regUsername = string.Empty;
+                _regEmail = string.Empty;
+                _regPassword = string.Empty;
+                NavigateAfterAuth();
+            }
+            else
+            {
+                _feedbackSuccess = false;
+                _feedbackMessage = res.Message;
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void NavigateAfterAuth()
+    {
+        string target = ResolveSafeReturnUrl(ReturnUrl);
+        Navigation.NavigateTo(target, replace: true);
+    }
+
+    private static string ResolveSafeReturnUrl(string? candidate)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return "/";
+        }
+
+        var trimmed = candidate.Trim();
+        if (!trimmed.StartsWith('/') || trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            return "/";
+        }
+
+        var lower = trimmed.ToLowerInvariant();
+        if (lower.StartsWith("/connexion", StringComparison.Ordinal)
+            || lower.StartsWith("/mot-de-passe-oublie", StringComparison.Ordinal)
+            || lower.StartsWith("/reinitialiser-mot-de-passe", StringComparison.Ordinal))
+        {
+            return "/";
+        }
+
+        return trimmed;
+    }
+
+    private static bool HasMinLength(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Length >= 8;
+    private static bool HasUpper(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsUpper);
+    private static bool HasLower(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsLower);
+    private static bool HasDigitOrSymbol(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(ch => char.IsDigit(ch) || !char.IsLetterOrDigit(ch));
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+    }
+}

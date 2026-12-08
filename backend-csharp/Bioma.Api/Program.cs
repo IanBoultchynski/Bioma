@@ -13,6 +13,7 @@ builder.Services.AddDbContext<BiomaDbContext>(options =>
     BiomaDbConfiguration.Configure(options, builder.Configuration, builder.Environment.ContentRootPath);
 });
 
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 builder.Services.AddScoped<IProgressionService, ProgressionService>();
 builder.Services.AddScoped<IGachaService, GachaService>();
@@ -81,7 +82,7 @@ app.UseRouting();
 app.Use(async (context, next) =>
 {
     var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
-    if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register")
+    if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register" or "ForgotPassword" or "VerifyPasswordReset" or "ResetPassword")
         || (action.ControllerName == "CheatTest" && action.ActionName is "GetStatus" or "QuickLogin" or "SwitchPlayer")
         || (action.ControllerName == "BiomaControllers" && HttpMethods.IsGet(context.Request.Method)))
     {

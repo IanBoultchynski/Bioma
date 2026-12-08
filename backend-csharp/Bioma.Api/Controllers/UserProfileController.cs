@@ -51,6 +51,42 @@ public class UserProfileController : ControllerBase
     }
 
     /// <summary>
+    /// Demander la réinitialisation du mot de passe par e-mail.
+    /// </summary>
+    [HttpPost("forgot-password")]
+    public async Task<ActionResult<PasswordResetActionResultDto>> ForgotPassword(
+        [FromBody] ForgotPasswordRequestDto request,
+        CancellationToken ct = default)
+    {
+        var result = await _userService.RequestPasswordResetAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>
+    /// Valider un code ou un jeton de réinitialisation reçu par e-mail.
+    /// </summary>
+    [HttpPost("verify-password-reset")]
+    public async Task<ActionResult<PasswordResetActionResultDto>> VerifyPasswordReset(
+        [FromBody] VerifyPasswordResetRequestDto request,
+        CancellationToken ct = default)
+    {
+        var result = await _userService.VerifyPasswordResetAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>
+    /// Définir un nouveau mot de passe après validation du code ou du lien e-mail.
+    /// </summary>
+    [HttpPost("reset-password")]
+    public async Task<ActionResult<PasswordResetActionResultDto>> ResetPassword(
+        [FromBody] ResetPasswordRequestDto request,
+        CancellationToken ct = default)
+    {
+        var result = await _userService.ResetPasswordAsync(request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    /// <summary>
     /// US-03 &amp; US-06 : Consulter son profil complet, son deck actif, son inventaire et ses statistiques globales.
     /// </summary>
     [HttpGet("{playerId:guid}")]

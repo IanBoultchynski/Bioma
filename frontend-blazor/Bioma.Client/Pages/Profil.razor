@@ -29,49 +29,7 @@
 
 <AlertBanner Message="@_feedbackMessage" Success="@_feedbackSuccess" OnDismiss="() => _feedbackMessage = null" />
 
-@if (Session.CurrentProfile is null)
-{
-    <div class="bioma-split-grid split-equal">
-        <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Se connecter</h2>
-            <div style="display: flex; flex-direction: column; gap: 0.8rem;">
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Pseudonyme ou E-mail</label>
-                    <input type="text" class="bioma-input" @bind="_loginIdentifier" placeholder="Ex : Ian ou ian@bioma.fr" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Mot de passe</label>
-                    <input type="password" class="bioma-input" @bind="_loginPassword" placeholder="Mot de passe" />
-                </div>
-                <button class="btn-sand" @onclick="ExecuteLoginAsync" disabled="@_isSubmitting">
-                    <span>@(_isSubmitting ? "Connexion..." : "Se connecter")</span>
-                </button>
-            </div>
-        </section>
-
-        <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Créer un nouveau compte</h2>
-            <div style="display: flex; flex-direction: column; gap: 0.8rem;">
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Pseudonyme</label>
-                    <input type="text" class="bioma-input" @bind="_regUsername" placeholder="Ex : CamilleNaturaliste" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">E-mail</label>
-                    <input type="email" class="bioma-input" @bind="_regEmail" placeholder="Ex : camille@bioma.fr" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Mot de passe (min. 8 car., Maj, min, chiffre)</label>
-                    <input type="password" class="bioma-input" @bind="_regPassword" placeholder="Ex : Bioma2026!" />
-                </div>
-                <button class="btn-outline" style="width: 100%;" @onclick="ExecuteRegisterAsync" disabled="@_isSubmitting">
-                    <span>@(_isSubmitting ? "Création..." : "Créer mon profil")</span>
-                </button>
-            </div>
-        </section>
-    </div>
-}
-else
+@if (Session.CurrentProfile is not null)
 {
     var profile = Session.CurrentProfile;
 
@@ -139,12 +97,6 @@ else
 @code {
     private record BotanicalEmblem(string Label, string DataUri);
 
-    private string _loginIdentifier = string.Empty;
-    private string _loginPassword = string.Empty;
-    private string _regUsername = string.Empty;
-    private string _regEmail = string.Empty;
-    private string _regPassword = string.Empty;
-    private bool _isSubmitting;
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
 
@@ -180,52 +132,11 @@ else
     private static string BuildVectorIconSvg(string innerSvgContent, string bgColorHex, string ringColorHex) =>
         $"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><circle cx='80' cy='80' r='77' fill='{bgColorHex}' stroke='{ringColorHex}' stroke-width='3'/>{innerSvgContent}</svg>";
 
-    private async Task ExecuteLoginAsync()
-    {
-        _isSubmitting = true;
-        try
-        {
-            var res = await UserService.LoginAsync(new LoginRequestDto(_loginIdentifier.Trim(), _loginPassword));
-            _feedbackSuccess = res.Success;
-            _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null && res.AuthToken is not null)
-            {
-                Session.SetSession(res.Profile, res.AuthToken);
-                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
-                _loginPassword = string.Empty;
-                Navigation.NavigateTo("/");
-            }
-        }
-        finally { _isSubmitting = false; }
-    }
-
-    private async Task ExecuteRegisterAsync()
-    {
-        _isSubmitting = true;
-        try
-        {
-            var res = await UserService.RegisterAsync(new RegisterUserRequestDto(_regUsername.Trim(), _regEmail.Trim(), _regPassword));
-            _feedbackSuccess = res.Success;
-            _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null && res.AuthToken is not null)
-            {
-                Session.SetSession(res.Profile, res.AuthToken);
-                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
-                _regUsername = string.Empty;
-                _regEmail = string.Empty;
-                _regPassword = string.Empty;
-                Navigation.NavigateTo("/");
-            }
-        }
-        finally { _isSubmitting = false; }
-    }
-
     private async Task LogoutAsync()
     {
         Session.ClearSession();
         await LocalStorage.DeleteAsync("bioma_session");
-        _feedbackSuccess = true;
-        _feedbackMessage = "Vous êtes déconnecté.";
+        Navigation.NavigateTo("/connexion", replace: true);
     }
 
     private async Task SelectEmblemAvatarAsync(string emblemDataUri)

@@ -398,7 +398,8 @@ public static class BiomaDbSeeder
 
     private static async Task EnsureDefaultHotspotsAsync(BiomaDbContext db)
     {
-        if (await db.Hotspots.AnyAsync()) return;
+        var existingIds = await db.Hotspots.Select(h => h.Id).ToListAsync();
+        var existingSet = existingIds.ToHashSet();
 
         var presets = new (Guid Id, string Name, string Region, double Lat, double Lon, BiomeType Biome, Season Season, int Density)[]
         {
@@ -418,6 +419,7 @@ public static class BiomaDbSeeder
 
         foreach (var h in presets)
         {
+            if (existingSet.Contains(h.Id)) continue;
             db.Hotspots.Add(new BiodiversityHotspot
             {
                 Id = h.Id,

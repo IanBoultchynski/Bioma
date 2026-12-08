@@ -102,6 +102,23 @@ public interface ILaboratoryService
 /// </summary>
 public interface IAuctionMarketService
 {
+    /// <summary>US-47 &amp; US-49 : annonces ouvertes, mes ventes, mes enchères et historique, avec prix et date de fin (clôture les ventes terminées au passage).</summary>
+    Task<AuctionMarketDto> GetMarketAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-48 : cartes que le joueur peut mettre en vente (doublons et hybrides disponibles).</summary>
+    Task<List<AuctionCardDto>> GetSellableCardsAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-48 : mettre une carte aux enchères avec un prix de départ et une durée.</summary>
+    Task<AuctionActionResultDto> CreateListingAsync(Guid playerId, Guid playerCardId, int startingPrice, int durationMinutes, CancellationToken ct = default);
+
+    /// <summary>US-48 : annuler sa vente tant que personne n'a enchéri.</summary>
+    Task<AuctionActionResultDto> CancelListingAsync(Guid playerId, Guid listingId, CancellationToken ct = default);
+
+    /// <summary>US-50 &amp; US-51 : surenchérir (crédits mis de côté) et rembourser immédiatement le précédent meilleur enchérisseur.</summary>
+    Task<AuctionActionResultDto> PlaceBidAsync(Guid playerId, Guid listingId, int amount, CancellationToken ct = default);
+
+    /// <summary>Clôture les ventes terminées : carte au gagnant et crédits au vendeur, ou retour de la carte au vendeur.</summary>
+    Task<int> SettleExpiredAsync(CancellationToken ct = default);
 }
 
 /// <summary>

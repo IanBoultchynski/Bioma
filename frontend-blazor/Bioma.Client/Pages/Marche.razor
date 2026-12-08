@@ -1,0 +1,535 @@
+@page "/marche"
+@implements IDisposable
+@using Bioma.Domain.Enums
+@using Bioma.Infrastructure.Services
+@inject IAuctionMarketService MarketService
+@inject IUserProfileService UserService
+@inject UserSessionState Session
+
+@*
+    Épique 8 : Marché aux Enchères
+    - US-47 : hôtel des ventes (annonces ouvertes, mes ventes, mes enchères, historique)
+    - US-48 : mise en vente des doublons et des hybrides
+    - US-49 : prix et temps restant actualisés en direct (compte à rebours chaque seconde, données toutes les 5 secondes)
+    - US-50 : surenchère
+    - US-51 : remboursement immédiat quand on est dépassé
+*@
+
+<div class="bioma-page-header">
+    <div>
+        <h1 class="bioma-title">Marché aux enchères</h1>
+        <p class="bioma-subtitle">
+            Vendez vos doublons et vos hybrides, et enchérissez sur les cartes des autres explorateurs.
+        </p>
+    </div>
+
+    @if (_market is not null)
+    {
+        <div class="bioma-stat-counter">
+            <span class="bioma-stat-number">@_market.PlayerCurrency.ToString("N0")</span>
+            <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.3;">
+                <div>crédits disponibles</div>
+                <div style="color: var(--figma-gold); font-size: 0.68rem;">hors enchères en cours</div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_feedback))
+{
+    <div style="margin-bottom: 1.25rem; padding: 0.7rem 1rem; border-radius: 8px; background: @(_feedbackSuccess ? "rgba(46, 158, 91, 0.22)" : "rgba(220, 75, 75, 0.22)"); border: 1px solid @(_feedbackSuccess ? "rgba(72, 187, 120, 0.55)" : "rgba(239, 68, 68, 0.55)"); display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem;">
+        <span>@_feedback</span>
+        <button type="button" @onclick="() => _feedback = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
+    </div>
+}
+
+@if (_market is null)
+{
+    <p style="color: var(--figma-text-muted);">Chargement du marché…</p>
+}
+else
+{
+    <div class="market-grid">
+        <!-- COLONNE GAUCHE : vendre, mes ventes, mes enchères -->
+        <div class="market-side">
+            <!-- US-48 : mise en vente -->
+            <section class="bioma-panel">
+                <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                    <h2 class="figma-section-title">Mettre une carte en vente</h2>
+                </div>
+
+                @if (!_sellPanelOpen)
+                {
+                    <p class="social-meta" style="margin-bottom: 0.75rem;">
+                        Seuls vos doublons et vos hybrides peuvent être vendus : vous gardez toujours au moins un exemplaire de chaque espèce.
+                    </p>
+                    <button type="button" class="btn-sand" style="width: auto;" disabled="@_busy" @onclick="OpenSellPanelAsync">
+                        <span>Choisir une carte</span>
+                    </button>
+                }
+                else
+                {
+                    @if (_sellableCards.Count == 0)
+                    {
+                        <p class="social-empty" style="margin-bottom: 0.75rem;">Vous n'avez aucun doublon ni hybride disponible pour le moment.</p>
+                    }
+                    else
+                    {
+                        <div class="social-card-picker">
+                            @foreach (var card in _sellableCards)
+                            {
+                                <button type="button"
+                                        class="social-card @(card.PlayerCardId == _selectedCardId ? "selected" : "")"
+                                        @onclick="() => _selectedCardId = card.PlayerCardId">
+                                    <img src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
+                                    <span class="social-card-name" title="@card.CommonName">@card.CommonName</span>
+                                    <span class="rarity-badge @PolaroidPrint.RarityCssFromString(card.RarityLabel)">@(card.IsHybrid ? "Hybride" : card.RarityLabel)</span>
+                                </button>
+                            }
+                        </div>
+
+                        <div class="market-form-row">
+                            <label class="market-label">
+                                Prix de départ
+                                <input type="number"
+                                       class="bioma-input"
+                                       min="@AuctionMarketService.MinStartingPrice"
+                                       max="@AuctionMarketService.MaxStartingPrice"
+                                       step="5"
+                                       @bind="_startingPrice" />
+                            </label>
+                            <label class="market-label">
+                                Durée
+                                <select class="bioma-input" @bind="_durationMinutes">
+                                    @foreach (var minutes in AuctionMarketService.AllowedDurationsMinutes)
+                                    {
+                                        <option value="@minutes">@DurationLabel(minutes)</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+                    }
+
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <button type="button" class="btn-sand" style="width: auto;"
+                                disabled="@(_busy || _selectedCardId is null)"
+                                @onclick="CreateListingAsync">
+                            <span>Mettre en vente</span>
+                        </button>
+                        <button type="button" class="btn-outline" style="width: auto;" @onclick="CloseSellPanel">
+                            <span>Annuler</span>
+                        </button>
+                    </div>
+                }
+            </section>
+
+            <!-- Mes ventes en cours -->
+            <section class="bioma-panel">
+                <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                    <h2 class="figma-section-title">Mes ventes (@_market.MyListings.Count)</h2>
+                </div>
+                @if (_market.MyListings.Count == 0)
+                {
+                    <p class="social-empty">Aucune carte en vente.</p>
+                }
+                @foreach (var listing in _market.MyListings)
+                {
+                    <div class="social-row">
+                        <div class="market-row-main">
+                            @MiniCard(listing.Card)
+                            <div class="social-meta">
+                                @(listing.BidCount == 0
+                                    ? $"Aucune enchère · départ {listing.StartingPrice:N0} cr."
+                                    : $"{listing.CurrentPrice:N0} cr. · {listing.BidCount} enchère(s) · {listing.HighestBidderUsername} en tête")
+                            </div>
+                        </div>
+                        <div class="social-actions">
+                            <span class="market-timer @TimerCss(listing.EndsAt)">@RemainingLabel(listing.EndsAt)</span>
+                            @if (listing.BidCount == 0)
+                            {
+                                <button type="button" class="btn-outline social-btn" disabled="@_busy"
+                                        @onclick="() => RunAsync(id => MarketService.CancelListingAsync(id, listing.Id))">
+                                    <span>Retirer</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
+
+            <!-- Mes enchères en cours -->
+            <section class="bioma-panel">
+                <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                    <h2 class="figma-section-title">Mes enchères (@_market.MyBids.Count)</h2>
+                </div>
+                @if (_market.MyBids.Count == 0)
+                {
+                    <p class="social-empty">Vous n'avez enchéri sur aucune vente en cours.</p>
+                }
+                @foreach (var listing in _market.MyBids)
+                {
+                    <div class="social-row">
+                        <div class="market-row-main">
+                            @MiniCard(listing.Card)
+                            <div class="social-meta">@listing.CurrentPrice.ToString("N0") cr. · vendu par @listing.SellerUsername</div>
+                        </div>
+                        <div class="social-actions">
+                            <span class="market-timer @TimerCss(listing.EndsAt)">@RemainingLabel(listing.EndsAt)</span>
+                            @if (listing.IsHighestBidderMe)
+                            {
+                                <span class="social-status accepte">En tête</span>
+                            }
+                            else
+                            {
+                                <span class="social-status refuse" title="Vos crédits vous ont été rendus">Dépassé · remboursé</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <!-- COLONNE DROITE : hôtel des ventes (US-47, US-49, US-50) -->
+        <section class="bioma-panel">
+            <div class="figma-section-header" style="margin-bottom: 0.85rem;">
+                <h2 class="figma-section-title">En vente (@_market.OpenListings.Count)</h2>
+                <span class="social-meta">Actualisé en direct</span>
+            </div>
+
+            @if (_market.OpenListings.Count == 0)
+            {
+                <p class="social-empty">Aucune carte en vente pour le moment. Revenez plus tard ou mettez vos doublons en vente.</p>
+            }
+
+            <div class="market-listings">
+                @foreach (var listing in _market.OpenListings)
+                {
+                    bool ended = listing.EndsAt <= DateTimeOffset.UtcNow;
+
+                    <article class="market-card @(listing.IsHighestBidderMe ? "leading" : "")">
+                        <div class="market-card-photo">
+                            <img src="@listing.Card.ImageUrl" alt="@listing.Card.CommonName" loading="lazy" />
+                            <span class="rarity-badge @PolaroidPrint.RarityCssFromString(listing.Card.RarityLabel)">
+                                @(listing.Card.IsHybrid ? "Hybride" : listing.Card.RarityLabel)
+                            </span>
+                        </div>
+
+                        <div class="market-card-body">
+                            <div class="social-name" title="@listing.Card.CommonName">@listing.Card.CommonName</div>
+                            <div class="social-meta"><em>@listing.Card.ScientificName</em></div>
+                            <div class="social-meta">
+                                Niv. @listing.Card.Level · @listing.Card.Stage · ATK @listing.Card.Attack · DEF @listing.Card.Defense
+                            </div>
+                            <div class="social-meta">Vendu par <strong>@listing.SellerUsername</strong></div>
+
+                            <div class="market-price-row">
+                                <div>
+                                    <div class="market-price">@listing.CurrentPrice.ToString("N0") cr.</div>
+                                    <div class="social-meta">
+                                        @(listing.BidCount == 0 ? "Prix de départ" : $"{listing.BidCount} enchère(s) · {listing.HighestBidderUsername}")
+                                    </div>
+                                </div>
+                                <span class="market-timer @TimerCss(listing.EndsAt)">@RemainingLabel(listing.EndsAt)</span>
+                            </div>
+
+                            @if (listing.IsHighestBidderMe)
+                            {
+                                <div class="social-status accepte" style="display: inline-block;">Vous êtes en tête</div>
+                            }
+                            else if (!ended)
+                            {
+                                <div class="market-bid-row">
+                                    <input type="number"
+                                           class="bioma-input"
+                                           min="@listing.MinimumNextBid"
+                                           step="@AuctionMarketService.MinBidIncrement"
+                                           value="@BidValue(listing)"
+                                           @onchange="e => SetBidValue(listing.Id, e)" />
+                                    <button type="button" class="btn-sand social-btn" disabled="@_busy"
+                                            @onclick="() => PlaceBidAsync(listing)">
+                                        <span>Enchérir</span>
+                                    </button>
+                                </div>
+                                <div class="social-meta">Minimum : @listing.MinimumNextBid.ToString("N0") cr.</div>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        </section>
+    </div>
+
+    <!-- Historique des ventes terminées qui me concernent -->
+    <section class="bioma-panel" style="margin-top: 1.5rem;">
+        <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+            <h2 class="figma-section-title">Historique</h2>
+        </div>
+        @if (_market.History.Count == 0)
+        {
+            <p class="social-empty">Aucune vente terminée pour l'instant.</p>
+        }
+        @foreach (var listing in _market.History)
+        {
+            <div class="social-row">
+                <div class="market-row-main">
+                    @MiniCard(listing.Card)
+                    <div class="social-meta">@HistoryLabel(listing)</div>
+                </div>
+                <span class="social-status @HistoryCss(listing)">@HistoryStatus(listing)</span>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private const int RefreshEverySeconds = 5;
+
+    private AuctionMarketDto? _market;
+    private string? _feedback;
+    private bool _feedbackSuccess;
+    private bool _busy;
+
+    // Mise en vente (US-48)
+    private bool _sellPanelOpen;
+    private List<AuctionCardDto> _sellableCards = new();
+    private Guid? _selectedCardId;
+    private int _startingPrice = 100;
+    private int _durationMinutes = 60;
+
+    // Montant saisi par annonce (US-50)
+    private readonly Dictionary<Guid, int> _bidInputs = new();
+
+    // US-49 : le compte à rebours avance chaque seconde, les données sont relues toutes les 5 secondes
+    private System.Threading.Timer? _timer;
+    private int _ticks;
+    private bool _disposed;
+
+    // Le service garde le même DbContext pendant toute la vie de la page : une seule requête à la fois
+    private readonly SemaphoreSlim _dbLock = new(1, 1);
+
+    private Guid? PlayerId => Session.CurrentProfile?.Id;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _timer = new System.Threading.Timer(_ => OnTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer?.Dispose();
+    }
+
+    private void OnTick()
+    {
+        if (_disposed) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+
+            _ticks++;
+            if (_ticks % RefreshEverySeconds == 0 && !_busy)
+            {
+                try
+                {
+                    await LoadAsync();
+                }
+                catch
+                {
+                    // Base momentanément injoignable : on réessaiera au prochain passage
+                }
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task<T> WithDbAsync<T>(Func<Task<T>> work)
+    {
+        await _dbLock.WaitAsync();
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            _dbLock.Release();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (PlayerId is not Guid id) return;
+
+        int? previousCurrency = _market?.PlayerCurrency;
+        _market = await WithDbAsync(() => MarketService.GetMarketAsync(id));
+
+        // Une vente s'est terminée ou on a été remboursé : on met à jour les crédits affichés dans le menu
+        if (previousCurrency is not null && previousCurrency != _market.PlayerCurrency)
+        {
+            await RefreshSessionAsync(id);
+        }
+    }
+
+    private async Task RefreshSessionAsync(Guid id)
+    {
+        var profile = await UserService.GetProfileWithInventoryAsync(id);
+        if (profile is not null)
+        {
+            Session.SetSession(profile);
+        }
+    }
+
+    private async Task RunAsync(Func<Guid, Task<AuctionActionResultDto>> action)
+    {
+        if (_busy || PlayerId is not Guid id) return;
+        _busy = true;
+
+        try
+        {
+            var result = await WithDbAsync(() => action(id));
+            _feedback = result.Message;
+            _feedbackSuccess = result.Success;
+
+            await LoadAsync();
+            if (result.Success)
+            {
+                await RefreshSessionAsync(id);
+            }
+        }
+        catch (Exception ex)
+        {
+            _feedback = $"Une erreur est survenue : {ex.Message}";
+            _feedbackSuccess = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- US-48
+
+    private async Task OpenSellPanelAsync()
+    {
+        if (_busy || PlayerId is not Guid id) return;
+        _busy = true;
+
+        try
+        {
+            _sellableCards = await WithDbAsync(() => MarketService.GetSellableCardsAsync(id));
+            _selectedCardId = null;
+            _sellPanelOpen = true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void CloseSellPanel()
+    {
+        _sellPanelOpen = false;
+        _selectedCardId = null;
+        _sellableCards = new();
+    }
+
+    private async Task CreateListingAsync()
+    {
+        if (_selectedCardId is not Guid cardId) return;
+
+        int price = _startingPrice;
+        int duration = _durationMinutes;
+        await RunAsync(id => MarketService.CreateListingAsync(id, cardId, price, duration));
+
+        if (_feedbackSuccess)
+        {
+            CloseSellPanel();
+        }
+    }
+
+    // ---------------------------------------------------------------- US-50
+
+    private int BidValue(AuctionListingDto listing)
+    {
+        // Si quelqu'un a enchéri entre-temps, la saisie remonte au nouveau minimum
+        if (!_bidInputs.TryGetValue(listing.Id, out var value) || value < listing.MinimumNextBid)
+        {
+            value = listing.MinimumNextBid;
+            _bidInputs[listing.Id] = value;
+        }
+
+        return value;
+    }
+
+    private void SetBidValue(Guid listingId, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var value))
+        {
+            _bidInputs[listingId] = value;
+        }
+    }
+
+    private async Task PlaceBidAsync(AuctionListingDto listing)
+    {
+        int amount = BidValue(listing);
+        await RunAsync(id => MarketService.PlaceBidAsync(id, listing.Id, amount));
+    }
+
+    // ---------------------------------------------------------------- Affichage
+
+    private static string DurationLabel(int minutes) => minutes switch
+    {
+        < 60 => $"{minutes} minutes (démo)",
+        60 => "1 heure",
+        < 1440 => $"{minutes / 60} heures",
+        _ => $"{minutes / 1440} jour(s)"
+    };
+
+    private static string RemainingLabel(DateTimeOffset endsAt)
+    {
+        var remaining = endsAt - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero) return "Terminée";
+        if (remaining.TotalHours >= 24) return $"{(int)remaining.TotalDays} j {remaining.Hours} h";
+        if (remaining.TotalHours >= 1) return $"{(int)remaining.TotalHours} h {remaining.Minutes:D2} min";
+        return $"{remaining.Minutes:D2}:{remaining.Seconds:D2}";
+    }
+
+    private static string TimerCss(DateTimeOffset endsAt)
+    {
+        var remaining = endsAt - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero) return "ended";
+        return remaining.TotalMinutes < 1 ? "urgent" : string.Empty;
+    }
+
+    private static string HistoryStatus(AuctionListingDto listing) => listing.Status switch
+    {
+        AuctionStatus.Annulee => "Annulée",
+        _ when listing.BidCount == 0 => "Invendue",
+        _ when listing.IsMine => "Vendue",
+        _ => "Gagnée"
+    };
+
+    private static string HistoryCss(AuctionListingDto listing) => listing.Status switch
+    {
+        AuctionStatus.Annulee => "annule",
+        _ when listing.BidCount == 0 => "annule",
+        _ => "accepte"
+    };
+
+    private static string HistoryLabel(AuctionListingDto listing) => listing.Status switch
+    {
+        AuctionStatus.Annulee => "Vente retirée, carte rendue",
+        _ when listing.BidCount == 0 => "Personne n'a enchéri : la carte vous est revenue",
+        _ when listing.IsMine => $"Vendue {listing.CurrentPrice:N0} cr. à {listing.HighestBidderUsername}",
+        _ => $"Achetée {listing.CurrentPrice:N0} cr. à {listing.SellerUsername}"
+    };
+
+    private RenderFragment MiniCard(AuctionCardDto card) =>
+        @<span class="social-mini-card" title="@card.RarityLabel">
+            <img src="@card.ImageUrl" alt="" />
+            <span>@card.CommonName</span>
+        </span>;
+}

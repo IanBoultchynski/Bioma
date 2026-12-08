@@ -30,6 +30,16 @@ builder.Services.AddTransient<ICaptureIrlService, CaptureIrlService>();
 builder.Services.AddTransient<IExpeditionService, ExpeditionService>();
 builder.Services.AddTransient<IBattleService, BattleService>();
 builder.Services.AddTransient<ICheatTestService, CheatTestService>();
+builder.Services.AddTransient<IAuctionMarketService, AuctionMarketService>();
+
+// US-12 & US-64 : complète en arrière-plan les vraies données scientifiques des espèces
+// (description Wikipédia, poids moyen Wikidata, milieu de vie GBIF)
+builder.Services.AddHttpClient<SpeciesScienceEnricher>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaSpeciesScience/1.0 (projet etudiant BUT Informatique)");
+});
+builder.Services.AddHostedService<SpeciesScienceBackgroundService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>

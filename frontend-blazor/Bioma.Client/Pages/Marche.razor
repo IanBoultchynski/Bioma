@@ -480,13 +480,13 @@ else
 
     // ---------------------------------------------------------------- Affichage
 
-    private static string DurationLabel(int minutes) => minutes switch
+    private static string DurationLabel(int minutes)
     {
-        < 60 => $"{minutes} minutes (démo)",
-        60 => "1 heure",
-        < 1440 => $"{minutes / 60} heures",
-        _ => $"{minutes / 1440} jour(s)"
-    };
+        if (minutes < 60) return $"{minutes} minutes (démo)";
+        if (minutes == 60) return "1 heure";
+        if (minutes < 1440) return $"{minutes / 60} heures";
+        return $"{minutes / 1440} jour(s)";
+    }
 
     private static string RemainingLabel(DateTimeOffset endsAt)
     {

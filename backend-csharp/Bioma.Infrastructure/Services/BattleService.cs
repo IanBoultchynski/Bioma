@@ -19,7 +19,7 @@ namespace Bioma.Infrastructure.Services;
 /// </summary>
 public class BattleService : IBattleService
 {
-    public const int MaxTeamSize = 3;
+    public const int MaxTeamSize = 8;
     public const int EloKFactor = 32;
     public const int MinEloRating = 100;
     public const int MaxRounds = 30;
@@ -104,8 +104,7 @@ public class BattleService : IBattleService
         var history = await GetMatchHistoryAsync(playerId, 15, ct);
         var leaderboard = await GetLeaderboardAsync(playerId, 15, ct);
 
-        int total = player.TotalVictories + player.TotalDefeats;
-        double winRate = total > 0 ? Math.Round((double)player.TotalVictories / total * 100.0, 1) : 0.0;
+        double winRate = ProgressionService.ComputeWinRate(player.TotalVictories, player.TotalDefeats);
 
         return new BattleOverviewDto(
             player.Id,
@@ -478,11 +477,10 @@ public class BattleService : IBattleService
             BattleOutcome.Egalite => 25,
             _ => 15
         };
-        int cardXp = outcomeForA == BattleOutcome.Victoire ? 20 : 10;
+        int cardXp = outcomeForA == BattleOutcome.Victoire ? 25 : 10;
 
         playerA.VirtualCurrency += rewardCurrency;
-        playerA.ExperiencePoints += rewardXp;
-        playerA.Level = Math.Max(playerA.Level, 1 + (playerA.ExperiencePoints / 100));
+        ProgressionService.ApplyPlayerExperience(playerA, rewardXp);
 
         foreach (var engagedCard in activeEntitiesA)
         {
@@ -800,27 +798,62 @@ public class BattleService : IBattleService
             new BattleDeckCardDto(
                 Guid.Parse("e0000000-0000-0000-0000-000000000001"),
                 Guid.Parse("e0000000-0000-0000-0000-000000000011"),
-                "Loup gris", "Canis lupus",
-                ScientificSpeciesCatalog.Find("Canis lupus")?.DefaultPhotoUrl ?? string.Empty,
-                nameof(CardRarity.Rare), "Rare", BiomeType.Taiga, Showcase3DService.GetBiomeLabel(BiomeType.Taiga),
-                nameof(LifeStage.Adulte), 2, 62, 54, 66, 45.0, 72, "Or", true),
+                "Rougegorge familier", "Erithacus rubecula",
+                ScientificSpeciesCatalog.Find("Erithacus rubecula")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Commune), "Commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
+                nameof(LifeStage.Adulte), 1, 38, 34, 62, 0.02, 6, "Standard", true),
             new BattleDeckCardDto(
                 Guid.Parse("e0000000-0000-0000-0000-000000000002"),
                 Guid.Parse("e0000000-0000-0000-0000-000000000012"),
-                "Pygargue à tête blanche", "Haliaeetus leucocephalus",
-                ScientificSpeciesCatalog.Find("Haliaeetus leucocephalus")?.DefaultPhotoUrl ?? string.Empty,
-                nameof(CardRarity.PeuCommune), "Peu commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
-                nameof(LifeStage.Adulte), 2, 58, 46, 74, 5.2, 52, "Bronze", true),
+                "Hérisson d'Europe", "Erinaceus europaeus",
+                ScientificSpeciesCatalog.Find("Erinaceus europaeus")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Commune), "Commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
+                nameof(LifeStage.Adulte), 1, 32, 56, 36, 0.95, 14, "Standard", true),
             new BattleDeckCardDto(
                 Guid.Parse("e0000000-0000-0000-0000-000000000003"),
                 Guid.Parse("e0000000-0000-0000-0000-000000000013"),
                 "Renard roux", "Vulpes vulpes",
                 ScientificSpeciesCatalog.Find("Vulpes vulpes")?.DefaultPhotoUrl ?? string.Empty,
-                nameof(CardRarity.Commune), "Commune", BiomeType.ForetTemperee, Showcase3DService.GetBiomeLabel(BiomeType.ForetTemperee),
-                nameof(LifeStage.Juvenile), 1, 44, 38, 58, 7.5, 25, "Standard", true)
+                nameof(CardRarity.Commune), "Commune", BiomeType.Taiga, Showcase3DService.GetBiomeLabel(BiomeType.Taiga),
+                nameof(LifeStage.Juvenile), 1, 48, 38, 60, 7.5, 25, "Standard", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000004"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000014"),
+                "Loutre d'Europe", "Lutra lutra",
+                ScientificSpeciesCatalog.Find("Lutra lutra")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.PeuCommune), "Peu commune", BiomeType.EauDouce, Showcase3DService.GetBiomeLabel(BiomeType.EauDouce),
+                nameof(LifeStage.Adulte), 2, 46, 52, 64, 9.5, 30, "Bronze", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000005"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000015"),
+                "Castor d'Eurasie", "Castor fiber",
+                ScientificSpeciesCatalog.Find("Castor fiber")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.PeuCommune), "Peu commune", BiomeType.EauDouce, Showcase3DService.GetBiomeLabel(BiomeType.EauDouce),
+                nameof(LifeStage.Adulte), 2, 44, 64, 42, 24.0, 22, "Bronze", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000006"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000016"),
+                "Loup gris", "Canis lupus",
+                ScientificSpeciesCatalog.Find("Canis lupus")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Rare), "Rare", BiomeType.Taiga, Showcase3DService.GetBiomeLabel(BiomeType.Taiga),
+                nameof(LifeStage.Adulte), 2, 62, 54, 66, 45.0, 72, "Or", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000007"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000017"),
+                "Lion d'Afrique", "Panthera leo",
+                ScientificSpeciesCatalog.Find("Panthera leo")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Rare), "Rare", BiomeType.Savane, Showcase3DService.GetBiomeLabel(BiomeType.Savane),
+                nameof(LifeStage.Adulte), 2, 76, 58, 62, 190.0, 88, "Or", true),
+            new BattleDeckCardDto(
+                Guid.Parse("e0000000-0000-0000-0000-000000000008"),
+                Guid.Parse("e0000000-0000-0000-0000-000000000018"),
+                "Ours brun", "Ursus arctos",
+                ScientificSpeciesCatalog.Find("Ursus arctos")?.DefaultPhotoUrl ?? string.Empty,
+                nameof(CardRarity.Rare), "Rare", BiomeType.Taiga, Showcase3DService.GetBiomeLabel(BiomeType.Taiga),
+                nameof(LifeStage.Adulte), 2, 74, 72, 48, 260.0, 85, "Or", true)
         };
 
-        return pool.Take(Math.Clamp(count, 1, MaxTeamSize)).ToList();
+        return pool.Take(Math.Clamp(count, 3, MaxTeamSize)).ToList();
     }
 
     private BiomeType PickArenaBiome()
@@ -1128,6 +1161,426 @@ public class BattleService : IBattleService
     }
 
     private static string FormatDelta(int delta) => delta >= 0 ? $"+{delta}" : delta.ToString();
+
+    private static readonly (string Key, string Title, string Description)[] BiomeDuelRules =
+    [
+        ("SPEED_X2",     "Courants Rapides",    "Les animaux rapides (VIT ≥ 55) gagnent +2 Puissance ici."),
+        ("LIGHT_BOOST",  "Futaie Agile",        "Les petits animaux (Coût 1–2) gagnent +3 Puissance ici !"),
+        ("DEFENSE_X2",   "Bastion Naturel",     "Les animaux solides (DEF ≥ 55) gagnent +2 Puissance ici."),
+        ("ATTACK_X2",    "Terre de Chasse",     "Les chasseurs (ATK ≥ 60) gagnent +2 Puissance ici."),
+        ("RARITY_BONUS", "Sanctuaire Rare",     "+2 Puissance pour les espèces Rares, Légendaires et Hybrides."),
+        ("BIOME_PURE",   "Écosystème Pur",      "Les espèces natives de ce biome gagnent +3 Puissance !"),
+        ("UNDERDOG",     "Refuge Urbain",       "Les cartes de Coût 1–2 doublent leur puissance de base ici !"),
+        ("HARMONY",      "Effet de Meute",      "+2 Puissance à chacune de tes cartes si tu en as ≥ 2 ici.")
+    ];
+
+    public static (int Power, string Breakdown) ComputeLaneCardPower(
+        BattleDeckCardDto card,
+        BiomeType laneBiome,
+        string ruleKey)
+    {
+        double basePower = card.CurrentAttack + card.CurrentDefense + card.CurrentSpeed + (card.Level * 3);
+        if (string.Equals(card.Stage, nameof(LifeStage.Adulte), StringComparison.OrdinalIgnoreCase))
+        {
+            basePower *= 1.12;
+        }
+
+        var (biomeMult, _) = GetBiomeAffinity(card.Biome, laneBiome);
+        bool isHybrid = string.Equals(card.Rarity, nameof(CardRarity.Hybride), StringComparison.OrdinalIgnoreCase);
+        if (isHybrid && biomeMult < 1.0)
+        {
+            biomeMult = 1.0;
+        }
+        if (ruleKey == "BIOME_PURE" && card.Biome == laneBiome)
+        {
+            biomeMult = 1.50;
+        }
+
+        double total = basePower * biomeMult;
+        var notes = new List<string>();
+        if (biomeMult > 1.05) notes.Add($"Biome +{(int)Math.Round((biomeMult - 1.0) * 100)}%");
+        else if (biomeMult < 0.95) notes.Add($"Hostile {(int)Math.Round((biomeMult - 1.0) * 100)}%");
+
+        switch (ruleKey)
+        {
+            case "SPEED_X2":
+                total += card.CurrentSpeed;
+                notes.Add($"VIT×2 (+{card.CurrentSpeed})");
+                break;
+            case "LIGHT_BOOST":
+                if (card.WeightKg < 20.0)
+                {
+                    total += 45;
+                    notes.Add("Léger +45");
+                }
+                break;
+            case "DEFENSE_X2":
+                total += card.CurrentDefense;
+                notes.Add($"DEF×2 (+{card.CurrentDefense})");
+                break;
+            case "ATTACK_X2":
+                total += card.CurrentAttack;
+                notes.Add($"ATK×2 (+{card.CurrentAttack})");
+                break;
+            case "RARITY_BONUS":
+                int rBonus = card.Rarity.ToLowerInvariant() switch
+                {
+                    "legendaire" or "hybride" => 40,
+                    "rare" => 25,
+                    "peucommune" => 10,
+                    _ => 0
+                };
+                if (rBonus > 0)
+                {
+                    total += rBonus;
+                    notes.Add($"Rareté +{rBonus}");
+                }
+                break;
+            case "UNDERDOG":
+                if (card.WeightKg < 10.0 || string.Equals(card.Stage, nameof(LifeStage.Juvenile), StringComparison.OrdinalIgnoreCase))
+                {
+                    total += 35;
+                    notes.Add("Outsider +35");
+                }
+                break;
+            case "HARMONY":
+                int lvlBonus = card.Level * 6;
+                total += lvlBonus;
+                notes.Add($"Niv. +{lvlBonus}");
+                break;
+        }
+
+        return (Math.Max(10, (int)Math.Round(total)), notes.Count > 0 ? string.Join(" · ", notes) : "Neutre");
+    }
+
+    public async Task<BiomeDuelSetupDto> PrepareBiomeDuelAsync(
+        Guid playerId,
+        Guid? opponentId = null,
+        CancellationToken ct = default)
+    {
+        var player = await _db.Players
+            .AsNoTracking()
+            .Include(p => p.InventoryCards)
+                .ThenInclude(pc => pc.SpeciesCard)
+            .FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+        if (player is null)
+        {
+            return new BiomeDuelSetupDto(false, "Profil joueur introuvable.", Guid.Empty, "", "", 1000, true, new(), new(), new());
+        }
+
+        var playerCards = player.InventoryCards
+            .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+            .OrderByDescending(pc => pc.Level)
+            .ThenByDescending(pc => pc.CurrentAttack + pc.CurrentDefense + pc.CurrentSpeed)
+            .Take(MaxTeamSize)
+            .Select(MapToBattleDeckCard)
+            .ToList();
+
+        if (playerCards.Count == 0)
+        {
+            return new BiomeDuelSetupDto(false, "Équipez au moins 1 carte disponible dans votre Deck Actif (Collection).", Guid.Empty, "", "", 1000, true, new(), new(), new());
+        }
+
+        bool isBot = !opponentId.HasValue || opponentId.Value == Guid.Empty || opponentId.Value == RangerBotId;
+        Guid oppId = RangerBotId;
+        string oppUsername = "Ranger Darwin (IA)";
+        string oppAvatar = UserProfileService.BuildDefaultAvatarSvg("RD");
+        int oppElo = Math.Max(900, player.EloRating - 10);
+        List<BattleDeckCardDto> oppCards;
+
+        if (!isBot)
+        {
+            var opp = await _db.Players
+                .AsNoTracking()
+                .Include(p => p.InventoryCards)
+                    .ThenInclude(pc => pc.SpeciesCard)
+                .FirstOrDefaultAsync(p => p.Id == opponentId!.Value, ct);
+
+            if (opp is not null)
+            {
+                var oppDeck = opp.InventoryCards
+                    .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+                    .OrderByDescending(pc => pc.Level)
+                    .ThenByDescending(pc => pc.CurrentAttack)
+                    .Take(MaxTeamSize)
+                    .Select(MapToBattleDeckCard)
+                    .ToList();
+
+                if (oppDeck.Count > 0)
+                {
+                    oppId = opp.Id;
+                    oppUsername = opp.Username;
+                    oppAvatar = UserProfileService.ResolveAvatarUrl(opp.AvatarUrl, opp.Username);
+                    oppElo = opp.EloRating;
+                    oppCards = oppDeck;
+                }
+                else
+                {
+                    isBot = true;
+                    oppCards = BuildRangerBotCards(playerCards.Count);
+                }
+            }
+            else
+            {
+                isBot = true;
+                oppCards = BuildRangerBotCards(playerCards.Count);
+            }
+        }
+        else
+        {
+            oppCards = BuildRangerBotCards(playerCards.Count);
+        }
+
+        var biomePool = Enum.GetValues<BiomeType>().OrderBy(_ => _rng.Next()).Take(3).ToList();
+        var rulePool = BiomeDuelRules.OrderBy(_ => _rng.Next()).Take(3).ToList();
+        var lanes = new List<BiomeDuelLaneDto>(3);
+        for (int i = 0; i < 3; i++)
+        {
+            lanes.Add(new BiomeDuelLaneDto(
+                i,
+                biomePool[i],
+                Showcase3DService.GetBiomeLabel(biomePool[i]),
+                rulePool[i].Key,
+                rulePool[i].Title,
+                rulePool[i].Description));
+        }
+
+        return new BiomeDuelSetupDto(
+            true,
+            "Duel sur 3 Biomes prêt !",
+            oppId,
+            oppUsername,
+            oppAvatar,
+            oppElo,
+            isBot,
+            lanes,
+            playerCards,
+            oppCards);
+    }
+
+    public async Task<BattleResultDto> ResolveBiomeDuelAsync(
+        ResolveBiomeDuelRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (request.Lanes is null || request.Lanes.Count != 3)
+        {
+            return FailBattle("Les 3 biomes du duel sont requis.");
+        }
+
+        bool isBotBattle = request.IsBot || !request.OpponentId.HasValue || request.OpponentId.Value == Guid.Empty || request.OpponentId.Value == RangerBotId;
+        await using var tx = isBotBattle
+            ? await PlayerTransactions.BeginAsync(_db, request.PlayerId, ct)
+            : await PlayerTransactions.BeginPairAsync(_db, request.PlayerId, request.OpponentId!.Value, ct);
+
+        var playerA = await _db.Players
+            .Include(p => p.InventoryCards)
+                .ThenInclude(pc => pc.SpeciesCard)
+            .FirstOrDefaultAsync(p => p.Id == request.PlayerId, ct);
+
+        if (playerA is null) return FailBattle("Profil joueur introuvable.");
+
+        var now = _clock.GetUtcNow();
+        var activeEntitiesA = playerA.InventoryCards
+            .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+            .Take(MaxTeamSize)
+            .ToList();
+
+        if (activeEntitiesA.Count == 0) return FailBattle("Aucune carte disponible dans votre Deck Actif.");
+
+        var cardsA = activeEntitiesA.Select(MapToBattleDeckCard).ToList();
+        var cardsAById = cardsA.ToDictionary(c => c.PlayerCardId);
+
+        PlayerProfile? playerB = null;
+        string oppUsername = "Ranger Darwin (IA)";
+        string oppAvatar = UserProfileService.BuildDefaultAvatarSvg("RD");
+        int eloBBefore = Math.Max(900, playerA.EloRating - 10);
+        List<BattleDeckCardDto> cardsB;
+
+        if (!isBotBattle)
+        {
+            playerB = await _db.Players
+                .Include(p => p.InventoryCards)
+                    .ThenInclude(pc => pc.SpeciesCard)
+                .FirstOrDefaultAsync(p => p.Id == request.OpponentId!.Value, ct);
+
+            if (playerB is not null)
+            {
+                oppUsername = playerB.Username;
+                oppAvatar = UserProfileService.ResolveAvatarUrl(playerB.AvatarUrl, playerB.Username);
+                eloBBefore = playerB.EloRating;
+                cardsB = playerB.InventoryCards
+                    .Where(pc => pc.IsInActiveDeck && pc.State == CardState.Disponible)
+                    .Take(MaxTeamSize)
+                    .Select(MapToBattleDeckCard)
+                    .ToList();
+            }
+            else
+            {
+                cardsB = request.BotOpponentCards ?? BuildRangerBotCards(cardsA.Count);
+            }
+        }
+        else
+        {
+            cardsB = request.BotOpponentCards ?? BuildRangerBotCards(cardsA.Count);
+        }
+
+        var cardsBById = cardsB.ToDictionary(c => c.PlayerCardId);
+
+        var eval = BiomaSnapEngine.EvaluateBoard(
+            request.Lanes,
+            request.PlayerPlacements,
+            request.OpponentPlacements,
+            cardsAById,
+            cardsBById);
+
+        var lanePowerA = eval.PlayerLanePower;
+        var lanePowerB = eval.OpponentLanePower;
+        var rounds = new List<BattleRoundLogDto>();
+
+        for (int laneIdx = 0; laneIdx < 3; laneIdx++)
+        {
+            var lane = request.Lanes[laneIdx];
+            foreach (var c in eval.PlayerLaneCards[laneIdx])
+            {
+                rounds.Add(new BattleRoundLogDto(
+                    c.TurnPlayed, "A", c.CommonName, lane.BiomeLabel,
+                    $"Pose sur {lane.BiomeLabel} ({c.EffectBadge})",
+                    c.EffectivePower, lanePowerA[laneIdx], false, c.EnergyCost <= 2, false,
+                    $"Tour {c.TurnPlayed} · {c.CommonName} (Coût {c.EnergyCost}) sur {lane.BiomeLabel} → {c.EffectivePower} pts ({c.Breakdown})."));
+            }
+            foreach (var c in eval.OpponentLaneCards[laneIdx])
+            {
+                rounds.Add(new BattleRoundLogDto(
+                    c.TurnPlayed, "B", c.CommonName, lane.BiomeLabel,
+                    $"Pose adverse ({c.EffectBadge})",
+                    c.EffectivePower, lanePowerB[laneIdx], false, c.EnergyCost <= 2, false,
+                    $"Tour {c.TurnPlayed} · {oppUsername} pose {c.CommonName} (Coût {c.EnergyCost}) sur {lane.BiomeLabel} → {c.EffectivePower} pts ({c.Breakdown})."));
+            }
+        }
+        rounds = rounds.OrderBy(r => r.RoundNumber).ToList();
+
+        int lanesWonA = eval.PlayerLanesWon;
+        int lanesWonB = eval.OpponentLanesWon;
+        int totalPowerA = eval.PlayerTotalPower;
+        int totalPowerB = eval.OpponentTotalPower;
+
+        BattleOutcome outcomeForA;
+        if (lanesWonA > lanesWonB) outcomeForA = BattleOutcome.Victoire;
+        else if (lanesWonB > lanesWonA) outcomeForA = BattleOutcome.Defaite;
+        else if (totalPowerA > totalPowerB) outcomeForA = BattleOutcome.Victoire;
+        else if (totalPowerB > totalPowerA) outcomeForA = BattleOutcome.Defaite;
+        else outcomeForA = BattleOutcome.Egalite;
+
+        int eloABefore = playerA.EloRating;
+        int appliedDeltaA = 0;
+        int appliedDeltaB = 0;
+        int eloAAfter = eloABefore;
+        int eloBAfter = eloBBefore;
+
+        // L'IA (Ranger Darwin) est un mode entraînement : aucun gain ni perte d'Elo !
+        if (!isBotBattle)
+        {
+            var (deltaA, deltaB) = ComputeEloDeltas(eloABefore, eloBBefore, outcomeForA);
+            eloAAfter = Math.Max(MinEloRating, eloABefore + deltaA);
+            eloBAfter = Math.Max(MinEloRating, eloBBefore + deltaB);
+            appliedDeltaA = eloAAfter - eloABefore;
+            appliedDeltaB = eloBAfter - eloBBefore;
+            playerA.EloRating = eloAAfter;
+        }
+        playerA.LastCloudSyncAt = now;
+
+        int rewardCurrency = outcomeForA switch
+        {
+            BattleOutcome.Victoire => 70,
+            BattleOutcome.Egalite => 30,
+            _ => 15
+        };
+        int rewardXp = outcomeForA switch
+        {
+            BattleOutcome.Victoire => 45,
+            BattleOutcome.Egalite => 25,
+            _ => 15
+        };
+        int cardXp = outcomeForA == BattleOutcome.Victoire ? 25 : 10;
+
+        playerA.VirtualCurrency += rewardCurrency;
+        ProgressionService.ApplyPlayerExperience(playerA, rewardXp);
+
+        foreach (var engagedCard in activeEntitiesA)
+        {
+            ProgressionService.ApplyCardExperience(engagedCard, cardXp);
+        }
+
+        if (outcomeForA == BattleOutcome.Victoire)
+        {
+            playerA.TotalVictories++;
+            if (playerB is not null) playerB.TotalDefeats++;
+        }
+        else if (outcomeForA == BattleOutcome.Defaite)
+        {
+            playerA.TotalDefeats++;
+            if (playerB is not null) playerB.TotalVictories++;
+        }
+
+        if (playerB is not null)
+        {
+            playerB.EloRating = eloBAfter;
+            playerB.LastCloudSyncAt = now;
+        }
+
+        var primaryBiome = request.Lanes[0].Biome;
+        string lanesSummary = string.Join(" | ", request.Lanes.Select((l, i) => $"{l.BiomeLabel} ({lanePowerA[i]} vs {lanePowerB[i]})"));
+        string scientificSummary = $"Biomes gagnés : {lanesWonA} à {lanesWonB} (Total {totalPowerA} vs {totalPowerB}) · {lanesSummary}";
+
+        var logPayload = new BattleMatchLogPayload(
+            scientificSummary,
+            cardsA.Select(c => c.CommonName).ToList(),
+            cardsB.Select(c => c.CommonName).ToList(),
+            rounds);
+
+        var match = new BattleMatch
+        {
+            PlayerAId = playerA.Id,
+            PlayerBId = playerB?.Id ?? RangerBotId,
+            ArenaBiome = primaryBiome,
+            OutcomeForPlayerA = outcomeForA,
+            EloDeltaPlayerA = appliedDeltaA,
+            EloDeltaPlayerB = appliedDeltaB,
+            BattleSummaryLog = JsonSerializer.Serialize(logPayload),
+            PlayedAt = now
+        };
+        _db.BattleMatches.Add(match);
+
+        await _db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+
+        var summaryA = new BattleCombatantSummaryDto(
+            "A", playerA.Id, playerA.Username,
+            UserProfileService.ResolveAvatarUrl(playerA.AvatarUrl, playerA.Username),
+            eloABefore, eloAAfter, appliedDeltaA, cardsA, totalPowerA, lanesWonA,
+            cardsA.Count > 0 ? Math.Round(cardsA.Average(c => c.DangerScore), 0) : 0,
+            Math.Round(cardsA.Sum(c => c.WeightKg), 1));
+
+        var summaryB = new BattleCombatantSummaryDto(
+            "B", playerB?.Id ?? RangerBotId, oppUsername, oppAvatar,
+            eloBBefore, eloBAfter, appliedDeltaB, cardsB, totalPowerB, lanesWonB,
+            cardsB.Count > 0 ? Math.Round(cardsB.Average(c => c.DangerScore), 0) : 0,
+            Math.Round(cardsB.Sum(c => c.WeightKg), 1));
+
+        string eloTag = isBotBattle ? "Entraînement IA (0 Elo)" : $"{FormatDelta(appliedDeltaA)} Elo";
+        string message = outcomeForA switch
+        {
+            BattleOutcome.Victoire => $"Victoire {lanesWonA}-{lanesWonB} contre {oppUsername} ! ({eloTag} · +{rewardCurrency} cr. · +{cardXp} XP cartes)",
+            BattleOutcome.Defaite => $"Défaite {lanesWonA}-{lanesWonB} face à {oppUsername}. ({eloTag} · +{rewardCurrency} cr. · +{cardXp} XP cartes)",
+            _ => $"Égalité {lanesWonA}-{lanesWonB} face à {oppUsername}. ({eloTag} · +{rewardCurrency} cr. · +{cardXp} XP cartes)"
+        };
+
+        return new BattleResultDto(
+            true, message, match.Id, primaryBiome, "Duel 3 Biomes",
+            outcomeForA, summaryA, summaryB, rounds, scientificSummary,
+            now, rewardCurrency, cardXp);
+    }
 
     private static BattleResultDto FailBattle(string message) => new(
         false,

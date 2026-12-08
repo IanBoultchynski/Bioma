@@ -628,15 +628,33 @@ SYNONYM_TO_KEY: Dict[str, str] = {
 }
 
 
+def find_catalog_key(label: str, allow_substring: bool = False) -> Optional[str]:
+    """Résout un nom commun ou synonyme vers une clé de TAXONOMY_CATALOG."""
+    clean = (label or "").strip().lower().replace("_", " ")
+    if not clean:
+        return None
+    direct = SYNONYM_TO_KEY.get(clean, clean)
+    if direct in TAXONOMY_CATALOG:
+        return direct
+    if allow_substring:
+        for key in TAXONOMY_CATALOG:
+            if key in clean:
+                return key
+        for syn, target in SYNONYM_TO_KEY.items():
+            if syn in clean and target in TAXONOMY_CATALOG:
+                return target
+    return None
+
+
 def resolve_species_profile(label: str, fallback_biome: str = "ForetTemperee") -> Dict[str, Any]:
     """
     Associe n'importe quel label prédit par TukeCS/animal-classifier (106 entraînés + ~330 zero-shot)
     à une fiche scientifique complète Bioma compatible avec les enums C#.
     """
     clean = (label or "").strip().lower().replace("_", " ")
-    key = SYNONYM_TO_KEY.get(clean, clean)
+    key = find_catalog_key(clean)
 
-    if key in TAXONOMY_CATALOG:
+    if key is not None:
         entry = dict(TAXONOMY_CATALOG[key])
         entry["key"] = key
         return entry

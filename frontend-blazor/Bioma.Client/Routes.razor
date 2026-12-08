@@ -3,4 +3,16 @@
         <RouteView RouteData="routeData" DefaultLayout="typeof(Shared.MainLayout)" />
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
+    <NotFound>
+        <PageTitle>Page introuvable · Bioma</PageTitle>
+        <LayoutView Layout="typeof(Shared.MainLayout)">
+            <section class="bioma-card" style="max-width: 640px; margin: 2.5rem auto; padding: 2rem; text-align: center;">
+                <h1 style="margin-bottom: 0.75rem;">Page introuvable</h1>
+                <p style="color: var(--figma-text-soft); margin-bottom: 1.5rem;">
+                    L'adresse demandée n'existe pas dans Bioma.
+                </p>
+                <a href="/" class="btn-primary">Retour au Refuge</a>
+            </section>
+        </LayoutView>
+    </NotFound>
 </Router>

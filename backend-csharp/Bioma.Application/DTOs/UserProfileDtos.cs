@@ -130,3 +130,20 @@ public record AuthResponseDto(
     string? AuthToken,
     UserProfileDto? Profile
 );
+
+/// <summary>
+/// Un deck nommé composé de 8 emplacements fixes (null = emplacement vide/trou).
+/// </summary>
+public record PlayerDeckSlotDto(
+    int Index,
+    string Name,
+    List<Guid?> CardIds
+);
+
+/// <summary>
+/// État des 8 decks nommables d'un joueur et index du deck actif (0 à 7).
+/// </summary>
+public record PlayerDecksStateDto(
+    int ActiveDeckIndex,
+    List<PlayerDeckSlotDto> Decks
+);

@@ -96,7 +96,8 @@ app.Use(async (context, next) =>
         return;
     }
     bool isPublicVisitorShowcaseRead = action.ControllerName == "Showcase" && HttpMethods.IsGet(context.Request.Method);
-    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues["playerId"] is { } id && Guid.Parse(id.ToString()!) != owner)
+    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues["playerId"] is { } id
+        && (!Guid.TryParse(id.ToString(), out var routePlayerId) || routePlayerId != owner))
     {
         context.Response.StatusCode = 403;
         return;

@@ -197,8 +197,7 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(ianUser);
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -253,8 +252,7 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
 
         var arfaoumoUser = await db.Players
@@ -282,8 +280,7 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(arfaoumoUser);
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -338,8 +335,7 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
     }
 

@@ -28,7 +28,13 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-from .taxonomy_catalog import SYNONYM_TO_KEY, TAXONOMY_CATALOG, deduce_biome_from_coords, resolve_species_profile
+from .taxonomy_catalog import (
+    SYNONYM_TO_KEY,
+    TAXONOMY_CATALOG,
+    deduce_biome_from_coords,
+    find_catalog_key,
+    resolve_species_profile,
+)
 
 HERE = pathlib.Path(__file__).parent
 NAMES_FILE = HERE / "animal_names.txt"
@@ -267,10 +273,33 @@ class BiomaAnimalClassifier:
                 self._backend_mode = "tuke-taxonomy-heuristic"
                 return False
 
+    def encode_text(self, prompts: List[str]):
+        """Encode et normalise L2 une liste de prompts texte via le modèle CLIP actif."""
+        import torch.nn.functional as F
+
+        inputs = self._vision_processor(
+            text=prompts, return_tensors="pt", padding=True, truncation=True
+        ).to(self._device)
+        feats = self._vision_model.get_text_features(**inputs)
+        feats = getattr(feats, "pooler_output", feats)
+        return F.normalize(feats, dim=-1)
+
+    def encode_image_tensor(self, pixel_values):
+        """Encode et normalise L2 un tenseur pixel_values via le modèle CLIP actif (1 seule passe)."""
+        import torch.nn.functional as F
+
+        feats = self._vision_model.get_image_features(pixel_values=pixel_values)
+        feats = getattr(feats, "pooler_output", feats)
+        return F.normalize(feats, dim=-1)
+
+    def encode_image(self, image: Image.Image):
+        """Encode et normalise L2 une image PIL via le modèle CLIP actif."""
+        img_in = self._vision_processor(images=image, return_tensors="pt").to(self._device)
+        return self.encode_image_tensor(img_in["pixel_values"])
+
     def _build_clip_text_cache(self) -> None:
         """Pré-calcule et met en cache les embeddings texte CLIP pour toutes les espèces TukeCS + prompts négatifs."""
         import torch
-        import torch.nn.functional as F
 
         # Combine catalogue Bioma + 106 classes cœur TukeCS (dédoublonnées) pour éviter la dilution excessive du softmax
         core_labels = list(dict.fromkeys(list(TAXONOMY_CATALOG.keys()) + list(TUKE_CORE_ANIMALS)))
@@ -281,28 +310,17 @@ class BiomaAnimalClassifier:
         chunks = []
         with torch.no_grad():
             for i in range(0, len(all_prompts), batch_size):
-                batch_prompts = all_prompts[i : i + batch_size]
-                inputs = self._vision_processor(
-                    text=batch_prompts, return_tensors="pt", padding=True, truncation=True
-                ).to(self._device)
-                feats = self._vision_model.get_text_features(**inputs)
-                feats = getattr(feats, "pooler_output", feats)
-                chunks.append(F.normalize(feats, dim=-1))
+                chunks.append(self.encode_text(all_prompts[i : i + batch_size]))
         self._text_embeds_cache = torch.cat(chunks, dim=0)
 
     def _predict_with_clip(self, image: Image.Image) -> List[Tuple[str, float]]:
         import torch
-        import torch.nn.functional as F
 
         if self._text_embeds_cache is None or not self._clip_labels:
             self._build_clip_text_cache()
 
-        img_in = self._vision_processor(images=image, return_tensors="pt").to(self._device)
         with torch.no_grad():
-            img_feat = self._vision_model.get_image_features(**img_in)
-            img_feat = getattr(img_feat, "pooler_output", img_feat)
-            img_feat = F.normalize(img_feat, dim=-1)
-
+            img_feat = self.encode_image(image)
             logit_scale = self._vision_model.logit_scale.exp().clamp(max=100.0)
             logits = (logit_scale * (img_feat @ self._text_embeds_cache.T))[0]
             probs = logits.softmax(dim=-1).cpu().numpy()
@@ -342,17 +360,9 @@ class BiomaAnimalClassifier:
 
         # Résolution directe par nom dans TAXONOMY_CATALOG, SYNONYM_TO_KEY ou animal_names.txt (430+ espèces)
         if clean_hint:
-            if clean_hint in TAXONOMY_CATALOG:
-                return [(clean_hint, 0.89), ("wolf", 0.06), ("deer", 0.03)]
-            if clean_hint in SYNONYM_TO_KEY:
-                target = SYNONYM_TO_KEY[clean_hint]
-                return [(target, 0.88), ("fox", 0.07), ("deer", 0.03)]
-            for key in TAXONOMY_CATALOG:
-                if key in clean_hint:
-                    return [(key, 0.87), ("fox", 0.07), ("owl", 0.03)]
-            for syn, target in SYNONYM_TO_KEY.items():
-                if syn in clean_hint:
-                    return [(target, 0.86), ("fox", 0.08), ("owl", 0.03)]
+            matched_key = find_catalog_key(clean_hint, allow_substring=True)
+            if matched_key is not None:
+                return [(matched_key, 0.88), ("fox", 0.07), ("deer", 0.03)]
             # Espèce présente dans animal_names.txt de TukeCS/animal-classifier
             for candidate_name in self.names:
                 if candidate_name == clean_hint or f" {candidate_name}" in f" {clean_hint}":

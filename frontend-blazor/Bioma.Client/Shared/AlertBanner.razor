@@ -1,0 +1,16 @@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="bioma-banner @(Success ? "banner-ok" : "banner-err")" role="status">
+        <span>@Message</span>
+        @if (OnDismiss.HasDelegate)
+        {
+            <button type="button" class="btn-outline" style="padding:2px 10px;" @onclick="OnDismiss">✕</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool Success { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+}

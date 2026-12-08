@@ -1,4 +1,5 @@
 using Bioma.Application.DTOs;
+using Bioma.Application.Interfaces;
 
 namespace Bioma.Client;
 
@@ -28,6 +29,17 @@ public class UserSessionState
             AuthToken = token;
         }
         OnChange?.Invoke();
+    }
+
+    public async Task<UserProfileDto?> RefreshProfileAsync(IUserProfileService userService, CancellationToken ct = default)
+    {
+        if (!IsAuthenticated) return null;
+        var updated = await userService.GetProfileWithInventoryAsync(PlayerId, ct);
+        if (updated is not null)
+        {
+            SetSession(updated, AuthToken);
+        }
+        return updated;
     }
 
     public void ClearSession()

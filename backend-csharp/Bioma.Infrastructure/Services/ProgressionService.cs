@@ -11,7 +11,7 @@ namespace Bioma.Infrastructure.Services;
 public sealed class ProgressionService : IProgressionService
 {
     public const int EvolutionXpThreshold = 100;
-    public const int MaxActiveDeckSize = 3;
+    public const int MaxActiveDeckSize = 8;
     public static readonly TimeSpan DailyCareCooldown = TimeSpan.FromHours(20);
     public static readonly TimeSpan FusionRestDuration = TimeSpan.FromHours(2);
 
@@ -55,5 +55,20 @@ public sealed class ProgressionService : IProgressionService
             return true;
         }
         return false;
+    }
+
+    public static void ApplyPlayerExperience(PlayerProfile player, int xpGain)
+    {
+        if (xpGain <= 0) return;
+        player.ExperiencePoints += xpGain;
+        player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
+    }
+
+    public static double ComputeWinRate(int victories, int defeats)
+    {
+        int totalMatches = victories + defeats;
+        return totalMatches > 0
+            ? Math.Round((double)victories / totalMatches * 100.0, 1)
+            : 0.0;
     }
 }

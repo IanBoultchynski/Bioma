@@ -24,7 +24,6 @@ from .clip_lab_service import (
     compute_dbscan_hotspots,
     fuse_animal_images_with_clip,
     generate_biome_expedition_visual,
-    generate_unique_hybrid_svg_data_uri,
 )
 from .taxonomy_catalog import TAXONOMY_CATALOG, deduce_biome_from_coords
 
@@ -234,7 +233,8 @@ async def fuse_with_clip(request: ClipFusionRequest):
         ) from exc
 
     try:
-        metrics = compute_clip_synergy_and_coherence(
+        metrics = await asyncio.to_thread(
+            compute_clip_synergy_and_coherence,
             species_a_name=request.parent_a_name,
             scientific_a=request.parent_a_scientific,
             biome_a=request.parent_a_biome,

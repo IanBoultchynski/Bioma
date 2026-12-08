@@ -10,20 +10,11 @@
 @inject IUserProfileService UserService
 @inject UserSessionState Session
 
-@*
-    Épique 10 : Batailles 1v1 (US-55 à US-60)
-    - US-55 : Recherche d'adversaire en ligne & matchmaking classé
-    - US-57 : Résolution tactique basée sur le poids, la dangerosité et le biome réel
-    - US-58 : Classement Elo (+ victoire / - défaite) et tableau des joueurs
-    - US-59 : Animation claire de victoire ou de défaite en fin de combat
-    - US-60 : Historique des précédents matchs avec analyse détaillée
-*@
-
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Batailles Tactiques 1v1</h1>
+        <h1 class="bioma-title">Arène</h1>
         <p class="bioma-subtitle">
-            Affrontez des adversaires en ligne : le poids, la dangerosité et le biome réel de chaque espèce décident de l'issue du duel.
+            5 tours de 1 à 5 Énergies, 3 Biomes simultanés : gagnez au moins 2 Biomes sur 3 grâce à vos combos et effets.
         </p>
     </div>
 
@@ -43,30 +34,24 @@
     }
 </div>
 
-@if (!string.IsNullOrWhiteSpace(_feedbackMessage))
-{
-    <div style="margin-bottom: 1.15rem; padding: 0.7rem 1rem; border-radius: 8px; background: @(_feedbackSuccess ? "rgba(46, 158, 91, 0.22)" : "rgba(220, 75, 75, 0.22)"); border: 1px solid @(_feedbackSuccess ? "rgba(72, 187, 120, 0.55)" : "rgba(239, 68, 68, 0.55)"); display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem;">
-        <span>@_feedbackMessage</span>
-        <button type="button" @onclick="() => _feedbackMessage = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
-    </div>
-}
+<AlertBanner Message="@_feedbackMessage" Success="@_feedbackSuccess" OnDismiss="() => _feedbackMessage = null" />
 
 @if (Session.CurrentProfile is null)
 {
     <section class="bioma-panel">
-        <p style="margin-bottom: 1rem;">Connectez-vous pour participer aux batailles 1v1.</p>
+        <p style="margin-bottom: 1rem;">Connectez-vous pour entrer dans l'Arène Bioma Snap.</p>
         <a href="/profil" class="btn-sand" style="width: auto;"><span>Se connecter</span></a>
     </section>
 }
 else if (_overview is null)
 {
-    <p style="color: var(--figma-text-muted);">Chargement de l'arène 1v1…</p>
+    <p style="color: var(--figma-text-muted);">Chargement de l'arène…</p>
 }
 else
 {
-    <div class="pill-tabs" style="margin-bottom: 1.25rem;">
+    <div class="pill-tabs" style="margin-bottom: 1.2rem;">
         <button type="button" class="pill-tab @(_activeTab == TabArena ? "active" : "")" @onclick="() => _activeTab = TabArena">
-            Arène 1v1
+            Arène 3 Biomes
         </button>
         <button type="button" class="pill-tab @(_activeTab == TabHistory ? "active" : "")" @onclick="() => _activeTab = TabHistory">
             Historique (@_overview.History.Count)
@@ -78,473 +63,378 @@ else
 
     @if (_activeTab == TabArena)
     {
-        @if (_isSearching)
+        @if (_duelSetup is not null)
         {
-            <section class="bioma-panel">
-                <div class="battle-searching-box">
-                    <div class="battle-radar"></div>
-                    <h2 style="font-family: var(--font-serif); font-size: 1.6rem; color: var(--figma-cream); margin-bottom: 0.45rem;">
-                        Recherche d'un adversaire en ligne…
-                    </h2>
-                    <p style="font-size: 0.84rem; color: var(--figma-text-soft);">
-                        Analyse des joueurs disponibles autour de @_overview.EloRating Elo et tirage du biome de l'arène.
-                    </p>
-                </div>
-            </section>
-        }
-        else if (_activeBattle is not null && _activeBattle.Success)
-        {
-            <!-- ZONE DE DUEL & ANIMATION DE FIN DE COMBAT (US-57, US-58, US-59) -->
-            <section class="bioma-panel" style="margin-bottom: 1.25rem;">
-                <div class="battle-arena-banner">
-                    <div>
-                        <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--figma-gold);">
-                            Biome de l'arène
-                        </div>
-                        <div style="font-family: var(--font-serif); font-size: 1.45rem; font-weight: 700; color: var(--figma-cream);">
-                            @_activeBattle.ArenaBiomeLabel
+            <!-- PLATEAU INTERACTIF 3 BIOMES · 5 TOURS (STYLE MARVEL SNAP) -->
+            var eval = ComputeLiveEvaluation();
+
+            <section class="bioma-panel snap-hud-panel">
+                <div class="snap-hud-row">
+                    <div class="snap-hud-left">
+                        <span class="snap-turn-pill">Tour @_currentTurn / @BiomaSnapEngine.TotalTurns</span>
+                        <div class="snap-energy-bar" title="Énergie disponible ce tour">
+                            <span class="snap-energy-label">Énergie</span>
+                            @for (int e = 1; e <= _currentTurn; e++)
+                            {
+                                <span class="snap-energy-orb @(e <= RemainingTurnEnergy ? "full" : "spent")">@e</span>
+                            }
+                            <strong style="color: #93C5FD; margin-left: 0.25rem;">@RemainingTurnEnergy / @_currentTurn</strong>
                         </div>
                     </div>
 
-                    <div style="display: flex; align-items: center; gap: 0.6rem;">
-                        @if (!_battleAnimationComplete)
+                    <div class="snap-hud-score">
+                        <span style="color: #68C587;">Toi : <strong>@eval.PlayerLanesWon</strong> biome(s) (@eval.PlayerTotalPower pts)</span>
+                        <span style="color: var(--figma-text-muted);">vs</span>
+                        <span style="color: #FCA5A5;">@_duelSetup.OpponentUsername : <strong>@eval.OpponentLanesWon</strong> biome(s) (@eval.OpponentTotalPower pts)</span>
+                    </div>
+
+                    <div class="snap-hud-actions">
+                        @if (!_matchFinished)
                         {
-                            <button type="button" class="btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.78rem;" @onclick="SkipAnimation">
-                                <span>Passer l'animation</span>
+                            @if (_queuedTurnPlacements.Count > 0)
+                            {
+                                <button type="button" class="btn-outline touch-btn-sm" disabled="@_isResolving" @onclick="ClearQueuedTurnPlacements">
+                                    <span>Annuler le tour</span>
+                                </button>
+                            }
+                            <button type="button" class="btn-sand touch-btn-sm" style="width: auto;" disabled="@_isResolving" @onclick="EndTurnAsync">
+                                <span>@(_isResolving ? "Résolution…" : (_currentTurn >= BiomaSnapEngine.TotalTurns ? "Révélation finale !" : $"Fin du tour {_currentTurn} →"))</span>
                             </button>
                         }
-                        <button type="button" class="btn-sand" style="width: auto; padding: 0.48rem 1rem;" @onclick="ResetBattleView">
-                            <span>Nouveau duel</span>
-                        </button>
+                        else
+                        {
+                            <button type="button" class="btn-sand touch-btn-sm" style="width: auto;" @onclick="StartDuelAsync">
+                                <span>Rejouer</span>
+                            </button>
+                            <button type="button" class="btn-outline touch-btn-sm" @onclick="ExitDuel">
+                                <span>Quitter</span>
+                            </button>
+                        }
                     </div>
                 </div>
 
-                @if (_battleAnimationComplete)
+                @if (!string.IsNullOrWhiteSpace(_turnLogLine))
                 {
-                    string outcomeCss = _activeBattle.Outcome switch
-                    {
-                        BattleOutcome.Victoire => "victory",
-                        BattleOutcome.Defaite => "defeat",
-                        _ => "draw"
-                    };
-                    string outcomeTitle = _activeBattle.Outcome switch
-                    {
-                        BattleOutcome.Victoire => "VICTOIRE TACTIQUE !",
-                        BattleOutcome.Defaite => "DÉFAITE",
-                        _ => "ÉGALITÉ"
-                    };
-                    int delta = _activeBattle.PlayerSide?.EloDelta ?? 0;
-                    string eloClass = delta > 0 ? "up" : delta < 0 ? "down" : "flat";
-                    string eloSign = delta >= 0 ? $"+{delta}" : delta.ToString();
+                    <div class="snap-turn-log">@_turnLogLine</div>
+                }
+            </section>
 
-                    <div class="battle-outcome-banner @outcomeCss" role="status" aria-live="polite">
-                        <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--figma-text-soft); margin-bottom: 0.35rem;">
-                            Issue du duel · @_activeBattle.ArenaBiomeLabel
+            @if (_matchFinished && _finalResult is not null)
+            {
+                string outcomeCss = _finalResult.Outcome switch
+                {
+                    BattleOutcome.Victoire => "victory",
+                    BattleOutcome.Defaite => "defeat",
+                    _ => "draw"
+                };
+                string outcomeTitle = _finalResult.Outcome switch
+                {
+                    BattleOutcome.Victoire => "VICTOIRE STRATÉGIQUE !",
+                    BattleOutcome.Defaite => "DÉFAITE",
+                    _ => "ÉGALITÉ"
+                };
+                int delta = _finalResult.PlayerSide?.EloDelta ?? 0;
+                string eloSign = delta >= 0 ? $"+{delta}" : delta.ToString();
+
+                <div class="battle-outcome-banner @outcomeCss" style="margin-bottom: 1.1rem;" role="status">
+                    <div class="battle-outcome-title">@outcomeTitle (@eval.PlayerLanesWon - @eval.OpponentLanesWon)</div>
+                    <div class="battle-elo-pill">
+                        @(_duelSetup.IsBot ? "Entraînement IA (0 Elo)" : $"Elo {eloSign}") · +@_finalResult.RewardCurrency crédits · +@_finalResult.RewardXp XP par carte du deck
+                    </div>
+                    <div style="font-size: 0.78rem; color: var(--figma-text-soft); margin-top: 0.35rem;">
+                        @_finalResult.ScientificSummary
+                    </div>
+                </div>
+            }
+
+            <!-- LES 3 BIOMES DU PLATEAU -->
+            <div class="snap-lanes-grid">
+                @for (int i = 0; i < 3; i++)
+                {
+                    int laneIdx = i;
+                    var lane = _duelSetup.Lanes[laneIdx];
+                    int pPow = eval.PlayerLanePower[laneIdx];
+                    int oPow = eval.OpponentLanePower[laneIdx];
+                    string leadCss = pPow > oPow ? "lead-player" : (oPow > pPow ? "lead-opp" : "lead-tie");
+                    var oppCardsHere = eval.OpponentLaneCards[laneIdx];
+                    var myCardsHere = eval.PlayerLaneCards[laneIdx];
+                    bool canDropHere = !_matchFinished && _selectedHandCard is not null && myCardsHere.Count < BiomaSnapEngine.MaxCardsPerLane;
+
+                    <div class="snap-lane-col @leadCss @(canDropHere ? "can-drop" : "")"
+                         @onclick="() => TryDeploySelectedToLane(laneIdx)">
+
+                        <!-- Côté Adversaire -->
+                        <div class="snap-lane-side opp">
+                            <div class="snap-side-header">
+                                <span class="snap-side-name">@_duelSetup.OpponentUsername</span>
+                                <span class="snap-power-badge opp">@oPow</span>
+                            </div>
+                            <div class="snap-lane-cards">
+                                @if (oppCardsHere.Count == 0)
+                                {
+                                    <div class="snap-lane-empty">Aucune carte</div>
+                                }
+                                else
+                                {
+                                    @foreach (var c in oppCardsHere)
+                                    {
+                                        <div class="snap-mini-card opp" title="@c.CommonName · @c.Breakdown">
+                                            <img src="@c.ImageUrl" alt="@c.CommonName" />
+                                            <span class="snap-mini-cost">@c.EnergyCost</span>
+                                            <span class="snap-mini-pow @(c.EffectivePower > c.BasePower ? "buffed" : (c.EffectivePower < c.BasePower ? "debuffed" : ""))">@c.EffectivePower</span>
+                                            <div class="snap-mini-name">@c.CommonName</div>
+                                            <div class="snap-mini-fx">@c.EffectBadge</div>
+                                        </div>
+                                    }
+                                }
+                            </div>
                         </div>
-                        <div class="battle-outcome-title">@outcomeTitle</div>
 
-                        <div class="battle-elo-pill @eloClass">
-                            <span>Classement Elo : @_activeBattle.PlayerSide?.EloBefore → @_activeBattle.PlayerSide?.EloAfter (@eloSign)</span>
-                            @if (_activeBattle.RewardCurrency > 0 || _activeBattle.RewardXp > 0)
+                        <!-- Bandeau Biome & Règle écologique -->
+                        <div class="snap-lane-center">
+                            <div class="snap-lane-biome">@lane.BiomeLabel</div>
+                            <div class="snap-lane-rule-title">@lane.RuleTitle</div>
+                            <div class="snap-lane-rule-desc">@lane.RuleDescription</div>
+                            @if (canDropHere && _selectedHandCard is not null)
                             {
-                                <span>· +@_activeBattle.RewardCurrency cr. · +@_activeBattle.RewardXp XP</span>
+                                <div class="snap-drop-cta">+ Poser @_selectedHandCard.CommonName ici</div>
                             }
                         </div>
 
-                        <p style="font-size: 0.84rem; color: var(--figma-text-soft); max-width: 680px; margin: 0.35rem auto 0;">
-                            @_activeBattle.ScientificSummary
-                        </p>
-                    </div>
-                }
-
-                @if (_activeBattle.PlayerSide is not null && _activeBattle.OpponentSide is not null)
-                {
-                    <div class="battle-vs-grid">
-                        <!-- ÉQUIPE JOUEUR -->
-                        <div class="bioma-panel-dark" style="padding: 1rem; border-radius: 10px;">
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
-                                <div style="display: flex; align-items: center; gap: 0.6rem;">
-                                    <img src="@_activeBattle.PlayerSide.AvatarUrl" alt="" style="width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--figma-green-accent);" />
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--figma-cream);">@_activeBattle.PlayerSide.Username (Vous)</div>
-                                        <div style="font-size: 0.72rem; color: var(--figma-text-muted);">@_activeBattle.PlayerSide.EloBefore Elo · Puissance @_activeBattle.PlayerSide.EffectivePower</div>
-                                    </div>
-                                </div>
-                                <span class="battle-tag biome">@_activeBattle.PlayerSide.BiomeMatchesCount bonus biome</span>
-                            </div>
-
-                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
-                                @foreach (var c in _activeBattle.PlayerSide.Cards)
+                        <!-- Côté Joueur -->
+                        <div class="snap-lane-side player">
+                            <div class="snap-lane-cards">
+                                @if (myCardsHere.Count == 0)
                                 {
-                                    var affinity = BattleService.GetBiomeAffinity(c.Biome, _activeBattle.ArenaBiome);
-                                    <div class="battle-card-mini" style="cursor: default;">
-                                        <img src="@c.ImageUrl" alt="@c.CommonName" />
-                                        <div style="flex: 1; min-width: 0;">
-                                            <div style="font-weight: 600; color: var(--figma-text);">@c.CommonName <span style="font-size: 0.7rem; color: var(--figma-text-muted);">Niv.@c.Level</span></div>
-                                            <div style="font-size: 0.7rem; color: var(--figma-text-soft);">
-                                                @c.WeightKg kg · Danger @c.DangerScore/100 · @c.BiomeLabel
-                                            </div>
-                                            <div style="font-size: 0.68rem; color: @(affinity.Multiplier > 1.0 ? "var(--figma-green-accent)" : affinity.Multiplier < 1.0 ? "#FCA5A5" : "var(--figma-text-muted)");">
-                                                @affinity.Label
-                                            </div>
+                                    <div class="snap-lane-empty">Cliquez une carte en main puis ce biome</div>
+                                }
+                                else
+                                {
+                                    @foreach (var c in myCardsHere)
+                                    {
+                                        bool isQueuedThisTurn = _queuedTurnPlacements.Any(q => q.CardId == c.CardId);
+                                        <div class="snap-mini-card player @(isQueuedThisTurn ? "queued" : "")"
+                                             title="@c.CommonName · @c.Breakdown @(isQueuedThisTurn ? "(Cliquer pour annuler)" : "")"
+                                             @onclick:stopPropagation="true"
+                                             @onclick="() => { if (isQueuedThisTurn) UnqueueCard(c.CardId); }">
+                                            <img src="@c.ImageUrl" alt="@c.CommonName" />
+                                            <span class="snap-mini-cost">@c.EnergyCost</span>
+                                            <span class="snap-mini-pow @(c.EffectivePower > c.BasePower ? "buffed" : (c.EffectivePower < c.BasePower ? "debuffed" : ""))">@c.EffectivePower</span>
+                                            <div class="snap-mini-name">@c.CommonName</div>
+                                            <div class="snap-mini-fx">@(isQueuedThisTurn ? "✕ Annuler" : c.EffectBadge)</div>
                                         </div>
-                                    </div>
+                                    }
                                 }
                             </div>
-                        </div>
-
-                        <div class="battle-vs-badge">VS</div>
-
-                        <!-- ÉQUIPE ADVERSAIRE -->
-                        <div class="bioma-panel-dark" style="padding: 1rem; border-radius: 10px;">
-                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
-                                <div style="display: flex; align-items: center; gap: 0.6rem;">
-                                    <img src="@_activeBattle.OpponentSide.AvatarUrl" alt="" style="width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #E57373;" />
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--figma-cream);">@_activeBattle.OpponentSide.Username</div>
-                                        <div style="font-size: 0.72rem; color: var(--figma-text-muted);">@_activeBattle.OpponentSide.EloBefore Elo · Puissance @_activeBattle.OpponentSide.EffectivePower</div>
-                                    </div>
-                                </div>
-                                <span class="battle-tag biome">@_activeBattle.OpponentSide.BiomeMatchesCount bonus biome</span>
-                            </div>
-
-                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
-                                @foreach (var c in _activeBattle.OpponentSide.Cards)
-                                {
-                                    var affinity = BattleService.GetBiomeAffinity(c.Biome, _activeBattle.ArenaBiome);
-                                    <div class="battle-card-mini" style="cursor: default;">
-                                        <img src="@c.ImageUrl" alt="@c.CommonName" />
-                                        <div style="flex: 1; min-width: 0;">
-                                            <div style="font-weight: 600; color: var(--figma-text);">@c.CommonName <span style="font-size: 0.7rem; color: var(--figma-text-muted);">Niv.@c.Level</span></div>
-                                            <div style="font-size: 0.7rem; color: var(--figma-text-soft);">
-                                                @c.WeightKg kg · Danger @c.DangerScore/100 · @c.BiomeLabel
-                                            </div>
-                                            <div style="font-size: 0.68rem; color: @(affinity.Multiplier > 1.0 ? "var(--figma-green-accent)" : affinity.Multiplier < 1.0 ? "#FCA5A5" : "var(--figma-text-muted)");">
-                                                @affinity.Label
-                                            </div>
-                                        </div>
-                                    </div>
-                                }
+                            <div class="snap-side-header">
+                                <span class="snap-side-name">Toi (@myCardsHere.Count / @BiomaSnapEngine.MaxCardsPerLane)</span>
+                                <span class="snap-power-badge player">@pPow</span>
                             </div>
                         </div>
                     </div>
                 }
+            </div>
 
-                <!-- JOURNAL TOUR PAR TOUR -->
-                <div>
-                    <h3 class="figma-section-title" style="margin-bottom: 0.65rem;">
-                        Déroulé du combat (@Math.Min(_visibleRoundsCount, _activeBattle.Rounds.Count) / @_activeBattle.Rounds.Count)
-                    </h3>
-                    <div style="display: flex; flex-direction: column; gap: 0.45rem; max-height: 320px; overflow-y: auto;">
-                        @foreach (var round in _activeBattle.Rounds.Take(_visibleRoundsCount))
+            <!-- MAIN DU JOUEUR -->
+            @if (!_matchFinished)
+            {
+                <section class="bioma-panel snap-hand-panel">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.7rem;">
+                        <div style="font-size: 0.82rem; color: var(--figma-cream); font-weight: 700;">
+                            Ta main (@_playerHand.Count)
+                            <span style="font-weight: 400; color: var(--figma-text-soft); margin-left: 0.5rem;">
+                                · Pioche restante : @_playerDrawPile.Count carte(s)
+                            </span>
+                        </div>
+                        @if (_selectedHandCard is not null)
                         {
-                            <div class="battle-round-row @(round.AttackerSide == "A" ? "side-a" : "side-b")">
-                                <div style="font-size: 0.8rem;">
-                                    <strong style="color: var(--figma-cream);">Tour @round.RoundNumber</strong> · @round.Narrative
-                                </div>
-                                <div style="display: flex; gap: 0.35rem; flex-shrink: 0; flex-wrap: wrap;">
-                                    @if (round.BiomeBonusApplied)
-                                    {
-                                        <span class="battle-tag biome">Biome</span>
-                                    }
-                                    @if (round.WeightAdvantageApplied)
-                                    {
-                                        <span class="battle-tag weight">Poids</span>
-                                    }
-                                    @if (round.DangerCritical)
-                                    {
-                                        <span class="battle-tag crit">Critique</span>
-                                    }
-                                </div>
+                            var selProf = BiomaSnapEngine.GetCardProfile(_selectedHandCard);
+                            <div style="font-size: 0.76rem; color: var(--figma-gold);">
+                                Sélectionné : <strong>@_selectedHandCard.CommonName</strong> — @selProf.EffectDescription
+                            </div>
+                        }
+                        else
+                        {
+                            <div style="font-size: 0.74rem; color: var(--figma-text-muted);">
+                                Sélectionne une carte jouable puis clique sur un des 3 Biomes ci-dessus.
                             </div>
                         }
                     </div>
-                </div>
-            </section>
+
+                    @if (_playerHand.Count == 0)
+                    {
+                        <div style="text-align: center; padding: 1rem; color: var(--figma-text-muted); font-size: 0.82rem;">
+                            Toutes tes cartes en main ont été posées ! Clique sur « Fin du tour ».
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="snap-hand-grid">
+                            @foreach (var card in _playerHand)
+                            {
+                                var prof = BiomaSnapEngine.GetCardProfile(card);
+                                bool canAfford = prof.EnergyCost <= RemainingTurnEnergy;
+                                bool isSelected = _selectedHandCard?.PlayerCardId == card.PlayerCardId;
+
+                                <button type="button"
+                                        class="snap-hand-card @(isSelected ? "selected" : "") @(!canAfford ? "unaffordable" : "")"
+                                        disabled="@(!canAfford || _isResolving)"
+                                        title="@prof.EffectDescription"
+                                        @onclick="() => SelectHandCard(card)">
+                                    <div class="snap-hand-img-wrap">
+                                        <img src="@card.ImageUrl" alt="@card.CommonName" />
+                                        <span class="snap-cost-badge">@prof.EnergyCost</span>
+                                        <span class="snap-pow-badge">@prof.BasePower</span>
+                                    </div>
+                                    <div class="snap-hand-name">@card.CommonName</div>
+                                    <div class="snap-hand-biome">@card.BiomeLabel · @prof.RoleLabel</div>
+                                    <div class="snap-hand-fx">@prof.EffectBadge</div>
+                                </button>
+                            }
+                        </div>
+                    }
+                </section>
+            }
         }
         else
         {
-            <!-- PRÉPARATION DE L'ÉQUIPE & RECHERCHE D'ADVERSAIRE (US-55, US-56, US-57) -->
-            <div class="battle-grid">
-                <!-- COLONNE GAUCHE : MON ÉQUIPE ACTIVE & ARÈNE -->
+            <!-- LOBBY DE PRÉPARATION DU DUEL -->
+            <div class="bioma-split-grid split-equal">
                 <section class="bioma-panel">
-                    <div class="figma-section-header" style="margin-bottom: 0.75rem;">
-                        <h2 class="figma-section-title">Mon équipe du Deck actif (@_overview.ActiveDeck.Count)</h2>
-                        <a href="/profil" style="font-size: 0.76rem; color: var(--figma-gold);">Gérer le deck →</a>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
+                        <h2 class="figma-section-title" style="margin: 0;">
+                            @_activeDeckName (@_overview.ActiveDeck.Count / @ProgressionService.MaxActiveDeckSize)
+                        </h2>
+                        <a href="/collection" class="btn-outline touch-btn-sm" style="text-decoration: none;">
+                            <span>Modifier le Deck</span>
+                        </a>
                     </div>
 
                     @if (_overview.ActiveDeck.Count == 0)
                     {
-                        <div style="padding: 1.25rem; border-radius: 8px; background: rgba(15, 32, 24, 0.7); border: 1px dashed var(--figma-border-strong); text-align: center;">
-                            <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 0.85rem;">
-                                Aucune carte disponible dans votre Deck actif. Équipez jusqu'à @BattleService.MaxTeamSize cartes dans votre Collection pour combattre.
+                        <div class="bioma-panel-dark" style="padding: 1.4rem; text-align: center;">
+                            <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 0.9rem;">
+                                Équipez au moins 1 carte dans votre Collection pour entrer dans l'arène.
                             </p>
-                            <a href="/profil" class="btn-sand" style="width: auto; display: inline-flex;"><span>Composer mon Deck</span></a>
+                            <a href="/collection" class="btn-sand" style="width: auto;"><span>Composer mon Deck</span></a>
                         </div>
                     }
                     else
                     {
-                        <p style="font-size: 0.76rem; color: var(--figma-text-soft); margin-bottom: 0.75rem;">
-                            Sélectionnez jusqu'à @BattleService.MaxTeamSize cartes pour ce duel (cliquez pour choisir ou décocher) :
-                        </p>
-
-                        <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1rem;">
-                            @foreach (var card in _overview.ActiveDeck)
+                        <div class="snap-lobby-deck-grid">
+                            @foreach (var c in _overview.ActiveDeck)
                             {
-                                bool isSelected = _selectedCardIds.Contains(card.PlayerCardId);
-                                <div class="battle-card-mini @(isSelected ? "selected" : "")" @onclick="() => ToggleCardSelection(card.PlayerCardId)">
-                                    <img src="@card.ImageUrl" alt="@card.CommonName" />
-                                    <div style="flex: 1; min-width: 0;">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-                                            <strong style="color: var(--figma-text);">@card.CommonName</strong>
-                                            <span class="battle-tag">@card.RarityLabel · Niv.@card.Level</span>
-                                        </div>
-                                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
-                                            Poids : <strong>@card.WeightKg kg</strong> · Dangerosité : <strong>@card.DangerScore/100</strong> · @card.BiomeLabel
-                                        </div>
-                                        <div style="font-size: 0.68rem; color: var(--figma-text-muted); margin-top: 0.1rem;">
-                                            ATK @card.CurrentAttack · DEF @card.CurrentDefense · VIT @card.CurrentSpeed
-                                        </div>
-                                    </div>
+                                var prof = BiomaSnapEngine.GetCardProfile(c);
+                                <div class="snap-lobby-card" title="@prof.EffectDescription">
+                                    <img src="@c.ImageUrl" alt="@c.CommonName" />
+                                    <span class="snap-mini-cost">@prof.EnergyCost</span>
+                                    <span class="snap-mini-pow">@prof.BasePower</span>
+                                    <div class="snap-mini-name">@c.CommonName</div>
+                                    <div class="snap-mini-fx">@prof.EffectBadge</div>
                                 </div>
                             }
                         </div>
-
-                        <div style="margin-bottom: 1rem;">
-                            <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.3rem;">
-                                Biome de l'arène (influence les bonus réels d'habitat)
-                            </label>
-                            <select class="bioma-input" @bind="_selectedBiomeValue">
-                                <option value="">Aléatoire (recommandé)</option>
-                                @foreach (var b in Enum.GetValues<BiomeType>())
-                                {
-                                    <option value="@b.ToString()">@Showcase3DService.GetBiomeLabel(b)</option>
-                                }
-                            </select>
-                        </div>
-
-                        <button type="button"
-                                class="btn-sand"
-                                style="width: 100%;"
-                                disabled="@(_busy || _selectedCardIds.Count == 0)"
-                                @onclick="() => LaunchBattleAsync(null)">
-                            <span>Matchmaking rapide (adversaire en ligne ou IA) →</span>
-                        </button>
-                    }
-
-                    @if (_overview.EligibleInventoryCards is { Count: > 0 } eligibleAll)
-                    {
-                        <details class="dev-tools" style="margin-top: 0.9rem;" open="@(_overview.ActiveDeck.Count < BattleService.MaxTeamSize)">
-                            <summary>Modifier mon deck actif (@_overview.ActiveDeck.Count / @BattleService.MaxTeamSize · @eligibleAll.Count cartes disponibles)</summary>
-                            <div class="battle-picker-grid">
-                                @foreach (var card in eligibleAll)
-                                {
-                                    bool inDeck = card.IsInActiveDeck;
-                                    bool deckFull = !inDeck && _overview.ActiveDeck.Count >= BattleService.MaxTeamSize;
-                                    <button type="button"
-                                            class="battle-pick-tile @(inDeck ? "is-selected" : "")"
-                                            disabled="@(_busy || deckFull)"
-                                            @onclick="() => ToggleDeckCardAsync(card.PlayerCardId)">
-                                        <img src="@card.ImageUrl" alt="@card.CommonName" />
-                                        <div class="tile-name">@card.CommonName</div>
-                                        <div class="tile-meta">@card.RarityLabel · @card.WeightKg.ToString("0.#")kg · Dng @card.DangerScore</div>
-                                        <span class="tile-badge ico-inline">
-                                            @if (inDeck) { <BiomaIcon Name="check" Size="12" /><span>Équipée</span> }
-                                            else if (deckFull) { <span>Deck plein</span> }
-                                            else { <span>+ Équiper</span> }
-                                        </span>
-                                    </button>
-                                }
-                            </div>
-                        </details>
                     }
                 </section>
 
-                <!-- COLONNE DROITE : RECHERCHE D'ADVERSAIRES EN LIGNE (US-55) -->
                 <section class="bioma-panel">
-                    <div class="figma-section-header" style="margin-bottom: 0.75rem;">
-                        <h2 class="figma-section-title">Adversaires en ligne &amp; classés</h2>
-                        <button type="button" class="btn-outline" style="padding: 0.3rem 0.7rem; font-size: 0.72rem;" @onclick="RefreshOpponentsAsync">
-                            <span>Actualiser</span>
+                    <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Choisir un adversaire</h2>
+
+                    <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1rem;">
+                        <button type="button"
+                                class="snap-opp-btn @(_selectedOpponentId == BattleService.RangerBotId ? "selected" : "")"
+                                @onclick="() => _selectedOpponentId = BattleService.RangerBotId">
+                            <strong>Ranger Darwin (IA Tactique)</strong>
+                            <span class="bioma-currency-pill" style="font-size: 0.7rem;">IA</span>
                         </button>
-                    </div>
 
-                    <div style="margin-bottom: 0.85rem;">
-                        <input type="text"
-                               class="bioma-input"
-                               placeholder="Rechercher un adversaire par pseudo…"
-                               value="@_opponentQuery"
-                               @oninput="OnOpponentQueryChangedAsync" />
-                    </div>
-
-                    @if (_opponents.Count == 0)
-                    {
-                        <p style="font-size: 0.82rem; color: var(--figma-text-muted); padding: 1rem 0;">
-                            Aucun adversaire trouvé avec un deck actif prêt.
-                        </p>
-                    }
-                    else
-                    {
-                        <div style="display: flex; flex-direction: column; gap: 0.6rem;">
-                            @foreach (var opp in _opponents)
-                            {
-                                <div class="battle-card-mini" style="cursor: default; justify-content: space-between;">
-                                    <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0;">
-                                        <img src="@opp.AvatarUrl" alt="@opp.Username" style="border-radius: 50%; width: 42px; height: 42px;" />
-                                        <div style="min-width: 0;">
-                                            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
-                                                <strong style="color: var(--figma-text);">@opp.Username</strong>
-                                                @if (opp.IsBot)
-                                                {
-                                                    <span class="battle-tag weight">IA d'entraînement</span>
-                                                }
-                                                else if (opp.IsOnline)
-                                                {
-                                                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; color: var(--figma-green-accent); font-weight: 600;">
-                                                        <span class="battle-online-dot"></span> En ligne
-                                                    </span>
-                                                }
-                                                @if (opp.IsFriend)
-                                                {
-                                                    <span class="battle-tag biome">Ami</span>
-                                                }
-                                            </div>
-                                            <div style="font-size: 0.72rem; color: var(--figma-text-soft);">
-                                                <strong>@opp.EloRating Elo</strong> · Niv.@opp.Level · @opp.TotalVictories V / @opp.TotalDefeats D
-                                            </div>
-                                            <div style="font-size: 0.68rem; color: var(--figma-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                                Deck (@opp.ActiveDeckCount) : @string.Join(", ", opp.ActiveDeckPreviewNames)
-                                            </div>
-                                        </div>
+                        @foreach (var opp in _overview.OnlineOpponents.Where(o => !o.IsBot).Take(6))
+                        {
+                            <button type="button"
+                                    class="snap-opp-btn @(_selectedOpponentId == opp.PlayerId ? "selected" : "")"
+                                    disabled="@(!opp.IsOnline)"
+                                    style="@(!opp.IsOnline ? "opacity: 0.45; cursor: not-allowed;" : "")"
+                                    title="@(opp.IsOnline ? $"Défier {opp.Username}" : $"{opp.Username} est hors ligne")"
+                                    @onclick="() => { if (opp.IsOnline) _selectedOpponentId = opp.PlayerId; }">
+                                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                                    <img src="@opp.AvatarUrl" alt="@opp.Username" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover;" />
+                                    <div style="text-align: left;">
+                                        <strong>@opp.Username</strong>
+                                        <div style="font-size: 0.72rem; color: var(--figma-text-soft);">@opp.EloRating Elo · @opp.ActiveDeckCount carte(s)</div>
                                     </div>
-
-                                    <button type="button"
-                                            class="btn-outline"
-                                            style="padding: 0.42rem 0.85rem; font-size: 0.76rem; white-space: nowrap;"
-                                            disabled="@(_busy || _overview.ActiveDeck.Count == 0 || _selectedCardIds.Count == 0)"
-                                            @onclick="() => LaunchBattleAsync(opp.PlayerId)">
-                                        <span>Défier →</span>
-                                    </button>
                                 </div>
-                            }
-                        </div>
-                    }
+                                <span style="font-size: 0.7rem; color: @(opp.IsOnline ? "#68C587" : "var(--figma-text-muted)");">
+                                    @(opp.IsOnline ? "En ligne" : "Hors ligne")
+                                </span>
+                            </button>
+                        }
+                    </div>
+
+                    <button type="button"
+                            class="btn-sand touch-btn"
+                            style="width: 100%;"
+                            disabled="@(_overview.ActiveDeck.Count == 0 || _isStarting)"
+                            @onclick="StartDuelAsync">
+                        <span>@(_isStarting ? "Préparation des 3 Biomes…" : "Lancer le Duel (5 Tours · 3 Biomes)")</span>
+                    </button>
+
+                    <div style="margin-top: 0.85rem; font-size: 0.74rem; color: var(--figma-text-muted); line-height: 1.5;">
+                        <strong>Règles rapides :</strong> 5 tours (1→5 Énergies) · 4 cartes en main + 1 pioche par tour ·
+                        Les petits animaux (Coût 1–2) boostent vos alliés ou piègent les gros prédateurs (Coût ≥ 4) !
+                        Récompense : <strong>+25 XP</strong> / carte en cas de victoire (<strong>+10 XP</strong> sinon).
+                    </div>
                 </section>
             </div>
         }
     }
     else if (_activeTab == TabHistory)
     {
-        <!-- HISTORIQUE DES MATCHS (US-60) -->
         <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Historique de mes matchs</h2>
-
+            <h2 class="figma-section-title" style="margin-bottom: 0.9rem;">Historique des duels</h2>
             @if (_overview.History.Count == 0)
             {
-                <p style="font-size: 0.84rem; color: var(--figma-text-muted);">
-                    Vous n'avez encore disputé aucune bataille 1v1. Lancez un duel depuis l'onglet Arène 1v1 !
-                </p>
+                <p style="color: var(--figma-text-muted); font-size: 0.84rem;">Aucun duel joué pour le moment.</p>
             }
             else
             {
-                <div style="display: flex; flex-direction: column; gap: 0.7rem;">
-                    @foreach (var item in _overview.History)
-                    {
-                        bool expanded = _expandedMatchId == item.MatchId;
-                        string outcomeBadge = item.Outcome switch
-                        {
-                            BattleOutcome.Victoire => "Victoire",
-                            BattleOutcome.Defaite => "Défaite",
-                            _ => "Égalité"
-                        };
-                        string outcomeColor = item.Outcome switch
-                        {
-                            BattleOutcome.Victoire => "var(--figma-green-accent)",
-                            BattleOutcome.Defaite => "#F87171",
-                            _ => "var(--figma-cream)"
-                        };
-                        string deltaText = item.EloDelta >= 0 ? $"+{item.EloDelta} Elo" : $"{item.EloDelta} Elo";
-
-                        <div style="border: 1px solid var(--figma-border); border-radius: 10px; padding: 0.85rem 1rem; background: rgba(15, 32, 24, 0.7);">
-                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
-                                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                                    <img src="@item.OpponentAvatarUrl" alt="" style="width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--figma-border-strong);" />
-                                    <div>
-                                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                                            <strong style="color: @outcomeColor;">@outcomeBadge</strong>
-                                            <span>contre <strong>@item.OpponentUsername</strong></span>
-                                            <span class="battle-tag">@deltaText</span>
-                                        </div>
-                                        <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
-                                            @item.PlayedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · Arène : @item.ArenaBiomeLabel
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <button type="button" class="btn-outline" style="padding: 0.35rem 0.75rem; font-size: 0.74rem;" @onclick="() => ToggleMatchDetails(item.MatchId)">
-                                    <span>@(expanded ? "Masquer l'analyse" : "Analyser le match")</span>
-                                </button>
-                            </div>
-
-                            @if (expanded)
-                            {
-                                <div style="margin-top: 0.85rem; padding-top: 0.8rem; border-top: 1px solid var(--figma-border);">
-                                    <p style="font-size: 0.78rem; color: var(--figma-cream); margin-bottom: 0.55rem;">
-                                        @item.ScientificSummary
-                                    </p>
-                                    <div style="font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.65rem;">
-                                        <strong>Votre équipe :</strong> @string.Join(", ", item.PlayerCardNames)
-                                        <span style="margin: 0 0.5rem;">vs</span>
-                                        <strong>Adversaire :</strong> @string.Join(", ", item.OpponentCardNames)
-                                    </div>
-                                    <div style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 220px; overflow-y: auto;">
-                                        @foreach (var r in item.Rounds)
-                                        {
-                                            <div class="battle-round-row @(r.AttackerSide == "A" ? "side-a" : "side-b")" style="padding: 0.45rem 0.7rem;">
-                                                <span style="font-size: 0.74rem;"><strong>Tour @r.RoundNumber</strong> · @r.Narrative</span>
-                                                <span class="battle-tag">@r.ActionLabel</span>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                </div>
-            }
-        </section>
-    }
-    else if (_activeTab == TabLeaderboard)
-    {
-        <!-- CLASSEMENT ELO (US-58) -->
-        <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Classement Elo mondial</h2>
-
-            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-                @foreach (var row in _overview.Leaderboard)
+                @foreach (var h in _overview.History)
                 {
-                    <div class="battle-card-mini @(row.IsCurrentPlayer ? "selected" : "")" style="cursor: default; justify-content: space-between;">
-                        <div style="display: flex; align-items: center; gap: 0.75rem;">
-                            <span style="font-family: var(--font-serif); font-size: 1.15rem; font-weight: 700; width: 28px; color: @(row.Rank <= 3 ? "var(--figma-gold)" : "var(--figma-text-soft)");">
-                                #@row.Rank
-                            </span>
-                            <img src="@row.AvatarUrl" alt="@row.Username" style="width: 36px; height: 36px; border-radius: 50%;" />
-                            <div>
-                                <div style="font-weight: 700; color: var(--figma-text);">
-                                    @row.Username @(row.IsCurrentPlayer ? "(Vous)" : "")
-                                </div>
-                                <div style="font-size: 0.72rem; color: var(--figma-text-muted);">
-                                    Niveau @row.Level · @row.TotalVictories V / @row.TotalDefeats D (@row.WinRatePercent %)
-                                </div>
-                            </div>
+                    string deltaStr = h.EloDelta >= 0 ? $"+{h.EloDelta}" : h.EloDelta.ToString();
+                    <div class="history-match-row">
+                        <div>
+                            <strong style="color: var(--figma-text);">@h.SummaryText</strong>
+                            <div style="font-size: 0.72rem; color: var(--figma-text-muted);">@h.ScientificSummary</div>
                         </div>
-
-                        <div style="font-family: var(--font-serif); font-size: 1.25rem; font-weight: 700; color: var(--figma-gold);">
-                            @row.EloRating Elo
+                        <div style="text-align: right; white-space: nowrap;">
+                            <strong style="color: @(h.Outcome == BattleOutcome.Victoire ? "#68C587" : (h.Outcome == BattleOutcome.Defaite ? "#FCA5A5" : "var(--figma-gold)"));">
+                                @deltaStr Elo
+                            </strong>
+                            <div style="font-size: 0.68rem; color: var(--figma-text-muted);">@h.PlayedAt.ToLocalTime().ToString("dd/MM HH:mm")</div>
                         </div>
                     </div>
                 }
-            </div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="bioma-panel">
+            <h2 class="figma-section-title" style="margin-bottom: 0.9rem;">Classement Elo</h2>
+            @foreach (var row in _overview.Leaderboard)
+            {
+                <div class="history-match-row" style="@(row.IsCurrentPlayer ? "background: rgba(222,184,97,0.1); padding: 0.45rem 0.6rem; border-radius: 6px;" : "")">
+                    <div style="display: flex; align-items: center; gap: 0.65rem;">
+                        <strong style="width: 26px; color: var(--figma-gold);">#@row.Rank</strong>
+                        <img src="@row.AvatarUrl" alt="@row.Username" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover;" />
+                        <strong style="color: var(--figma-text);">@row.Username</strong>
+                        <span style="font-size: 0.72rem; color: var(--figma-text-muted);">Niv. @row.Level</span>
+                    </div>
+                    <div style="text-align: right;">
+                        <strong style="color: var(--figma-cream);">@row.EloRating Elo</strong>
+                        <span style="font-size: 0.72rem; color: var(--figma-text-muted); margin-left: 0.5rem;">@row.TotalVictories V / @row.TotalDefeats D</span>
+                    </div>
+                </div>
+            }
         </section>
     }
 }
@@ -555,52 +445,46 @@ else
     private const string TabLeaderboard = "leaderboard";
 
     private string _activeTab = TabArena;
+    private string _activeDeckName = "Deck 1";
     private BattleOverviewDto? _overview;
-    private List<BattleOpponentDto> _opponents = new();
-    private HashSet<Guid> _selectedCardIds = new();
-    private string _selectedBiomeValue = string.Empty;
-    private string _opponentQuery = string.Empty;
-
-    private bool _busy;
-    private bool _isSearching;
+    private Guid _selectedOpponentId = BattleService.RangerBotId;
+    private bool _isStarting;
+    private bool _isResolving;
     private string? _feedbackMessage;
-    private bool _feedbackSuccess;
+    private bool _feedbackSuccess = true;
 
-    private BattleResultDto? _activeBattle;
-    private int _visibleRoundsCount;
-    private bool _battleAnimationComplete;
-    private Guid? _expandedMatchId;
+    // État du match interactif Bioma Snap (5 tours, 3 biomes)
+    private BiomeDuelSetupDto? _duelSetup;
+    private int _currentTurn = 1;
+    private bool _matchFinished;
+    private BattleResultDto? _finalResult;
+    private string? _turnLogLine;
 
-    private CancellationTokenSource? _animCts;
-    private System.Threading.Timer? _heartbeatTimer;
-    private bool _disposed;
+    private Dictionary<Guid, BattleDeckCardDto> _playerCardsById = new();
+    private Dictionary<Guid, BattleDeckCardDto> _oppCardsById = new();
+    private List<BattleDeckCardDto> _playerHand = new();
+    private Queue<BattleDeckCardDto> _playerDrawPile = new();
+    private List<BattleDeckCardDto> _oppHand = new();
+    private Queue<BattleDeckCardDto> _oppDrawPile = new();
+
+    private BattleDeckCardDto? _selectedHandCard;
+    private List<BiomeDuelPlacementDto> _committedPlayerPlacements = new();
+    private List<BiomeDuelPlacementDto> _queuedTurnPlacements = new();
+    private List<BiomeDuelPlacementDto> _committedOppPlacements = new();
+    private readonly Random _rng = new();
+
+    private int RemainingTurnEnergy =>
+        Math.Max(0, _currentTurn - _queuedTurnPlacements.Sum(q =>
+            _playerCardsById.TryGetValue(q.CardId, out var c) ? BiomaSnapEngine.GetCardProfile(c).EnergyCost : 0));
 
     protected override async Task OnInitializedAsync()
     {
         Session.OnChange += HandleSessionChanged;
         await LoadOverviewAsync();
-
-        _heartbeatTimer = new System.Threading.Timer(_ =>
-        {
-            if (_disposed || !Session.IsAuthenticated) return;
-            _ = InvokeAsync(async () =>
-            {
-                try
-                {
-                    await BattleSvc.HeartbeatOnlineAsync(Session.PlayerId);
-                }
-                catch
-                {
-                }
-            });
-        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
     }
 
     private void HandleSessionChanged()
     {
-        if (!Session.IsAuthenticated) return;
-        if (_overview is not null && _overview.PlayerId == Session.PlayerId) return;
-
         _ = InvokeAsync(async () =>
         {
             await LoadOverviewAsync();
@@ -608,185 +492,208 @@ else
         });
     }
 
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+    }
+
     private async Task LoadOverviewAsync()
     {
-        if (!Session.IsAuthenticated) return;
-
-        _overview = await BattleSvc.GetOverviewAsync(Session.PlayerId);
-        _opponents = _overview.OnlineOpponents;
-
-        if (_selectedCardIds.Count == 0 && _overview.ActiveDeck.Count > 0)
+        if (!Session.IsAuthenticated)
         {
-            _selectedCardIds = _overview.ActiveDeck
-                .Take(BattleService.MaxTeamSize)
-                .Select(c => c.PlayerCardId)
-                .ToHashSet();
-        }
-        else
-        {
-            var validIds = _overview.ActiveDeck.Select(c => c.PlayerCardId).ToHashSet();
-            _selectedCardIds.IntersectWith(validIds);
-        }
-    }
-
-    private async Task ToggleDeckCardAsync(Guid playerCardId)
-    {
-        if (_busy || !Session.IsAuthenticated) return;
-        _busy = true;
-        try
-        {
-            var updated = await UserService.ToggleCardInActiveDeckAsync(Session.PlayerId, playerCardId);
-            if (updated is not null)
-            {
-                Session.SetSession(updated);
-            }
-            await LoadOverviewAsync();
-            _selectedCardIds = _overview!.ActiveDeck
-                .Take(BattleService.MaxTeamSize)
-                .Select(c => c.PlayerCardId)
-                .ToHashSet();
-        }
-        finally { _busy = false; }
-    }
-
-    private void ToggleCardSelection(Guid playerCardId)
-    {
-        if (_selectedCardIds.Contains(playerCardId))
-        {
-            _selectedCardIds.Remove(playerCardId);
+            _overview = null;
             return;
         }
-
-        if (_selectedCardIds.Count >= BattleService.MaxTeamSize)
+        try
+        {
+            await BattleSvc.HeartbeatOnlineAsync(Session.PlayerId);
+            _overview = await BattleSvc.GetOverviewAsync(Session.PlayerId);
+            var decksState = await UserService.GetPlayerDecksAsync(Session.PlayerId);
+            if (decksState.Decks.Count > decksState.ActiveDeckIndex)
+            {
+                _activeDeckName = decksState.Decks[decksState.ActiveDeckIndex].Name;
+            }
+        }
+        catch (Exception ex)
         {
             _feedbackSuccess = false;
-            _feedbackMessage = $"Maximum {BattleService.MaxTeamSize} cartes par équipe de combat.";
-            return;
+            _feedbackMessage = $"Erreur chargement arène : {ex.Message}";
         }
-
-        _selectedCardIds.Add(playerCardId);
-        _feedbackMessage = null;
     }
 
-    private async Task OnOpponentQueryChangedAsync(ChangeEventArgs e)
-    {
-        _opponentQuery = e.Value?.ToString() ?? string.Empty;
-        await RefreshOpponentsAsync();
-    }
-
-    private async Task RefreshOpponentsAsync()
+    private async Task StartDuelAsync()
     {
         if (!Session.IsAuthenticated) return;
-        _opponents = await BattleSvc.SearchOpponentsAsync(Session.PlayerId, _opponentQuery, 12);
-    }
-
-    private async Task LaunchBattleAsync(Guid? opponentId)
-    {
-        if (_busy || !Session.IsAuthenticated) return;
-
-        _busy = true;
+        _isStarting = true;
         _feedbackMessage = null;
-        _animCts?.Cancel();
-        _animCts = new CancellationTokenSource();
-        var animToken = _animCts.Token;
-
         try
         {
-            _isSearching = true;
-            StateHasChanged();
-
-            await Task.Delay(450, animToken);
-
-            BiomeType? chosenBiome = Enum.TryParse<BiomeType>(_selectedBiomeValue, out var parsed)
-                ? parsed
-                : null;
-
-            var request = new StartBattleRequestDto(
-                Session.PlayerId,
-                opponentId,
-                chosenBiome,
-                _selectedCardIds.ToList(),
-                Guid.NewGuid()
-            );
-
-            var result = await BattleSvc.StartBattleAsync(request);
-            _isSearching = false;
-
-            if (!result.Success)
+            var setup = await BattleSvc.PrepareBiomeDuelAsync(Session.PlayerId, _selectedOpponentId);
+            if (!setup.Success)
             {
                 _feedbackSuccess = false;
-                _feedbackMessage = result.Message;
+                _feedbackMessage = setup.Message;
                 return;
             }
 
-            _activeBattle = result;
-            _visibleRoundsCount = 0;
-            _battleAnimationComplete = false;
+            _duelSetup = setup;
+            _currentTurn = 1;
+            _matchFinished = false;
+            _finalResult = null;
+            _selectedHandCard = null;
+            _committedPlayerPlacements = new();
+            _queuedTurnPlacements = new();
+            _committedOppPlacements = new();
+            _turnLogLine = "Tour 1 (1 Énergie) : sélectionne une carte en main puis clique sur un Biome !";
 
-            var updatedProfile = await UserService.GetProfileWithInventoryAsync(Session.PlayerId);
-            if (updatedProfile is not null)
-            {
-                Session.SetSession(updatedProfile);
-            }
+            _playerCardsById = setup.PlayerCards.ToDictionary(c => c.PlayerCardId);
+            _oppCardsById = setup.OpponentCards.ToDictionary(c => c.PlayerCardId);
 
-            await LoadOverviewAsync();
+            // Mélange les decks en garantissant au moins 1 carte jouable tôt si possible
+            var shuffledP = setup.PlayerCards
+                .OrderBy(c => BiomaSnapEngine.GetCardProfile(c).EnergyCost <= 2 ? 0 : 1)
+                .ThenBy(_ => _rng.Next())
+                .ToList();
+            var shuffledO = setup.OpponentCards
+                .OrderBy(c => BiomaSnapEngine.GetCardProfile(c).EnergyCost <= 2 ? 0 : 1)
+                .ThenBy(_ => _rng.Next())
+                .ToList();
 
-            await PlayRoundsAnimationAsync(result.Rounds.Count, animToken);
-        }
-        catch (OperationCanceledException)
-        {
-            _isSearching = false;
+            _playerHand = shuffledP.Take(BiomaSnapEngine.StartingHandSize).ToList();
+            _playerDrawPile = new Queue<BattleDeckCardDto>(shuffledP.Skip(BiomaSnapEngine.StartingHandSize));
+            _oppHand = shuffledO.Take(BiomaSnapEngine.StartingHandSize).ToList();
+            _oppDrawPile = new Queue<BattleDeckCardDto>(shuffledO.Skip(BiomaSnapEngine.StartingHandSize));
         }
         finally
         {
-            _isSearching = false;
-            _busy = false;
+            _isStarting = false;
         }
     }
 
-    private async Task PlayRoundsAnimationAsync(int totalRounds, CancellationToken ct)
+    private void ExitDuel()
     {
-        for (int i = 1; i <= totalRounds; i++)
+        _duelSetup = null;
+        _finalResult = null;
+        _matchFinished = false;
+        _selectedHandCard = null;
+    }
+
+    private void SelectHandCard(BattleDeckCardDto card)
+    {
+        _selectedHandCard = _selectedHandCard?.PlayerCardId == card.PlayerCardId ? null : card;
+    }
+
+    private void TryDeploySelectedToLane(int laneIdx)
+    {
+        if (_matchFinished || _selectedHandCard is null || _duelSetup is null) return;
+        var prof = BiomaSnapEngine.GetCardProfile(_selectedHandCard);
+        if (prof.EnergyCost > RemainingTurnEnergy) return;
+
+        int existingCount = _committedPlayerPlacements.Count(p => p.LaneIndex == laneIdx)
+                          + _queuedTurnPlacements.Count(p => p.LaneIndex == laneIdx);
+        if (existingCount >= BiomaSnapEngine.MaxCardsPerLane) return;
+
+        _queuedTurnPlacements.Add(new BiomeDuelPlacementDto(_currentTurn, laneIdx, _selectedHandCard.PlayerCardId));
+        _playerHand.RemoveAll(c => c.PlayerCardId == _selectedHandCard.PlayerCardId);
+        _selectedHandCard = null;
+    }
+
+    private void UnqueueCard(Guid cardId)
+    {
+        if (_matchFinished) return;
+        int removed = _queuedTurnPlacements.RemoveAll(q => q.CardId == cardId);
+        if (removed > 0 && _playerCardsById.TryGetValue(cardId, out var card))
         {
-            if (ct.IsCancellationRequested) return;
-            _visibleRoundsCount = i;
-            StateHasChanged();
-            await Task.Delay(260, ct);
+            _playerHand.Add(card);
         }
-
-        _battleAnimationComplete = true;
-        StateHasChanged();
     }
 
-    private void SkipAnimation()
+    private void ClearQueuedTurnPlacements()
     {
-        _animCts?.Cancel();
-        if (_activeBattle is not null)
+        foreach (var q in _queuedTurnPlacements)
         {
-            _visibleRoundsCount = _activeBattle.Rounds.Count;
-            _battleAnimationComplete = true;
+            if (_playerCardsById.TryGetValue(q.CardId, out var card))
+                _playerHand.Add(card);
+        }
+        _queuedTurnPlacements.Clear();
+        _selectedHandCard = null;
+    }
+
+    private async Task EndTurnAsync()
+    {
+        if (_duelSetup is null || _matchFinished || _isResolving) return;
+        _isResolving = true;
+        _selectedHandCard = null;
+        try
+        {
+            // 1. L'IA adverse joue son tour en simultané
+            var oppTurnMoves = BiomaSnapEngine.ChooseOpponentTurnPlacements(
+                _currentTurn,
+                _currentTurn,
+                _duelSetup.Lanes,
+                _oppHand,
+                _committedOppPlacements,
+                _committedPlayerPlacements,
+                _playerCardsById,
+                _rng);
+
+            foreach (var m in oppTurnMoves)
+            {
+                _committedOppPlacements.Add(m);
+                _oppHand.RemoveAll(c => c.PlayerCardId == m.CardId);
+            }
+
+            // 2. Valide les poses du joueur
+            int myMovesCount = _queuedTurnPlacements.Count;
+            _committedPlayerPlacements.AddRange(_queuedTurnPlacements);
+            _queuedTurnPlacements.Clear();
+
+            string oppMovesDesc = oppTurnMoves.Count == 0
+                ? $"{_duelSetup.OpponentUsername} garde son énergie."
+                : $"{_duelSetup.OpponentUsername} a posé {oppTurnMoves.Count} carte(s).";
+
+            if (_currentTurn >= BiomaSnapEngine.TotalTurns)
+            {
+                // 3. Fin du Tour 5 : résolution officielle côté serveur (Elo, Crédits, +25 XP / +10 XP)
+                var req = new ResolveBiomeDuelRequestDto(
+                    Session.PlayerId,
+                    _duelSetup.OpponentId,
+                    _duelSetup.IsBot,
+                    _duelSetup.Lanes,
+                    _committedPlayerPlacements,
+                    _committedOppPlacements,
+                    _duelSetup.IsBot ? _duelSetup.OpponentCards : null);
+
+                _finalResult = await BattleSvc.ResolveBiomeDuelAsync(req);
+                _matchFinished = true;
+                _turnLogLine = $"Tour 5 terminé — {oppMovesDesc} Résultat enregistré !";
+
+                await Session.RefreshProfileAsync(UserService);
+                await LoadOverviewAsync();
+            }
+            else
+            {
+                _currentTurn++;
+                if (_playerDrawPile.Count > 0) _playerHand.Add(_playerDrawPile.Dequeue());
+                if (_oppDrawPile.Count > 0) _oppHand.Add(_oppDrawPile.Dequeue());
+
+                _turnLogLine = $"Tour {_currentTurn} ({_currentTurn} Énergies) · Tu as posé {myMovesCount} carte(s) au tour précédent · {oppMovesDesc}";
+            }
+        }
+        finally
+        {
+            _isResolving = false;
         }
     }
 
-    private void ResetBattleView()
+    private SnapBoardEvaluation ComputeLiveEvaluation()
     {
-        _animCts?.Cancel();
-        _activeBattle = null;
-        _visibleRoundsCount = 0;
-        _battleAnimationComplete = false;
-    }
-
-    private void ToggleMatchDetails(Guid matchId)
-    {
-        _expandedMatchId = _expandedMatchId == matchId ? null : matchId;
-    }
-
-    public void Dispose()
-    {
-        _disposed = true;
-        Session.OnChange -= HandleSessionChanged;
-        _animCts?.Cancel();
-        _animCts?.Dispose();
-        _heartbeatTimer?.Dispose();
+        var allPlayer = _committedPlayerPlacements.Concat(_queuedTurnPlacements).ToList();
+        return BiomaSnapEngine.EvaluateBoard(
+            _duelSetup!.Lanes,
+            allPlayer,
+            _committedOppPlacements,
+            _playerCardsById,
+            _oppCardsById);
     }
 }

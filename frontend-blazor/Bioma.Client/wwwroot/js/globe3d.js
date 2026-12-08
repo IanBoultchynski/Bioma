@@ -2,19 +2,44 @@
 window.BiomaGlobe3D = (() => {
     const instances = new Map();
 
-    // Silhouettes continentales simplifiées (polygones [lat, lon]) pour un repérage géographique clair sans dépendance externe
+    // Silhouettes continentales géographiques (polygones [lat, lon])
     const CONTINENTS = [
-        // Europe & Eurasie
-        [[36, -9], [43, -9], [48, -4], [54, 8], [60, 5], [70, 20], [71, 30], [68, 60], [72, 110], [65, 170], [52, 140], [35, 120], [22, 114], [10, 104], [20, 88], [8, 77], [24, 67], [29, 48], [32, 35], [37, 26], [41, 15], [36, -5]],
+        // Europe
+        [[36, -9], [43, -9], [48, -4], [51, 2], [54, 8], [58, 6], [64, 10], [70, 20], [71, 30], [66, 40], [56, 42], [47, 38], [42, 28], [38, 24], [41, 15], [44, 9], [42, 3], [36, -5]],
+        // Asie
+        [[66, 40], [70, 65], [73, 105], [70, 145], [66, 175], [58, 162], [52, 141], [40, 129], [35, 120], [22, 114], [10, 106], [14, 100], [22, 90], [8, 77], [23, 68], [26, 56], [29, 48], [32, 35], [37, 27], [42, 28], [47, 38], [56, 42]],
         // Afrique
-        [[35, -6], [37, 10], [31, 32], [12, 51], [-2, 41], [-15, 40], [-34, 25], [-34, 18], [-17, 12], [4, 9], [5, -8], [15, -17], [28, -13]],
+        [[35, -6], [37, 10], [31, 32], [20, 38], [12, 51], [2, 45], [-5, 40], [-16, 40], [-26, 33], [-34, 25], [-34, 18], [-22, 14], [-10, 13], [4, 9], [5, -4], [10, -15], [16, -17], [27, -13]],
+        // Madagascar
+        [[-13, 49], [-16, 50], [-25, 47], [-25, 44], [-18, 44]],
         // Amérique du Nord
-        [[70, -160], [71, -130], [62, -95], [52, -56], [44, -64], [30, -81], [25, -80], [29, -95], [18, -96], [15, -88], [9, -79], [19, -105], [32, -117], [48, -124], [60, -148]],
+        [[70, -162], [71, -135], [64, -95], [58, -78], [52, -56], [44, -64], [38, -75], [25, -80], [29, -95], [21, -97], [15, -88], [9, -79], [16, -95], [24, -108], [32, -117], [42, -124], [52, -129], [60, -148]],
+        // Groenland
+        [[81, -40], [76, -18], [66, -34], [60, -45], [68, -53], [77, -68]],
         // Amérique du Sud
-        [[11, -75], [8, -60], [-5, -35], [-23, -43], [-38, -58], [-54, -68], [-50, -75], [-18, -71], [-5, -81]],
+        [[11, -75], [10, -62], [2, -50], [-6, -35], [-16, -39], [-24, -44], [-35, -54], [-46, -66], [-55, -68], [-50, -75], [-35, -72], [-18, -71], [-5, -81], [4, -77]],
         // Australie
-        [[-12, 131], [-12, 142], [-26, 153], [-38, 146], [-34, 115], [-21, 114]]
+        [[-12, 131], [-12, 142], [-20, 149], [-28, 153], [-38, 146], [-36, 136], [-34, 115], [-21, 114]],
+        // Nouvelle-Zélande
+        [[-35, 173], [-38, 178], [-46, 168], [-44, 166]],
+        // Japon
+        [[44, 145], [40, 142], [34, 136], [31, 130], [36, 136], [42, 140]]
     ];
+
+    // Pré-subdivise les arêtes longues des continents pour une courbure sphérique fluide sans artefacts
+    const SUBDIVIDED_CONTINENTS = CONTINENTS.map(poly => {
+        const out = [];
+        for (let i = 0; i < poly.length; i++) {
+            const [lat1, lon1] = poly[i];
+            const [lat2, lon2] = poly[(i + 1) % poly.length];
+            const steps = Math.max(1, Math.ceil(Math.hypot(lat2 - lat1, lon2 - lon1) / 5));
+            for (let s = 0; s < steps; s++) {
+                const t = s / steps;
+                out.push([lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t]);
+            }
+        }
+        return out;
+    });
 
     function latLonToVec3(latDeg, lonDeg) {
         const lat = latDeg * Math.PI / 180;
@@ -27,16 +52,23 @@ window.BiomaGlobe3D = (() => {
     }
 
     function rotateVec3(v, rotY, rotX) {
-        // Rotation Y (longitude)
         const cy = Math.cos(rotY), sy = Math.sin(rotY);
         const x1 = v[0] * cy + v[2] * sy;
         const y1 = v[1];
         const z1 = -v[0] * sy + v[2] * cy;
-        // Rotation X (latitude tilt)
+
         const cx = Math.cos(rotX), sx = Math.sin(rotX);
         const y2 = y1 * cx - z1 * sx;
         const z2 = y1 * sx + z1 * cx;
         return [x1, y2, z2];
+    }
+
+    function shortestAngleTarget(current, desired) {
+        const twoPi = Math.PI * 2;
+        let diff = (desired - current) % twoPi;
+        if (diff > Math.PI) diff -= twoPi;
+        if (diff < -Math.PI) diff += twoPi;
+        return current + diff;
     }
 
     function init(canvasId, dotNetRef, hotspots, selectedId) {
@@ -44,6 +76,7 @@ window.BiomaGlobe3D = (() => {
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
         canvas.style.touchAction = "none";
+        canvas.style.cursor = "grab";
 
         const state = {
             canvas,
@@ -51,25 +84,49 @@ window.BiomaGlobe3D = (() => {
             dotNetRef,
             hotspots: hotspots || [],
             selectedId: selectedId || null,
-            rotY: -0.35,
-            rotX: 0.35,
-            goalRotY: -0.35,
-            goalRotX: 0.35,
+            hoveredId: null,
+            rotY: -0.22,
+            rotX: 0.42,
+            goalRotY: -0.22,
+            goalRotX: 0.42,
             zoom: 1.0,
             goalZoom: 1.0,
             autoSpin: true,
             projectedHotspots: [],
             rafId: 0,
-            disposed: false
+            disposed: false,
+            listeners: []
         };
 
         const pointers = new Map();
         let startX = 0, startY = 0, moved = false;
         let lastPinchDist = 0;
 
-        canvas.addEventListener("pointerdown", e => {
+        function addListener(type, fn, opts) {
+            canvas.addEventListener(type, fn, opts);
+            state.listeners.push([type, fn, opts]);
+        }
+
+        function findHotspotAt(clientX, clientY, maxDist = 30) {
+            const rect = canvas.getBoundingClientRect();
+            const cx = clientX - rect.left;
+            const cy = clientY - rect.top;
+            let best = null, bestDist = maxDist;
+            for (const p of state.projectedHotspots) {
+                if (!p.visible) continue;
+                const d = Math.hypot(p.x - cx, p.y - cy);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = p;
+                }
+            }
+            return best;
+        }
+
+        addListener("pointerdown", e => {
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             state.autoSpin = false;
+            canvas.style.cursor = "grabbing";
             if (pointers.size === 1) {
                 startX = e.clientX;
                 startY = e.clientY;
@@ -82,8 +139,13 @@ window.BiomaGlobe3D = (() => {
             try { canvas.setPointerCapture(e.pointerId); } catch { }
         });
 
-        canvas.addEventListener("pointermove", e => {
-            if (!pointers.has(e.pointerId)) return;
+        addListener("pointermove", e => {
+            if (!pointers.has(e.pointerId)) {
+                const hit = findHotspotAt(e.clientX, e.clientY, 22);
+                state.hoveredId = hit ? hit.id : null;
+                canvas.style.cursor = hit ? "pointer" : "grab";
+                return;
+            }
             const prev = pointers.get(e.pointerId);
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -91,7 +153,8 @@ window.BiomaGlobe3D = (() => {
                 const dx = e.clientX - prev.x;
                 const dy = e.clientY - prev.y;
                 if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) moved = true;
-                state.goalRotY -= dx * 0.0065 / state.zoom;
+                // Glisser à droite tourne la Terre vers la droite (sens naturel)
+                state.goalRotY += dx * 0.0065 / state.zoom;
                 state.goalRotX = Math.max(-1.25, Math.min(1.25, state.goalRotX + dy * 0.0065 / state.zoom));
             } else if (pointers.size === 2) {
                 const pts = Array.from(pointers.values());
@@ -108,33 +171,24 @@ window.BiomaGlobe3D = (() => {
             pointers.delete(e.pointerId);
             try { canvas.releasePointerCapture(e.pointerId); } catch { }
             if (pointers.size < 2) lastPinchDist = 0;
+            canvas.style.cursor = "grab";
 
             if (allowTap && !moved && pointers.size === 0) {
-                const rect = canvas.getBoundingClientRect();
-                const cx = e.clientX - rect.left;
-                const cy = e.clientY - rect.top;
-                let best = null, bestDist = 34;
-                for (const p of state.projectedHotspots) {
-                    if (!p.visible) continue;
-                    const d = Math.hypot(p.x - cx, p.y - cy);
-                    if (d < bestDist) {
-                        bestDist = d;
-                        best = p;
-                    }
-                }
+                const best = findHotspotAt(e.clientX, e.clientY, 34);
                 if (best && state.dotNetRef) {
                     state.selectedId = best.id;
-                    state.goalRotY = -best.lon * Math.PI / 180;
+                    state.goalRotY = shortestAngleTarget(state.rotY, -best.lon * Math.PI / 180);
                     state.goalRotX = Math.max(-1.15, Math.min(1.15, best.lat * Math.PI / 180));
-                    state.dotNetRef.invokeMethodAsync("OnHotspotSelectedFromGlobe", best.id);
+                    state.dotNetRef.invokeMethodAsync("OnHotspotSelectedFromGlobe", best.id).catch(() => { });
                 }
             }
         }
 
-        canvas.addEventListener("pointerup", e => endPointer(e, true));
-        canvas.addEventListener("pointercancel", e => endPointer(e, false));
+        addListener("pointerup", e => endPointer(e, true));
+        addListener("pointercancel", e => endPointer(e, false));
+        addListener("pointerleave", () => { state.hoveredId = null; });
 
-        canvas.addEventListener("wheel", e => {
+        addListener("wheel", e => {
             e.preventDefault();
             state.autoSpin = false;
             state.goalZoom = Math.max(0.75, Math.min(2.25, state.goalZoom - e.deltaY * 0.0012));
@@ -156,7 +210,7 @@ window.BiomaGlobe3D = (() => {
             ctx.clearRect(0, 0, w, h);
 
             if (state.autoSpin) {
-                state.goalRotY -= 0.0022;
+                state.goalRotY += 0.0020;
             }
             state.rotY += (state.goalRotY - state.rotY) * 0.12;
             state.rotX += (state.goalRotX - state.rotX) * 0.12;
@@ -164,22 +218,22 @@ window.BiomaGlobe3D = (() => {
 
             const cx = w * 0.5;
             const cy = h * 0.5;
-            const radius = Math.min(w, h) * 0.39 * state.zoom;
+            const radius = Math.min(w, h) * 0.40 * state.zoom;
 
             // Halo atmosphérique externe
-            const halo = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius * 1.24);
-            halo.addColorStop(0, "rgba(76, 185, 132, 0.25)");
+            const halo = ctx.createRadialGradient(cx, cy, radius * 0.88, cx, cy, radius * 1.24);
+            halo.addColorStop(0, "rgba(76, 185, 132, 0.28)");
             halo.addColorStop(1, "rgba(10, 24, 17, 0)");
             ctx.fillStyle = halo;
             ctx.beginPath();
             ctx.arc(cx, cy, radius * 1.24, 0, Math.PI * 2);
             ctx.fill();
 
-            // Sphère océanique
-            const ocean = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.1, cx, cy, radius);
-            ocean.addColorStop(0, "#1C4B5E");
-            ocean.addColorStop(0.65, "#0E2D3D");
-            ocean.addColorStop(1, "#071822");
+            // Sphère océanique avec éclairage 3D
+            const ocean = ctx.createRadialGradient(cx - radius * 0.32, cy - radius * 0.32, radius * 0.08, cx, cy, radius);
+            ocean.addColorStop(0, "#245E75");
+            ocean.addColorStop(0.55, "#11374A");
+            ocean.addColorStop(1, "#06151E");
             ctx.fillStyle = ocean;
             ctx.beginPath();
             ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -191,12 +245,12 @@ window.BiomaGlobe3D = (() => {
             ctx.clip();
 
             // Grille de méridiens et parallèles
-            ctx.strokeStyle = "rgba(174, 230, 215, 0.11)";
+            ctx.strokeStyle = "rgba(174, 230, 215, 0.10)";
             ctx.lineWidth = 0.85;
             for (let lat = -60; lat <= 60; lat += 30) {
                 ctx.beginPath();
                 let started = false;
-                for (let lon = -180; lon <= 180; lon += 8) {
+                for (let lon = -180; lon <= 180; lon += 6) {
                     const p = rotateVec3(latLonToVec3(lat, lon), state.rotY, state.rotX);
                     if (p[2] > 0) {
                         const sx = cx + p[0] * radius;
@@ -226,33 +280,52 @@ window.BiomaGlobe3D = (() => {
                 ctx.stroke();
             }
 
-            // Continents
-            ctx.fillStyle = "rgba(46, 114, 78, 0.62)";
-            ctx.strokeStyle = "rgba(138, 214, 168, 0.42)";
-            ctx.lineWidth = 1.1;
-            for (const poly of CONTINENTS) {
-                ctx.beginPath();
-                let visiblePts = 0;
-                poly.forEach(([lat, lon], idx) => {
-                    const p = rotateVec3(latLonToVec3(lat, lon), state.rotY, state.rotX);
-                    const zClamp = Math.max(-0.15, p[2]);
-                    if (p[2] > -0.05) visiblePts++;
-                    const sx = cx + p[0] * radius;
-                    const sy = cy - p[1] * radius;
-                    if (idx === 0 || zClamp <= -0.14) ctx.moveTo(sx, sy);
-                    else ctx.lineTo(sx, sy);
-                });
-                if (visiblePts >= 3) {
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.stroke();
+            // Continents projetés proprement sur l'hémisphère visible (projection limb-clamped sans déchirures)
+            ctx.fillStyle = "rgba(52, 130, 88, 0.72)";
+            ctx.strokeStyle = "rgba(154, 226, 182, 0.50)";
+            ctx.lineWidth = 1.0;
+            for (const poly of SUBDIVIDED_CONTINENTS) {
+                let anyVisible = false;
+                const pts2d = new Array(poly.length);
+                for (let i = 0; i < poly.length; i++) {
+                    const p = rotateVec3(latLonToVec3(poly[i][0], poly[i][1]), state.rotY, state.rotX);
+                    let px = p[0], py = p[1];
+                    if (p[2] > 0) {
+                        anyVisible = true;
+                    } else {
+                        // Projette proprement les sommets arrière sur le bord du globe (horizon)
+                        const len = Math.hypot(px, py) || 1;
+                        px = (px / len) * 1.002;
+                        py = (py / len) * 1.002;
+                    }
+                    pts2d[i] = [cx + px * radius, cy - py * radius];
                 }
+                if (!anyVisible) continue;
+
+                ctx.beginPath();
+                ctx.moveTo(pts2d[0][0], pts2d[0][1]);
+                for (let i = 1; i < pts2d.length; i++) {
+                    ctx.lineTo(pts2d[i][0], pts2d[i][1]);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
             }
+
+            // Ombre douce sur le bord droit/bas pour un vrai relief sphérique
+            const rimShade = ctx.createRadialGradient(cx - radius * 0.28, cy - radius * 0.28, radius * 0.55, cx, cy, radius);
+            rimShade.addColorStop(0, "rgba(255, 255, 255, 0.04)");
+            rimShade.addColorStop(0.75, "rgba(0, 0, 0, 0.02)");
+            rimShade.addColorStop(1, "rgba(3, 12, 18, 0.52)");
+            ctx.fillStyle = rimShade;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.fill();
 
             ctx.restore();
 
-            // Contour du globe
-            ctx.strokeStyle = "rgba(222, 184, 97, 0.38)";
+            // Contour doré du globe
+            ctx.strokeStyle = "rgba(222, 184, 97, 0.42)";
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -264,23 +337,25 @@ window.BiomaGlobe3D = (() => {
 
             for (const h of state.hotspots) {
                 const p = rotateVec3(latLonToVec3(h.latitude, h.longitude), state.rotY, state.rotX);
-                const visible = p[2] > 0.04;
+                const visible = p[2] > 0.05;
                 const sx = cx + p[0] * radius;
                 const sy = cy - p[1] * radius;
-                projected.push({ id: h.id, x: sx, y: sy, lat: h.latitude, lon: h.longitude, visible });
+                projected.push({ id: h.id, name: h.name, x: sx, y: sy, lat: h.latitude, lon: h.longitude, visible });
 
                 if (!visible) continue;
 
                 const isSelected = h.id === state.selectedId;
+                const isHovered = h.id === state.hoveredId;
                 const isOpen = h.isOpen;
                 const coreColor = isSelected ? "#FFE082" : (isOpen ? "#5CE69B" : "#D98A4E");
-                const glowColor = isOpen ? "rgba(92, 230, 155, 0.36)" : "rgba(217, 138, 78, 0.25)";
-                const dotRadius = (isSelected ? 7.5 : 5.5) + (h.density || 80) * 0.025;
+                const glowColor = isSelected
+                    ? "rgba(255, 224, 130, 0.42)"
+                    : (isOpen ? "rgba(92, 230, 155, 0.34)" : "rgba(217, 138, 78, 0.24)");
+                const dotRadius = (isSelected ? 7.5 : (isHovered ? 6.5 : 5.2)) + (h.density || 80) * 0.02;
 
-                // Onde lumineuse pulsante
                 ctx.beginPath();
                 ctx.fillStyle = glowColor;
-                ctx.arc(sx, sy, dotRadius + 5 + pulse * 6, 0, Math.PI * 2);
+                ctx.arc(sx, sy, dotRadius + 4 + pulse * 5.5, 0, Math.PI * 2);
                 ctx.fill();
 
                 ctx.beginPath();
@@ -291,11 +366,23 @@ window.BiomaGlobe3D = (() => {
                 ctx.fill();
                 ctx.stroke();
 
-                if (isSelected || state.zoom > 1.25) {
+                if (isSelected || isHovered || state.zoom > 1.35) {
                     ctx.font = "600 11px system-ui, sans-serif";
+                    const label = h.name || "";
+                    const tw = ctx.measureText(label).width;
+                    const px = sx - tw / 2 - 6;
+                    const py = sy - dotRadius - 24;
+                    ctx.fillStyle = "rgba(8, 20, 14, 0.84)";
+                    ctx.strokeStyle = isSelected ? "rgba(255, 224, 130, 0.75)" : "rgba(154, 226, 182, 0.4)";
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(px, py, tw + 12, 18, 5);
+                    ctx.fill();
+                    ctx.stroke();
+
                     ctx.fillStyle = "#F7F4EB";
                     ctx.textAlign = "center";
-                    ctx.fillText(h.name, sx, sy - dotRadius - 8);
+                    ctx.fillText(label, sx, py + 12.5);
                 }
             }
 
@@ -320,7 +407,7 @@ window.BiomaGlobe3D = (() => {
         if (!state) return;
         state.autoSpin = false;
         state.selectedId = id;
-        state.goalRotY = -lon * Math.PI / 180;
+        state.goalRotY = shortestAngleTarget(state.rotY, -lon * Math.PI / 180);
         state.goalRotX = Math.max(-1.15, Math.min(1.15, lat * Math.PI / 180));
     }
 
@@ -329,6 +416,9 @@ window.BiomaGlobe3D = (() => {
         if (state) {
             state.disposed = true;
             cancelAnimationFrame(state.rafId);
+            for (const [type, fn, opts] of state.listeners) {
+                state.canvas.removeEventListener(type, fn, opts);
+            }
             instances.delete(canvasId);
         }
     }

@@ -7,7 +7,6 @@
 @inject SocialNotificationState NotificationState
 @inject CheatTestUiState CheatUi
 @inject ProtectedLocalStorage LocalStorage
-@inject NavigationManager Navigation
 
 @if (CheatService.IsEnabled)
 {
@@ -122,26 +121,15 @@
                         </div>
                     </section>
 
-                    <!-- PROGRESSION, SOINS & REPOS -->
+                    <!-- PROGRESSION -->
                     <section class="cheat-section">
                         <div class="cheat-section-head">
-                            <span class="ico-inline"><BiomaIcon Name="trend" Size="14" /><span>4. Progression, Soins &amp; Repos (US-32..36, US-46)</span></span>
+                            <span class="ico-inline"><BiomaIcon Name="trend" Size="14" /><span>4. Progression (US-32..35)</span></span>
                             <a href="/profil" @onclick="CloseDrawer">Collection →</a>
                         </div>
-                        <div class="cheat-btn-grid">
-                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.EvolveAllCardsToAdultAsync(Session.PlayerId))">
-                                <BiomaIcon Name="trend" Size="13" /><span>Tout évoluer en Adulte</span>
-                            </button>
-                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.ResetDailyCareCooldownsAsync(Session.PlayerId))">
-                                <BiomaIcon Name="droplet" Size="13" /><span>Reset cooldown soins (US-36)</span>
-                            </button>
-                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.PutOneCardToRestAsync(Session.PlayerId))">
-                                <BiomaIcon Name="moon" Size="13" /><span>Mettre 1 carte au repos (US-46)</span>
-                            </button>
-                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.WakeUpAllRestedCardsAsync(Session.PlayerId))">
-                                <BiomaIcon Name="sun" Size="13" /><span>Réveiller toutes les cartes</span>
-                            </button>
-                        </div>
+                        <button type="button" class="cheat-btn full" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.EvolveAllCardsToAdultAsync(Session.PlayerId))">
+                            <BiomaIcon Name="trend" Size="13" /><span>Tout évoluer en Adulte</span>
+                        </button>
                     </section>
 
                     <!-- LABORATOIRE CLIP -->

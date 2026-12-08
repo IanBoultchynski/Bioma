@@ -291,9 +291,7 @@ public class UserProfileService : IUserProfileService
             return null;
         }
 
-        string avatarUrl = string.IsNullOrWhiteSpace(player.AvatarUrl) || player.AvatarUrl.StartsWith(LegacyUnsplashAvatar, StringComparison.OrdinalIgnoreCase)
-            ? BuildDefaultAvatarSvg(player.Username)
-            : player.AvatarUrl;
+        string avatarUrl = ResolveAvatarUrl(player.AvatarUrl, player.Username);
 
         var inventoryDtos = player.InventoryCards
             .OrderByDescending(pc => pc.IsInActiveDeck)
@@ -394,7 +392,9 @@ public class UserProfileService : IUserProfileService
                 }
 
                 int activeCount = player.InventoryCards.Count(c => c.IsInActiveDeck && c.State == CardState.Disponible);
-                if (activeCount >= ProgressionService.MaxActiveDeckSize)
+                bool duplicateSpecies = player.InventoryCards.Any(c =>
+                    c.IsInActiveDeck && c.State == CardState.Disponible && c.SpeciesCardId == playerCard.SpeciesCardId);
+                if (activeCount >= ProgressionService.MaxActiveDeckSize || duplicateSpecies)
                 {
                     return await GetProfileWithInventoryCoreAsync(playerId, ct);
                 }
@@ -411,6 +411,226 @@ public class UserProfileService : IUserProfileService
         {
             _gate.Release();
         }
+    }
+
+    public async Task<UserProfileDto?> SetActiveDeckAsync(
+        Guid playerId,
+        IReadOnlyList<Guid> playerCardIds,
+        CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using var tx = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var player = await _db.Players
+                .Include(p => p.InventoryCards)
+                .FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+            if (player is null) return null;
+
+            var now = _clock.GetUtcNow();
+            foreach (var card in player.InventoryCards)
+            {
+                ProgressionService.AutoRefreshRestState(card, now);
+            }
+
+            var requested = (playerCardIds ?? Array.Empty<Guid>())
+                .Distinct()
+                .Take(ProgressionService.MaxActiveDeckSize)
+                .ToHashSet();
+
+            var usedSpecies = new HashSet<Guid>();
+            int equippedCount = 0;
+            foreach (var card in player.InventoryCards)
+            {
+                bool shouldEquip = requested.Contains(card.Id)
+                    && card.State == CardState.Disponible
+                    && equippedCount < ProgressionService.MaxActiveDeckSize
+                    && !usedSpecies.Contains(card.SpeciesCardId);
+
+                card.IsInActiveDeck = shouldEquip;
+                if (shouldEquip)
+                {
+                    equippedCount++;
+                    usedSpecies.Add(card.SpeciesCardId);
+                }
+            }
+
+            player.LastCloudSyncAt = now;
+            await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            return await GetProfileWithInventoryCoreAsync(playerId, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public const int TotalPlayerDecks = 8;
+    private static string PlayerDecksOpKey(Guid playerId) => $"player-decks/{playerId}";
+
+    public async Task<PlayerDecksStateDto> GetPlayerDecksAsync(Guid playerId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var player = await _db.Players
+                .AsNoTracking()
+                .Include(p => p.InventoryCards)
+                .FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+            if (player is null)
+            {
+                return BuildDefaultDecksState(Array.Empty<PlayerCard>());
+            }
+
+            var op = await _db.PlayerOperations.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == PlayerDecksOpKey(playerId), ct);
+
+            if (op is not null && !string.IsNullOrWhiteSpace(op.Payload))
+            {
+                try
+                {
+                    var parsed = System.Text.Json.JsonSerializer.Deserialize<PlayerDecksStateDto>(op.Payload);
+                    if (parsed is not null)
+                    {
+                        return NormalizeDecksState(parsed, player.InventoryCards);
+                    }
+                }
+                catch { }
+            }
+
+            return BuildDefaultDecksState(player.InventoryCards);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<(PlayerDecksStateDto Decks, UserProfileDto? Profile)> SavePlayerDecksAsync(
+        Guid playerId,
+        int activeDeckIndex,
+        List<PlayerDeckSlotDto> decks,
+        CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            await using var tx = await PlayerTransactions.BeginAsync(_db, playerId, ct);
+            var player = await _db.Players
+                .Include(p => p.InventoryCards)
+                .FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+            if (player is null)
+            {
+                return (BuildDefaultDecksState(Array.Empty<PlayerCard>()), null);
+            }
+
+            var now = _clock.GetUtcNow();
+            foreach (var card in player.InventoryCards)
+            {
+                ProgressionService.AutoRefreshRestState(card, now);
+            }
+
+            var normalized = NormalizeDecksState(new PlayerDecksStateDto(activeDeckIndex, decks), player.InventoryCards);
+            var activeIds = normalized.Decks[normalized.ActiveDeckIndex].CardIds
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .ToHashSet();
+
+            foreach (var card in player.InventoryCards)
+            {
+                card.IsInActiveDeck = activeIds.Contains(card.Id) && card.State == CardState.Disponible;
+            }
+
+            string key = PlayerDecksOpKey(playerId);
+            string json = System.Text.Json.JsonSerializer.Serialize(normalized);
+            var existingOp = await _db.PlayerOperations.FirstOrDefaultAsync(x => x.Id == key, ct);
+            if (existingOp is null)
+            {
+                _db.PlayerOperations.Add(new PlayerOperation { Id = key, Payload = json });
+            }
+            else
+            {
+                existingOp.Payload = json;
+            }
+
+            player.LastCloudSyncAt = now;
+            await _db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+
+            var profile = await GetProfileWithInventoryCoreAsync(playerId, ct);
+            return (normalized, profile);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static PlayerDecksStateDto BuildDefaultDecksState(IEnumerable<PlayerCard> inventory)
+    {
+        var activeCards = inventory
+            .Where(c => c.IsInActiveDeck && c.State == CardState.Disponible)
+            .GroupBy(c => c.SpeciesCardId)
+            .Select(g => g.First())
+            .Take(ProgressionService.MaxActiveDeckSize)
+            .ToList();
+
+        var decks = new List<PlayerDeckSlotDto>(TotalPlayerDecks);
+        for (int i = 0; i < TotalPlayerDecks; i++)
+        {
+            var slots = new List<Guid?>(ProgressionService.MaxActiveDeckSize);
+            for (int s = 0; s < ProgressionService.MaxActiveDeckSize; s++)
+            {
+                slots.Add(i == 0 && s < activeCards.Count ? activeCards[s].Id : null);
+            }
+            decks.Add(new PlayerDeckSlotDto(i, $"Deck {i + 1}", slots));
+        }
+
+        return new PlayerDecksStateDto(0, decks);
+    }
+
+    private static PlayerDecksStateDto NormalizeDecksState(PlayerDecksStateDto raw, IEnumerable<PlayerCard> inventory)
+    {
+        var byId = inventory.ToDictionary(c => c.Id);
+        int activeIdx = Math.Clamp(raw.ActiveDeckIndex, 0, TotalPlayerDecks - 1);
+        var result = new List<PlayerDeckSlotDto>(TotalPlayerDecks);
+
+        for (int i = 0; i < TotalPlayerDecks; i++)
+        {
+            var src = raw.Decks is not null && i < raw.Decks.Count ? raw.Decks[i] : null;
+            string name = string.IsNullOrWhiteSpace(src?.Name) ? $"Deck {i + 1}" : src.Name.Trim();
+            if (name.Length > 28) name = name[..28];
+
+            var slots = new List<Guid?>(ProgressionService.MaxActiveDeckSize);
+            var usedCards = new HashSet<Guid>();
+            var usedSpecies = new HashSet<Guid>();
+
+            for (int s = 0; s < ProgressionService.MaxActiveDeckSize; s++)
+            {
+                Guid? cid = src?.CardIds is not null && s < src.CardIds.Count ? src.CardIds[s] : null;
+                if (cid.HasValue
+                    && byId.TryGetValue(cid.Value, out var pc)
+                    && pc.State == CardState.Disponible
+                    && usedCards.Add(pc.Id)
+                    && usedSpecies.Add(pc.SpeciesCardId))
+                {
+                    slots.Add(pc.Id);
+                }
+                else
+                {
+                    slots.Add(null);
+                }
+            }
+
+            result.Add(new PlayerDeckSlotDto(i, name, slots));
+        }
+
+        return new PlayerDecksStateDto(activeIdx, result);
     }
 
     public async Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default)
@@ -673,10 +893,7 @@ public class UserProfileService : IUserProfileService
         int uniqueSpecies = cards.Select(c => c.SpeciesCardId).Distinct().Count();
         int activeDeck = cards.Count(c => c.IsInActiveDeck);
         int adultCards = cards.Count(c => c.Stage == LifeStage.Adulte);
-        int totalMatches = player.TotalVictories + player.TotalDefeats;
-        double winRate = totalMatches > 0
-            ? Math.Round((double)player.TotalVictories / totalMatches * 100.0, 1)
-            : 0.0;
+        double winRate = ProgressionService.ComputeWinRate(player.TotalVictories, player.TotalDefeats);
 
         return new PlayerGlobalStatsDto(
             totalCards,
@@ -695,58 +912,12 @@ public class UserProfileService : IUserProfileService
         );
     }
 
-    private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc)
-    {
-        var species = pc.SpeciesCard;
-        var rarityEnum = species?.IsHybrid == true ? CardRarity.Hybride : (species?.Rarity ?? CardRarity.Commune);
-        string sciName = species?.ScientificName ?? "Species incognita";
-        var meta = ScientificSpeciesCatalog.Find(sciName);
-        var biomeEnum = species?.IsHybrid == true
-            ? species.Biome
-            : Showcase3DService.ResolveBiomeForSpecies(sciName, species?.CommonName, species?.Latitude);
-        string bioDesc = !string.IsNullOrWhiteSpace(species?.BiologicalDescription)
-            ? species!.BiologicalDescription
-            : (meta?.BiologicalDescription ?? $"{species?.CommonName ?? "Cette espèce"} ({sciName}) appartient à la famille des {species?.Family ?? "Animalia"} et évolue principalement dans le biome {Showcase3DService.GetBiomeLabel(biomeEnum)}.");
-        string habDesc = !string.IsNullOrWhiteSpace(species?.HabitatDescription)
-            ? species!.HabitatDescription
-            : (meta?.HabitatDescription ?? $"Habitat naturel : {Showcase3DService.GetBiomeLabel(biomeEnum)} ({species?.CountryOrPlace ?? "Distribution mondiale"}).");
-        int dangerScore = species?.DangerScore > 0 && species?.DangerScore != 20
-            ? species!.DangerScore
-            : (meta?.DangerScore ?? species?.DangerScore ?? 25);
+    public static string ResolveAvatarUrl(string? avatarUrl, string username) =>
+        string.IsNullOrWhiteSpace(avatarUrl) || avatarUrl.StartsWith(LegacyUnsplashAvatar, StringComparison.OrdinalIgnoreCase)
+            ? BuildDefaultAvatarSvg(username)
+            : avatarUrl;
 
-        return new PlayerCardDto(
-            pc.Id,
-            pc.SpeciesCardId,
-            species?.CommonName ?? "Espèce inconnue",
-            sciName,
-            species?.Family ?? "Animalia",
-            rarityEnum.ToString(),
-            biomeEnum.ToString(),
-            species?.ImageUrl ?? string.Empty,
-            pc.CustomNickname,
-            pc.Level,
-            pc.ExperiencePoints,
-            pc.Stage.ToString(),
-            pc.State.ToString(),
-            pc.IsInActiveDeck,
-            pc.CurrentAttack,
-            pc.CurrentDefense,
-            pc.CurrentSpeed,
-            pc.WeightKg,
-            pc.PolaroidFinish,
-            pc.ObtainedVia,
-            pc.AcquiredAt,
-            GachaService.RarityLabel(rarityEnum),
-            species?.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(sciName, rarityEnum),
-            GachaService.DropRateForRarity(rarityEnum),
-            Showcase3DService.GetBiomeLabel(biomeEnum),
-            species?.ObservationSource ?? "Estimation",
-            pc.LastDailyCareAt,
-            bioDesc,
-            habDesc,
-            pc.RestUntil,
-            dangerScore
-        );
-    }
+    private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc) =>
+        CardMappingHelpers.MapToPlayerCardDto(pc);
 
 }

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Bioma.Application.DTOs;
 using Bioma.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +6,7 @@ namespace Bioma.Api.Controllers;
 
 [ApiController]
 [Route("api/capture")]
-public sealed class CaptureController : ControllerBase
+public sealed class CaptureController : BiomaControllerBase
 {
     private readonly ICaptureIrlService _captureService;
 
@@ -15,8 +14,6 @@ public sealed class CaptureController : ControllerBase
     {
         _captureService = captureService;
     }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpPost("identify")]
     public async Task<ActionResult<CapturePhotoResultDto>> Identify(
@@ -51,7 +48,7 @@ public sealed class CaptureController : ControllerBase
 
 [ApiController]
 [Route("api/expeditions")]
-public sealed class ExpeditionController : ControllerBase
+public sealed class ExpeditionController : BiomaControllerBase
 {
     private readonly IExpeditionService _expeditionService;
 
@@ -59,8 +56,6 @@ public sealed class ExpeditionController : ControllerBase
     {
         _expeditionService = expeditionService;
     }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet("globe")]
     public async Task<ActionResult<ExpeditionGlobeOverviewDto>> GetGlobe(CancellationToken ct = default)
@@ -102,7 +97,7 @@ public sealed class ExpeditionController : ControllerBase
 
 [ApiController]
 [Route("api/laboratory")]
-public sealed class LaboratoryController : ControllerBase
+public sealed class LaboratoryController : BiomaControllerBase
 {
     private readonly ILaboratoryService _laboratoryService;
 
@@ -110,8 +105,6 @@ public sealed class LaboratoryController : ControllerBase
     {
         _laboratoryService = laboratoryService;
     }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet("overview")]
     public async Task<ActionResult<LaboratoryOverviewDto>> Overview(CancellationToken ct = default)
@@ -133,7 +126,7 @@ public sealed class LaboratoryController : ControllerBase
 
 [ApiController]
 [Route("api/social")]
-public sealed class SocialController : ControllerBase
+public sealed class SocialController : BiomaControllerBase
 {
     private readonly ISocialTradeService _socialService;
 
@@ -141,8 +134,6 @@ public sealed class SocialController : ControllerBase
     {
         _socialService = socialService;
     }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet("overview")]
     public async Task<ActionResult<SocialOverviewDto>> Overview(CancellationToken ct = default) =>

@@ -22,7 +22,7 @@ public static class ScientificSpeciesCatalog
     private static readonly Dictionary<string, SpeciesScientificMeta> Entries = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Vulpes vulpes"] = new(
-            "Renard roux", "Canidae", BiomeType.ForetTemperee, Season.Automne, 7.5, 25,
+            "Renard roux", "Canidae", BiomeType.Taiga, Season.Automne, 7.5, 25,
             "Forêts tempérées, lisières, bocages et clairières d'Eurasie et d'Amérique du Nord.",
             "Canidé opportuniste doté d'une ouïe directionnelle capable de repérer un rongeur sous 40 cm de neige en s'alignant sur le champ magnétique terrestre.",
             "https://images.unsplash.com/photo-1516934024742-b461fba47600?auto=format&fit=crop&w=800&q=80"),
@@ -32,12 +32,12 @@ public static class ScientificSpeciesCatalog
             "Seul grand félin véritablement social vivant en troupe organisée ; son rugissement porte jusqu'à 8 kilomètres à travers la savane.",
             "https://images.unsplash.com/photo-1546182990-dffeafbe841d?auto=format&fit=crop&w=800&q=80"),
         ["Haliaeetus leucocephalus"] = new(
-            "Pygargue à tête blanche", "Accipitridae", BiomeType.ForetTemperee, Season.Printemps, 5.2, 52,
+            "Pygargue à tête blanche", "Accipitridae", BiomeType.Taiga, Season.Printemps, 5.2, 52,
             "Grands lacs, estuaires et forêts riveraines d'Amérique du Nord.",
             "Rapace pêcheur muni de spicules rugueux sous les serres pour retenir les poissons glissants et de deux fovéas par œil.",
             "https://images.unsplash.com/photo-1522069169874-c58ec4b76be5?auto=format&fit=crop&w=800&q=80"),
         ["Sciurus vulgaris"] = new(
-            "Écureuil roux", "Sciuridae", BiomeType.ForetTemperee, Season.Automne, 0.33, 10,
+            "Écureuil roux", "Sciuridae", BiomeType.Taiga, Season.Automne, 0.33, 10,
             "Forêts de conifères et de feuillus d'Eurasie.",
             "Rongeur arboricole diurne contribuant à la régénération forestière en disséminant des milliers de graines et cônes enfouis.",
             "https://images.unsplash.com/photo-1507666405895-422eee7d517f?auto=format&fit=crop&w=800&q=80"),
@@ -47,7 +47,7 @@ public static class ScientificSpeciesCatalog
             "Anatidé barboteur filtrant l'eau et les sédiments grâce aux fines lamelles cornées bordant son bec.",
             "https://images.unsplash.com/photo-1555852095-64e7428df0fa?auto=format&fit=crop&w=800&q=80"),
         ["Erinaceus europaeus"] = new(
-            "Hérisson d'Europe", "Erinaceidae", BiomeType.ZoneUrbaine, Season.Printemps, 0.95, 14,
+            "Hérisson d'Europe", "Erinaceidae", BiomeType.ForetTemperee, Season.Printemps, 0.95, 14,
             "Haies champêtres, jardins périurbains et lisières boisées.",
             "Insectivore nocturne protégé par environ 6 000 piquants de kératine creux érigés par un puissant muscle orbiculaire.",
             "https://images.unsplash.com/photo-1584553421349-3557471bed79?auto=format&fit=crop&w=800&q=80"),
@@ -57,7 +57,7 @@ public static class ScientificSpeciesCatalog
             "Passereau territorial doté de photorécepteurs rétiniens sensibles à l'inclinaison géomagnétique lors de ses migrations.",
             "https://images.unsplash.com/photo-1522926193341-e9ffd686c60f?auto=format&fit=crop&w=800&q=80"),
         ["Capreolus capreolus"] = new(
-            "Chevreuil européen", "Cervidae", BiomeType.ForetTemperee, Season.Printemps, 24.0, 20,
+            "Chevreuil européen", "Cervidae", BiomeType.Taiga, Season.Printemps, 24.0, 20,
             "Forêts mixtes entrecoupées de clairières et prairies.",
             "Cervidé agile pratiquant la diapause embryonnaire, unique parmi les ongulés artiodactyles.",
             "https://images.unsplash.com/photo-1484406566174-9da000fda645?auto=format&fit=crop&w=800&q=80"),
@@ -82,7 +82,7 @@ public static class ScientificSpeciesCatalog
             "Mustélidé semi-aquatique bio-indicateur doté de vibrisses hydrodynamiques détectant le sillage des poissons en eau trouble.",
             "https://images.unsplash.com/photo-1579380656108-f98e4df8ea62?auto=format&fit=crop&w=800&q=80"),
         ["Salamandra salamandra"] = new(
-            "Salamandre tachetée", "Salamandridae", BiomeType.ZoneHumide, Season.Automne, 0.045, 18,
+            "Salamandre tachetée", "Salamandridae", BiomeType.ForetTemperee, Season.Automne, 0.045, 18,
             "Hêtraies humides moussues et ruisseaux forestiers frais.",
             "Urodèle nocturne arborant une livrée aposématique jaune et noire signalant ses alcaloïdes cutanés défensifs.",
             "https://images.unsplash.com/photo-1559253664-ca249d4608c6?auto=format&fit=crop&w=800&q=80"),
@@ -92,7 +92,7 @@ public static class ScientificSpeciesCatalog
             "Ongulé rupicole dont les sabots à sole souple et rebords tranchants adhèrent aux dalles calcaires glacées.",
             "https://images.unsplash.com/photo-1484406566174-9da000fda645?auto=format&fit=crop&w=800&q=80"),
         ["Bubo bubo"] = new(
-            "Hibou grand-duc", "Strigidae", BiomeType.Montagne, Season.Hiver, 2.8, 44,
+            "Hibou grand-duc", "Strigidae", BiomeType.Taiga, Season.Hiver, 2.8, 44,
             "Falaises rocheuses, gorges sauvages et massifs forestiers.",
             "Plus grand rapace nocturne d'Europe, capable d'un vol silencieux grâce aux franges souples de ses rémiges primaires.",
             "https://images.unsplash.com/photo-1543549790-8b5f4a028cfb?auto=format&fit=crop&w=800&q=80"),
@@ -107,7 +107,7 @@ public static class ScientificSpeciesCatalog
             "Superprédateur social régulateur des populations d'ongulés, capable de parcourir plus de 60 km en une seule nuit.",
             "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=800&q=80"),
         ["Ursus arctos"] = new(
-            "Ours brun", "Ursidae", BiomeType.Montagne, Season.Ete, 260.0, 85,
+            "Ours brun", "Ursidae", BiomeType.Taiga, Season.Ete, 260.0, 85,
             "Massifs montagneux, forêts boréales et vallées sauvages.",
             "Grand plantigrade omnivore doté d'une bosse musculaire scapulaire puissante et d'une muqueuse olfactive hors pair.",
             "https://images.unsplash.com/photo-1589656966895-2f33e7653819?auto=format&fit=crop&w=800&q=80"),
@@ -117,7 +117,7 @@ public static class ScientificSpeciesCatalog
             "Plus grand carnivore terrestre actuel ; sa fourrure translucide creuse piège la chaleur au-dessus d'un épiderme noir.",
             "https://images.unsplash.com/photo-1589656966895-2f33e7653819?auto=format&fit=crop&w=800&q=80"),
         ["Gulo gulo"] = new(
-            "Glouton", "Mustelidae", BiomeType.Toundra, Season.Hiver, 15.0, 68,
+            "Glouton", "Mustelidae", BiomeType.Taiga, Season.Hiver, 15.0, 68,
             "Taïga nordique et toundra arctique isolée.",
             "Plus grand mustélidé terrestre, doté de molaires carnassières capables de broyer des os gelés.",
             "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=800&q=80"),
@@ -127,12 +127,12 @@ public static class ScientificSpeciesCatalog
             "Félin d'altitude aux larges cavités nasales réchauffant l'air glacé raréfié et à la longue queue stabilisatrice.",
             "https://images.unsplash.com/photo-1547721064-da6cfb341d50?auto=format&fit=crop&w=800&q=80"),
         ["Ailuropoda melanoleuca"] = new(
-            "Panda géant", "Ursidae", BiomeType.Montagne, Season.Printemps, 110.0, 38,
+            "Panda géant", "Ursidae", BiomeType.ForetTropicale, Season.Printemps, 110.0, 38,
             "Forêts tempérées humides de bambous d'altitude du Sichuan.",
             "Ursidé spécialisé dans le bambou, muni d'un sixième doigt opposable issu de l'allongement de l'os sésamoïde radial.",
             "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=800&q=80"),
         ["Lynx pardinus"] = new(
-            "Lynx pardelle", "Felidae", BiomeType.Savane, Season.Printemps, 12.5, 52,
+            "Lynx pardelle", "Felidae", BiomeType.ForetTemperee, Season.Printemps, 12.5, 52,
             "Maquis méditerranéens et subéraies de la péninsule Ibérique.",
             "Félin le plus rare d'Europe, chasseur hautement spécialisé du lapin de garenne dans la garrigue ibérique.",
             "https://images.unsplash.com/photo-1612536057832-2ff7ead58194?auto=format&fit=crop&w=800&q=80"),

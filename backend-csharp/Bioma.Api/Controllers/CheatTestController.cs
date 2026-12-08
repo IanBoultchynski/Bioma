@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Bioma.Application.DTOs;
 using Bioma.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +10,7 @@ namespace Bioma.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/cheat")]
-public sealed class CheatTestController : ControllerBase
+public sealed class CheatTestController : BiomaControllerBase
 {
     private readonly ICheatTestService _cheat;
 
@@ -19,8 +18,6 @@ public sealed class CheatTestController : ControllerBase
     {
         _cheat = cheat;
     }
-
-    private Guid CurrentPlayerId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     private ActionResult<CheatActionResultDto> GuardAndReturn(CheatActionResultDto result) =>
         !_cheat.IsEnabled ? NotFound(result) : (result.Success ? Ok(result) : BadRequest(result));

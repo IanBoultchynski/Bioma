@@ -13,25 +13,23 @@
         <a href="/" class="bioma-brand">
             <span>bioma</span>
             <span class="bioma-brand-leaf" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-                </svg>
+                <BiomaIcon Name="leaf" Size="14" />
             </span>
         </a>
 
         <nav class="bioma-nav-links" aria-label="Navigation principale">
             <NavLink class="bioma-nav-link" href="" Match="NavLinkMatch.All"><BiomaIcon Name="home" Size="14" /><span>Refuge</span></NavLink>
-            <NavLink class="bioma-nav-link nav-tirage-highlight" href="tirage"><BiomaIcon Name="cards" Size="14" /><span>Tirages</span></NavLink>
-            <NavLink class="bioma-nav-link" href="explorateur"><BiomaIcon Name="search" Size="14" /><span>Explorateur</span></NavLink>
-            <NavLink class="bioma-nav-link" href="capture"><BiomaIcon Name="camera" Size="14" /><span>Capture</span></NavLink>
-            <NavLink class="bioma-nav-link" href="expeditions"><BiomaIcon Name="globe" Size="14" /><span>Globe 3D</span></NavLink>
-            <NavLink class="bioma-nav-link" href="bataille"><BiomaIcon Name="swords" Size="14" /><span>Arène 1v1</span></NavLink>
-            <NavLink class="bioma-nav-link" href="laboratoire"><BiomaIcon Name="dna" Size="14" /><span>Labo CLIP</span></NavLink>
-            <NavLink class="bioma-nav-link" href="vitrine"><BiomaIcon Name="cube" Size="14" /><span>Vitrine 3D</span></NavLink>
-            <NavLink class="bioma-nav-link" href="profil"><BiomaIcon Name="book" Size="14" /><span>Collection</span></NavLink>
+            <NavLink class="bioma-nav-link" href="collection"><BiomaIcon Name="book" Size="14" /><span>Collection</span></NavLink>
+            <NavLink class="bioma-nav-link" href="tirage"><BiomaIcon Name="cards" Size="14" /><span>Tirage</span></NavLink>
+            <NavLink class="bioma-nav-link" href="bataille"><BiomaIcon Name="swords" Size="14" /><span>Arène</span></NavLink>
+            <NavLink class="bioma-nav-link" href="expeditions"><BiomaIcon Name="globe" Size="14" /><span>Expéditions</span></NavLink>
             <NavLink class="bioma-nav-link" href="quiz"><BiomaIcon Name="timer" Size="14" /><span>Quiz</span></NavLink>
+            <NavLink class="bioma-nav-link" href="laboratoire"><BiomaIcon Name="dna" Size="14" /><span>Labo</span></NavLink>
+            <NavLink class="bioma-nav-link" href="vitrine"><BiomaIcon Name="cube" Size="14" /><span>Vitrine 3D</span></NavLink>
             <NavLink class="bioma-nav-link" href="social"><BiomaIcon Name="users" Size="14" /><span>Social</span> <SocialNotificationBadge /></NavLink>
+            <span class="nav-dev-sep" aria-hidden="true" title="Outils de développement"></span>
+            <NavLink class="bioma-nav-link nav-dev-link" href="explorateur"><BiomaIcon Name="search" Size="14" /><span>Explorateur</span></NavLink>
+            <NavLink class="bioma-nav-link nav-dev-link" href="capture"><BiomaIcon Name="camera" Size="14" /><span>Capture</span></NavLink>
         </nav>
     </div>
 
@@ -94,7 +92,7 @@
                 <a href="/expeditions" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="globe" Size="16" /><span>Globe 3D &amp; Expéditions</span></a>
                 <a href="/laboratoire" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="dna" Size="16" /><span>Laboratoire CLIP</span></a>
                 <a href="/vitrine" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="cube" Size="16" /><span>Vitrine 3D</span></a>
-                <a href="/profil" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="book" Size="16" /><span>Collection &amp; Profil</span></a>
+                <a href="/collection" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="book" Size="16" /><span>Collection &amp; Decks</span></a>
                 <a href="/quiz" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="timer" Size="16" /><span>Quiz Biologie</span></a>
                 <a href="/social" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="users" Size="16" /><span>Social &amp; Échanges</span></a>
                 <a href="/explorateur" class="mobile-more-item" @onclick="CloseMobileMenu"><BiomaIcon Name="search" Size="16" /><span>Explorateur GBIF</span></a>
@@ -118,7 +116,7 @@
         <span class="tab-ico"><BiomaIcon Name="cards" Size="20" /></span>
         <span>Tirages</span>
     </NavLink>
-    <NavLink class="mobile-nav-tab" href="batailles" @onclick="CloseMobileMenu">
+    <NavLink class="mobile-nav-tab" href="bataille" @onclick="CloseMobileMenu">
         <span class="tab-ico"><BiomaIcon Name="swords" Size="20" /></span>
         <span>Arène</span>
     </NavLink>

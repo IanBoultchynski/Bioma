@@ -150,8 +150,7 @@ app.MapGet("/js/{file}", async (string file, IWebHostEnvironment env) =>
     var candidates = new[]
     {
         Path.Combine(env.ContentRootPath, "wwwroot", "js", safeFile),
-        Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", safeFile),
-        Path.Combine(@"w:\bioma\frontend-blazor\Bioma.Client\wwwroot\js", safeFile)
+        Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", safeFile)
     };
 
     var path = candidates.FirstOrDefault(File.Exists);

@@ -242,47 +242,22 @@ public sealed class CaptureIrlService : ICaptureIrlService
                     CardRarity.PeuCommune => 80,
                     _ => 55
                 };
-                bonusXp = 40;
+                bonusXp = 0;
                 player.VirtualCurrency += bonusCurrency;
-                player.ExperiencePoints += bonusXp;
-                player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
 
-                bool evolved = ProgressionService.ApplyCardExperience(existingPlayerCard!, 30);
                 targetPlayerCardId = existingPlayerCard!.Id;
-                resultMessage = evolved
-                    ? $"Doublon observé : {commonName} ! +{bonusCurrency} crédits, +{bonusXp} XP joueur et votre carte évolue au stade Adulte (US-14 & US-33) !"
-                    : $"Doublon observé : {commonName} déjà dans votre collection ! Récompense d'observation : +{bonusCurrency} crédits & +{bonusXp} XP (+30 XP sur la carte, US-14).";
+                resultMessage = $"Doublon observé : {commonName} déjà dans votre collection ! Récompense d'observation : +{bonusCurrency} crédits.";
             }
             else
             {
                 bonusCurrency = 15;
-                bonusXp = 30;
+                bonusXp = 0;
                 player.VirtualCurrency += bonusCurrency;
-                player.ExperiencePoints += bonusXp;
-                player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
 
-                var newCard = new PlayerCard
-                {
-                    PlayerId = player.Id,
-                    SpeciesCardId = species.Id,
-                    SpeciesCard = species,
-                    CustomNickname = species.CommonName,
-                    Level = 1,
-                    ExperiencePoints = 0,
-                    Stage = LifeStage.Juvenile,
-                    State = CardState.Disponible,
-                    IsInActiveDeck = false,
-                    CurrentAttack = species.BaseAttack,
-                    CurrentDefense = species.BaseDefense,
-                    CurrentSpeed = species.BaseSpeed,
-                    WeightKg = species.AverageWeightKg,
-                    PolaroidFinish = GachaService.PolaroidFinishForRarity(species.Rarity),
-                    ObtainedVia = "Capture",
-                    AcquiredAt = now
-                };
+                var newCard = CardMappingHelpers.CreatePlayerCard(player.Id, species, "Capture", now);
                 _db.PlayerCards.Add(newCard);
                 targetPlayerCardId = newCard.Id;
-                resultMessage = $"Nouvelle espèce capturée : {commonName} ({sciName}) débloquée dans le biome {biomeLabel} (+{bonusCurrency} cr., +{bonusXp} XP) !";
+                resultMessage = $"Nouvelle espèce capturée : {commonName} ({sciName}) débloquée dans le biome {biomeLabel} (+{bonusCurrency} cr.) !";
             }
 
             _db.CaptureAttempts.Add(new CaptureAttempt

@@ -161,3 +161,53 @@ public record BattleOverviewDto(
     List<BattleLeaderboardEntryDto> Leaderboard,
     List<BattleDeckCardDto>? EligibleInventoryCards = null
 );
+
+/// <summary>
+/// Un des 3 terrains (Biomes) d'un Duel sur 3 Biomes (style Marvel Snap), avec sa règle spéciale.
+/// </summary>
+public record BiomeDuelLaneDto(
+    int LaneIndex,
+    BiomeType Biome,
+    string BiomeLabel,
+    string RuleKey,
+    string RuleTitle,
+    string RuleDescription
+);
+
+/// <summary>
+/// Configuration initiale d'un Duel sur 3 Biomes : 3 terrains tirés + mains des 2 joueurs.
+/// </summary>
+public record BiomeDuelSetupDto(
+    bool Success,
+    string Message,
+    Guid OpponentId,
+    string OpponentUsername,
+    string OpponentAvatarUrl,
+    int OpponentElo,
+    bool IsBot,
+    List<BiomeDuelLaneDto> Lanes,
+    List<BattleDeckCardDto> PlayerCards,
+    List<BattleDeckCardDto> OpponentCards
+);
+
+/// <summary>
+/// Placement d'une carte sur l'un des 3 biomes pendant un tour.
+/// </summary>
+public record BiomeDuelPlacementDto(
+    int TurnNumber,
+    int LaneIndex,
+    Guid CardId
+);
+
+/// <summary>
+/// Requête de résolution et persistance côté serveur d'un Duel sur 3 Biomes terminé.
+/// </summary>
+public record ResolveBiomeDuelRequestDto(
+    Guid PlayerId,
+    Guid? OpponentId,
+    bool IsBot,
+    List<BiomeDuelLaneDto> Lanes,
+    List<BiomeDuelPlacementDto> PlayerPlacements,
+    List<BiomeDuelPlacementDto> OpponentPlacements,
+    List<BattleDeckCardDto>? BotOpponentCards = null
+);

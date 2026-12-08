@@ -96,6 +96,16 @@ public class UserProfileController : ControllerBase
         return updated is null ? NotFound() : Ok(updated);
     }
 
+    [HttpPut("{playerId:guid}/deck")]
+    public async Task<ActionResult<UserProfileDto>> SetActiveDeck(
+        Guid playerId,
+        [FromBody] List<Guid> playerCardIds,
+        CancellationToken ct = default)
+    {
+        var updated = await _userService.SetActiveDeckAsync(playerId, playerCardIds ?? new List<Guid>(), ct);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
     public record PushPreferenceBody(bool Enabled);
 
     /// <summary>US-66 : Activer ou désactiver les notifications push.</summary>

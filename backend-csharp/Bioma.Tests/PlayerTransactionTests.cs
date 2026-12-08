@@ -120,7 +120,7 @@ public sealed class PlayerTransactionTests : IAsyncLifetime
                 Assert.Equal(i == 0, r.IsCorrect);
                 Assert.Equal(i == 2, r.IsTimeOut);
                 Assert.Equal(i == 0 ? q.RewardCurrency : 0, r.EarnedCurrency);
-                Assert.Equal(i == 0 ? q.RewardXp : 0, r.EarnedXp);
+                Assert.Equal(0, r.EarnedXp);
             });
         }
         Assert.Null(await a.StartRandomCatalogueQuestionAsync(Player));

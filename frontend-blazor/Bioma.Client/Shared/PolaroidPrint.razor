@@ -3,11 +3,8 @@
 
 <div class="polaroid-print rarity-@RarityCss(Card.Rarity) @(Developed ? "is-developed" : "") @(HasStamp ? "with-stamp" : "") @Class"
      title="@Card.CommonName (@Card.ScientificName) · @Card.RarityLabel · @Card.NaturalOccurrencesCount.ToString("N0") (@Card.ObservationSource) observations">
-        <div class="polaroid-print-window">
+    <div class="polaroid-print-window">
         <img src="@Card.ImageUrl" alt="@Card.CommonName" />
-        <span class="rarity-badge @RarityCss(Card.Rarity)">
-            @Card.RarityLabel
-        </span>
     </div>
 
         <div class="polaroid-print-caption">

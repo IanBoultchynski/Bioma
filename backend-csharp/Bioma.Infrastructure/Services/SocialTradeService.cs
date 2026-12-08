@@ -80,11 +80,13 @@ public class SocialTradeService : ISocialTradeService
             .ToDictionaryAsync(pc => pc.Id, ct);
 
         string NameOf(Guid id) => players.TryGetValue(id, out var p) ? p.Username : "Joueur supprimé";
-        string AvatarOf(Guid id) => players.TryGetValue(id, out var p) ? p.AvatarUrl : string.Empty;
+        string AvatarOf(Guid id) => players.TryGetValue(id, out var p)
+            ? UserProfileService.ResolveAvatarUrl(p.AvatarUrl, p.Username)
+            : string.Empty;
 
         TradeCardDto CardOf(Guid id) => cards.TryGetValue(id, out var pc)
             ? ToCardDto(pc)
-            : new TradeCardDto(id, "Carte introuvable", string.Empty, RarityLabel(CardRarity.Commune), 1);
+            : new TradeCardDto(id, "Carte introuvable", string.Empty, GachaService.RarityLabel(CardRarity.Commune), 1);
 
         TradeOfferDto ToOfferDto(TradeOffer t) => new(
             t.Id,
@@ -594,33 +596,14 @@ public class SocialTradeService : ISocialTradeService
         card.ObtainedVia = obtainedVia;
         card.AcquiredAt = DateTimeOffset.UtcNow;
 
-        var pedestals = await _db.ShowcasePedestals
-            .Where(p => p.DisplayedPlayerCardId == card.Id)
-            .ToListAsync(ct);
-
-        foreach (var pedestal in pedestals)
-        {
-            pedestal.DisplayedPlayerCardId = null;
-        }
+        await CardMappingHelpers.ClearPedestalsForCardsAsync(_db, new[] { card.Id }, ct);
     }
 
     /// <summary>
     /// Annule les autres propositions en attente qui portent sur des cartes qui viennent de changer de propriétaire.
     /// </summary>
-    private async Task CancelOtherPendingOffersAsync(Guid exceptOfferId, Guid[] cardIds, CancellationToken ct)
-    {
-        var others = await _db.TradeOffers
-            .Where(t => t.Status == TradeStatus.EnAttente &&
-                        t.Id != exceptOfferId &&
-                        (cardIds.Contains(t.OfferedPlayerCardId) ||
-                         (t.RequestedPlayerCardId != null && cardIds.Contains(t.RequestedPlayerCardId.Value))))
-            .ToListAsync(ct);
-
-        foreach (var other in others)
-        {
-            other.Status = TradeStatus.Annule;
-        }
-    }
+    private Task CancelOtherPendingOffersAsync(Guid exceptOfferId, Guid[] cardIds, CancellationToken ct) =>
+        CardMappingHelpers.CancelPendingTradesForCardsAsync(_db, cardIds, exceptOfferId, ct);
 
     private async Task<string> UsernameAsync(Guid playerId, CancellationToken ct) =>
         await _db.Players
@@ -631,13 +614,11 @@ public class SocialTradeService : ISocialTradeService
     private static string CardName(PlayerCard card) =>
         card.SpeciesCard?.CommonName ?? card.CustomNickname ?? "carte";
 
-    private static string RarityLabel(CardRarity rarity) => GachaService.RarityLabel(rarity);
-
     private static TradeCardDto ToCardDto(PlayerCard pc) => new(
         pc.Id,
         CardName(pc),
         pc.SpeciesCard?.ImageUrl ?? string.Empty,
-        RarityLabel(pc.SpeciesCard?.Rarity ?? CardRarity.Commune),
+        GachaService.RarityLabel(pc.SpeciesCard?.Rarity ?? CardRarity.Commune),
         pc.Level,
         pc.Stage.ToString(),
         pc.PolaroidFinish);

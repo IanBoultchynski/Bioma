@@ -208,14 +208,12 @@ public class LaboratoryService : ILaboratoryService
 
                 if (player.Energy < FusionEnergyCost)
                 {
-                    return new LaboratoryFusionResultDto(false, false, $"Énergie insuffisante ({FusionEnergyCost} énergie requise, vous avez {player.Energy}). Appliquez un soin quotidien pour regagner de l'énergie.", null, null);
+                    return new LaboratoryFusionResultDto(false, false, $"Énergie insuffisante ({FusionEnergyCost} énergie requise, vous avez {player.Energy}).", null, null);
                 }
 
-                // Débit exact et verrouillage d'état temporaire (AuRepos) avant l'appel IA externe
+                // Débit exact avant l'appel IA externe (les parents restent disponibles après fusion)
                 player.VirtualCurrency -= totalCost;
                 player.Energy -= FusionEnergyCost;
-                cardA.State = CardState.AuRepos;
-                cardB.State = CardState.AuRepos;
 
                 var spA = cardA.SpeciesCard;
                 var spB = cardB.SpeciesCard;
@@ -378,34 +376,11 @@ public class LaboratoryService : ILaboratoryService
                 };
                 _db.PlayerCards.Add(hybridPlayerCard);
 
-                // US-46 : Mise au repos temporisée des 2 cartes parentes + nettoyage Deck / Vitrine / Échanges en attente
-                var restUntil = now.Add(ProgressionService.FusionRestDuration);
-                cardA.State = CardState.AuRepos;
-                cardA.RestUntil = restUntil;
-                cardA.IsInActiveDeck = false;
-
-                cardB.State = CardState.AuRepos;
-                cardB.RestUntil = restUntil;
-                cardB.IsInActiveDeck = false;
-
-                var parentIds = new[] { cardA.Id, cardB.Id };
-                var pedestalsToClear = await _db.ShowcasePedestals
-                    .Where(p => p.DisplayedPlayerCardId != null && parentIds.Contains(p.DisplayedPlayerCardId.Value))
-                    .ToListAsync(CancellationToken.None);
-                foreach (var ped in pedestalsToClear)
-                {
-                    ped.DisplayedPlayerCardId = null;
-                }
-
-                var pendingTrades = await _db.TradeOffers
-                    .Where(t => t.Status == TradeStatus.EnAttente &&
-                                (parentIds.Contains(t.OfferedPlayerCardId) ||
-                                 (t.RequestedPlayerCardId != null && parentIds.Contains(t.RequestedPlayerCardId.Value))))
-                    .ToListAsync(CancellationToken.None);
-                foreach (var offer in pendingTrades)
-                {
-                    offer.Status = TradeStatus.Annule;
-                }
+                // Les 2 cartes parentes restent immédiatement disponibles après la fusion
+                cardA.State = CardState.Disponible;
+                cardA.RestUntil = null;
+                cardB.State = CardState.Disponible;
+                cardB.RestUntil = null;
 
                 _db.LaboratoryFusions.Add(new LaboratoryFusion
                 {
@@ -423,7 +398,7 @@ public class LaboratoryService : ILaboratoryService
                     CreatedAt = now
                 });
 
-                string successMsg = $"Fusion réussie ! « {aiPayload.HybridName} » rejoint votre collection (affinité CLIP {clipOutcome.ClipSynergyScore * 100:0}% · parents au repos 2h).";
+                string successMsg = $"Fusion réussie ! « {aiPayload.HybridName} » rejoint votre collection (affinité CLIP {clipOutcome.ClipSynergyScore * 100:0}%).";
                 if (opId is not null)
                 {
                     PlayerTransactions.WriteReceipt(_db, opId, new LabReceipt(

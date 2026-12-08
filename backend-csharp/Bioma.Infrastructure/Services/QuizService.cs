@@ -239,7 +239,7 @@ public class QuizService : IQuizService
             bool isCorrect = !isTimeOut && request.SelectedChoiceIndex == ticket.QuestionEntity.CorrectChoiceIndex;
 
             int earnedCurrency = isCorrect ? ticket.QuestionEntity.RewardCurrency : 0;
-            int earnedXp = isCorrect ? ticket.QuestionEntity.RewardXp : 0;
+            int earnedXp = 0;
 
             // Enregistre la question générée et la tentative dans Supabase PostgreSQL
             _db.QuizQuestions.Add(ticket.QuestionEntity);
@@ -264,14 +264,6 @@ public class QuizService : IQuizService
             if (isCorrect)
             {
                 player.VirtualCurrency += earnedCurrency;
-                player.ExperiencePoints += earnedXp;
-                player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
-
-                // Les cartes disponibles équipées dans le Deck actif gagnent aussi de l'expérience biologique (US-32 à US-35)
-                foreach (var deckCard in player.InventoryCards.Where(c => c.IsInActiveDeck && c.State == CardState.Disponible))
-                {
-                    ProgressionService.ApplyCardExperience(deckCard, 15);
-                }
             }
 
             player.LastCloudSyncAt = _clock.GetUtcNow();
@@ -281,35 +273,14 @@ public class QuizService : IQuizService
                 .AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Id == ticket.View.SpeciesCardId, ct);
 
-            CardDto? cardDto = null;
-            if (subjectCard is not null)
-            {
-                long occ = subjectCard.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(subjectCard.ScientificName, subjectCard.Rarity);
-                cardDto = new CardDto(
-                    subjectCard.Id,
-                    subjectCard.CommonName,
-                    subjectCard.ScientificName,
-                    subjectCard.Family,
-                    subjectCard.SourceApi,
-                    subjectCard.ImageUrl,
-                    "Catalogue Bioma",
-                    subjectCard.CountryOrPlace,
-                    subjectCard.ObservedDate,
-                    subjectCard.Rarity,
-                    GachaService.RarityLabel(subjectCard.Rarity),
-                    occ,
-                    GachaService.DropRateForRarity(subjectCard.Rarity),
-                    subjectCard.BaseAttack,
-                    subjectCard.BaseDefense,
-                    subjectCard.BaseSpeed,
-                    ObservationSource: subjectCard.ObservationSource ?? "Estimation"
-                );
-            }
+            CardDto? cardDto = subjectCard is not null
+                ? CardMappingHelpers.MapToCardDto(subjectCard)
+                : null;
 
             string statusTitle = isTimeOut
                 ? $"Temps dépassé ({elapsedSeconds:F1}s / {limit}s) — Récompense perdue"
                 : isCorrect
-                    ? $"Bonne réponse en {elapsedSeconds:F1}s (+{earnedCurrency} crédits, +{earnedXp} XP)"
+                    ? $"Bonne réponse en {elapsedSeconds:F1}s (+{earnedCurrency} crédits)"
                     : "Mauvaise réponse — Aucune récompense obtenue";
 
             var result = new QuizAnswerResultDto(

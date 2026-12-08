@@ -212,13 +212,13 @@ public sealed class BacklogAndConcurrencyTests : IAsyncLifetime
         Assert.True(replay.Success);
         Assert.Equal(winner.HybridCard.Id, replay.HybridCard!.Id);
 
-        // US-46 : Les 2 parents sont désormais AuRepos et le solde exact a été débité une seule fois (500 - 200 = 300, 25 - 20 = 5)
+        // Les 2 parents restent disponibles après fusion et le solde exact a été débité une seule fois (500 - 200 = 300, 25 - 20 = 5)
         await using var checkFinal = Open();
         var finalPlayer = await checkFinal.Players.FindAsync(IanId);
         Assert.Equal(300, finalPlayer!.VirtualCurrency);
         Assert.Equal(5, finalPlayer.Energy);
-        Assert.Equal(CardState.AuRepos, (await checkFinal.PlayerCards.FindAsync(cardAId))!.State);
-        Assert.Equal(CardState.AuRepos, (await checkFinal.PlayerCards.FindAsync(cardBId))!.State);
+        Assert.Equal(CardState.Disponible, (await checkFinal.PlayerCards.FindAsync(cardAId))!.State);
+        Assert.Equal(CardState.Disponible, (await checkFinal.PlayerCards.FindAsync(cardBId))!.State);
     }
 
     [Fact]

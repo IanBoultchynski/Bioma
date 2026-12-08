@@ -489,22 +489,8 @@ public class BiomaGameService : IBiomaGameService
 
             if (targetPlayer is not null)
             {
-                _db.PlayerCards.Add(new PlayerCard
-                {
-                    PlayerId = targetPlayer.Id,
-                    SpeciesCardId = entity.Id,
-                    CustomNickname = entity.CommonName,
-                    Level = 1,
-                    ExperiencePoints = 0,
-                    IsInActiveDeck = false,
-                    CurrentAttack = entity.BaseAttack,
-                    CurrentDefense = entity.BaseDefense,
-                    CurrentSpeed = entity.BaseSpeed,
-                    WeightKg = entity.AverageWeightKg,
-                    PolaroidFinish = GachaService.PolaroidFinishForRarity(entity.Rarity),
-                    ObtainedVia = observation.SourceApi,
-                    AcquiredAt = DateTimeOffset.UtcNow
-                });
+                _db.PlayerCards.Add(CardMappingHelpers.CreatePlayerCard(
+                    targetPlayer.Id, entity, observation.SourceApi, DateTimeOffset.UtcNow));
                 targetPlayer.LastCloudSyncAt = DateTimeOffset.UtcNow;
             }
 
@@ -551,13 +537,7 @@ public class BiomaGameService : IBiomaGameService
             if (playerCardIds.Count > 0)
             {
                 // 1. Libère les socles de Vitrine 3D référençant ces cartes
-                var pedestals = await _db.ShowcasePedestals
-                    .Where(sp => sp.DisplayedPlayerCardId.HasValue && playerCardIds.Contains(sp.DisplayedPlayerCardId.Value))
-                    .ToListAsync();
-                foreach (var ped in pedestals)
-                {
-                    ped.DisplayedPlayerCardId = null;
-                }
+                await CardMappingHelpers.ClearPedestalsForCardsAsync(_db, playerCardIds, CancellationToken.None);
 
                 // 2. Supprime les dépendances en DeleteBehavior.Restrict (GachaPulls, Expeditions, Auctions) + TradeOffers
                 var gachaPulls = await _db.GachaPulls
@@ -617,41 +597,11 @@ public class BiomaGameService : IBiomaGameService
         }
     }
 
-    private static CardDto MapToCardDto(SpeciesCard card)
-    {
-        long occurrences = card.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(card.ScientificName, card.Rarity);
-        return MapToCardDto(card, occurrences);
-    }
+    private static CardDto MapToCardDto(SpeciesCard card) =>
+        CardMappingHelpers.MapToCardDto(card);
 
-    private static CardDto MapToCardDto(SpeciesCard card, long occurrences)
-    {
-        string coords = card.Latitude.HasValue && card.Longitude.HasValue
-            ? $"{card.Latitude.Value:F2}°, {card.Longitude.Value:F2}°"
-            : "Référentiel API";
-
-        var biome = Showcase3DService.ResolveBiomeForSpecies(card.ScientificName, card.CommonName, card.Latitude);
-
-        return new CardDto(
-            card.Id,
-            card.CommonName,
-            card.ScientificName,
-            card.Family,
-            card.SourceApi,
-            card.ImageUrl,
-            coords,
-            card.CountryOrPlace,
-            card.ObservedDate,
-            card.Rarity,
-            GachaService.RarityLabel(card.Rarity),
-            occurrences,
-            GachaService.DropRateForRarity(card.Rarity),
-            card.BaseAttack,
-            card.BaseDefense,
-            card.BaseSpeed,
-            biome,
-            Showcase3DService.GetBiomeLabel(biome), card.ObservationSource ?? "Estimation"
-        );
-    }
+    private static CardDto MapToCardDto(SpeciesCard card, long occurrences) =>
+        CardMappingHelpers.MapToCardDto(card, occurrences);
 
     private static string? GetString(JsonElement el, string propName)
     {

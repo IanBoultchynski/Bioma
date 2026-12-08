@@ -30,6 +30,9 @@ public interface IUserProfileService
     Task<PlayerGlobalStatsDto?> GetGlobalStatsAsync(Guid playerId, CancellationToken ct = default);
     Task<UserProfileDto?> UpdateAvatarAsync(Guid playerId, string newAvatarUrl, CancellationToken ct = default);
     Task<UserProfileDto?> ToggleCardInActiveDeckAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
+    Task<UserProfileDto?> SetActiveDeckAsync(Guid playerId, IReadOnlyList<Guid> playerCardIds, CancellationToken ct = default);
+    Task<PlayerDecksStateDto> GetPlayerDecksAsync(Guid playerId, CancellationToken ct = default);
+    Task<(PlayerDecksStateDto Decks, UserProfileDto? Profile)> SavePlayerDecksAsync(Guid playerId, int activeDeckIndex, List<PlayerDeckSlotDto> decks, CancellationToken ct = default);
     Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default);
     Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
     Task<CardCareResultDto> WakeUpRestedCardAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
@@ -128,6 +131,8 @@ public interface IBattleService
     Task<BattleOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
     Task<List<BattleOpponentDto>> SearchOpponentsAsync(Guid playerId, string? query = null, int limit = 10, CancellationToken ct = default);
     Task<BattleResultDto> StartBattleAsync(StartBattleRequestDto request, CancellationToken ct = default);
+    Task<BiomeDuelSetupDto> PrepareBiomeDuelAsync(Guid playerId, Guid? opponentId = null, CancellationToken ct = default);
+    Task<BattleResultDto> ResolveBiomeDuelAsync(ResolveBiomeDuelRequestDto request, CancellationToken ct = default);
     Task<List<BattleHistoryItemDto>> GetMatchHistoryAsync(Guid playerId, int limit = 20, CancellationToken ct = default);
     Task<List<BattleLeaderboardEntryDto>> GetLeaderboardAsync(Guid? currentPlayerId = null, int limit = 20, CancellationToken ct = default);
 }
@@ -139,6 +144,7 @@ public interface IShowcase3DService
 {
     Task<PlayerBiomesOverviewDto> GetPlayerBiomesOverviewAsync(Guid playerId, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> CreateBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
+    Task<ShowcaseActionResultDto> SetActiveBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> DeleteBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
     Task<ShowcaseViewDto?> GetPlayerShowcaseAsync(Guid playerId, BiomeType? selectedBiome = null, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> PlaceCardOnPedestalAsync(Guid playerId, BiomeType biome, int localSlotIndex, Guid playerCardId, CancellationToken ct = default);

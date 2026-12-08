@@ -15,9 +15,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import html
 import io
+import ipaddress
 import math
 import os
+import socket
 import urllib.parse
 from typing import Dict, List, Optional, Tuple
 
@@ -26,7 +29,7 @@ import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 
 from .classifier_service import CLASSIFIER_INSTANCE, mix_prompt
-from .taxonomy_catalog import SYNONYM_TO_KEY, TAXONOMY_CATALOG
+from .taxonomy_catalog import SYNONYM_TO_KEY, TAXONOMY_CATALOG, find_catalog_key
 
 MAX_LAB_CONCURRENCY = int(os.getenv("BIOMA_LAB_MAX_CONCURRENCY", "4"))
 LAB_SEMAPHORE = asyncio.Semaphore(MAX_LAB_CONCURRENCY)
@@ -72,26 +75,40 @@ def _cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
     return float(np.clip(np.dot(vec_a, vec_b) / denom, -1.0, 1.0))
 
 
+def _escape_svg(value: Optional[str], fallback: str = "") -> str:
+    return html.escape(value or fallback, quote=True)
+
+
 def _resolve_catalog_image_url(species_name: str, scientific_name: str) -> Optional[str]:
     sci_low = (scientific_name or "").strip().lower()
-    name_low = (species_name or "").strip().lower()
-    for profile in TAXONOMY_CATALOG.values():
-        if sci_low and profile.get("scientific_name", "").lower() == sci_low:
-            return profile.get("image_url")
-    if name_low in TAXONOMY_CATALOG:
-        return TAXONOMY_CATALOG[name_low].get("image_url")
-    if name_low in SYNONYM_TO_KEY:
-        key = SYNONYM_TO_KEY[name_low]
-        if key in TAXONOMY_CATALOG:
-            return TAXONOMY_CATALOG[key].get("image_url")
-    for token, key in SYNONYM_TO_KEY.items():
-        if token in name_low and key in TAXONOMY_CATALOG:
-            return TAXONOMY_CATALOG[key].get("image_url")
-    return None
+    if sci_low:
+        for profile in TAXONOMY_CATALOG.values():
+            if profile.get("scientific_name", "").lower() == sci_low:
+                return profile.get("image_url")
+    key = find_catalog_key(species_name, allow_substring=True)
+    return TAXONOMY_CATALOG[key].get("image_url") if key is not None else None
+
+
+def _is_safe_public_http_url(url: str) -> bool:
+    """Bloque les requêtes SSRF vers des réseaux privés, loopback, link-local (ex: 169.254.169.254) ou réservés."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        if not infos:
+            return False
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+                return False
+        return True
+    except Exception:
+        return False
 
 
 def _decode_image_from_source(source: Optional[str], fallback_url: Optional[str] = None) -> Optional[Image.Image]:
-    """Charge une image PIL RGB depuis une data URI base64 (JPEG/PNG/WEBP/BMP) ou une URL HTTP(S)."""
+    """Charge une image PIL RGB depuis une data URI base64 (JPEG/PNG/WEBP/BMP) ou une URL HTTP(S) publique."""
     candidates = [s for s in (source, fallback_url) if s and not s.strip().lower().startswith("data:image/svg")]
     for src in candidates:
         s = src.strip()
@@ -100,9 +117,13 @@ def _decode_image_from_source(source: Optional[str], fallback_url: Optional[str]
                 _, b64 = s.split(",", 1)
                 raw = base64.b64decode(b64, validate=False)
                 return Image.open(io.BytesIO(raw)).convert("RGB")
-            if s.lower().startswith(("http://", "https://")):
-                with httpx.Client(timeout=8.0, follow_redirects=True, headers={"User-Agent": "BiomaClipLab/3.0"}) as client:
+            if s.lower().startswith(("http://", "https://")) and _is_safe_public_http_url(s):
+                with httpx.Client(timeout=8.0, follow_redirects=False, headers={"User-Agent": "BiomaClipLab/3.0"}) as client:
                     resp = client.get(s)
+                    if resp.status_code in (301, 302, 303, 307, 308):
+                        loc = resp.headers.get("location", "")
+                        if loc and _is_safe_public_http_url(loc):
+                            resp = client.get(loc)
                     if resp.status_code == 200 and resp.content:
                         return Image.open(io.BytesIO(resp.content)).convert("RGB")
         except Exception:
@@ -136,15 +157,20 @@ def _match_color_statistics(src_rgb: np.ndarray, ref_rgb: np.ndarray, strength: 
     return np.clip(out, 0.0, 1.0)
 
 
+def _np_to_pil(arr: np.ndarray) -> Image.Image:
+    mode = "L" if arr.ndim == 2 else "RGB"
+    return Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), mode=mode)
+
+
+def _resize_np(arr: np.ndarray, target_w: int, target_h: int) -> np.ndarray:
+    pil = _np_to_pil(arr).resize((target_w, target_h), Image.Resampling.BILINEAR)
+    return np.asarray(pil, dtype=np.float32) / 255.0
+
+
 def _gaussian_blur_np(arr: np.ndarray, radius: float) -> np.ndarray:
     if radius <= 0.1:
         return arr
-    if arr.ndim == 2:
-        pil = Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), mode="L")
-        pil = pil.filter(ImageFilter.GaussianBlur(radius=radius))
-        return np.asarray(pil, dtype=np.float32) / 255.0
-    pil = Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), mode="RGB")
-    pil = pil.filter(ImageFilter.GaussianBlur(radius=radius))
+    pil = _np_to_pil(arr).filter(ImageFilter.GaussianBlur(radius=radius))
     return np.asarray(pil, dtype=np.float32) / 255.0
 
 
@@ -154,23 +180,13 @@ def _laplacian_pyramid_blend(img_a: np.ndarray, img_b: np.ndarray, mask: np.ndar
     - Basses fréquences (silhouette, éclairage, pelage global) fondues en douceur
     - Hautes fréquences (poils, plumes, yeux, textures) assemblées sans couture visible.
     """
-    h, w, _ = img_a.shape
     mask_2d = np.clip(mask.astype(np.float32), 0.0, 1.0)
 
     def _down(a: np.ndarray) -> np.ndarray:
-        nh, nw = max(2, a.shape[0] // 2), max(2, a.shape[1] // 2)
-        if a.ndim == 2:
-            pil = Image.fromarray(np.clip(a * 255.0, 0, 255).astype(np.uint8), mode="L").resize((nw, nh), Image.Resampling.BILINEAR)
-            return np.asarray(pil, dtype=np.float32) / 255.0
-        pil = Image.fromarray(np.clip(a * 255.0, 0, 255).astype(np.uint8), mode="RGB").resize((nw, nh), Image.Resampling.BILINEAR)
-        return np.asarray(pil, dtype=np.float32) / 255.0
+        return _resize_np(a, max(2, a.shape[1] // 2), max(2, a.shape[0] // 2))
 
     def _up(a: np.ndarray, target_h: int, target_w: int) -> np.ndarray:
-        if a.ndim == 2:
-            pil = Image.fromarray(np.clip(a * 255.0, 0, 255).astype(np.uint8), mode="L").resize((target_w, target_h), Image.Resampling.BILINEAR)
-            return np.asarray(pil, dtype=np.float32) / 255.0
-        pil = Image.fromarray(np.clip(a * 255.0, 0, 255).astype(np.uint8), mode="RGB").resize((target_w, target_h), Image.Resampling.BILINEAR)
-        return np.asarray(pil, dtype=np.float32) / 255.0
+        return _resize_np(a, target_w, target_h)
 
     gp_a, gp_b, gp_m = [img_a], [img_b], [mask_2d]
     for _ in range(levels):
@@ -307,14 +323,11 @@ def _optimize_fusion_mask_with_openai_clip(
     t_b = _to_clip_tensor(arr_b)
 
     with torch.no_grad():
-        txt_in = proc(text=[prompt_a, prompt_b, hybrid_prompt], return_tensors="pt", padding=True, truncation=True).to(dev)
-        t_feats = mdl.get_text_features(**txt_in)
-        t_feats = getattr(t_feats, "pooler_output", t_feats)
-        t_feats = F.normalize(t_feats, dim=-1)
+        t_feats = CLASSIFIER_INSTANCE.encode_text([prompt_a, prompt_b, hybrid_prompt])
         emb_ta, emb_tb, emb_th = t_feats[0:1], t_feats[1:2], t_feats[2:3]
 
-        emb_va = F.normalize(getattr(mdl.get_image_features(pixel_values=(t_a - mean) / std), "pooler_output", mdl.get_image_features(pixel_values=(t_a - mean) / std)), dim=-1)
-        emb_vb = F.normalize(getattr(mdl.get_image_features(pixel_values=(t_b - mean) / std), "pooler_output", mdl.get_image_features(pixel_values=(t_b - mean) / std)), dim=-1)
+        emb_va = CLASSIFIER_INSTANCE.encode_image_tensor((t_a - mean) / std)
+        emb_vb = CLASSIFIER_INSTANCE.encode_image_tensor((t_b - mean) / std)
 
     # Initialise le champ alpha basse résolution (12x12) depuis le meilleur masque candidat CLIP
     init_small = Image.fromarray(np.clip(init_mask * 255.0, 0, 255).astype(np.uint8), mode="L").resize((12, 12), Image.Resampling.BILINEAR)
@@ -334,9 +347,7 @@ def _optimize_fusion_mask_with_openai_clip(
         fused = torch.clamp(alpha_up * t_a + (1.0 - alpha_up) * t_b + 0.06 * torch.tanh(color_gain), 0.0, 1.0)
         norm_fused = (fused - mean) / std
 
-        vis_feat = mdl.get_image_features(pixel_values=norm_fused)
-        vis_feat = getattr(vis_feat, "pooler_output", vis_feat)
-        vis_feat = F.normalize(vis_feat, dim=-1)
+        vis_feat = CLASSIFIER_INSTANCE.encode_image_tensor(norm_fused)
 
         sim_h = (vis_feat * emb_th).sum()
         sim_va = (vis_feat * emb_va).sum()
@@ -367,7 +378,7 @@ def _optimize_fusion_mask_with_openai_clip(
         # Calcule le score final de cohérence hybride mesuré par OpenAI CLIP
         alpha_up = F.interpolate(torch.sigmoid(mask_logits), size=(224, 224), mode="bilinear", align_corners=False)
         fused = torch.clamp(alpha_up * t_a + (1.0 - alpha_up) * t_b + 0.06 * torch.tanh(color_gain), 0.0, 1.0)
-        vis_feat = F.normalize(getattr(mdl.get_image_features(pixel_values=(fused - mean) / std), "pooler_output", mdl.get_image_features(pixel_values=(fused - mean) / std)), dim=-1)
+        vis_feat = CLASSIFIER_INSTANCE.encode_image_tensor((fused - mean) / std)
         final_sim_h = float((vis_feat * emb_th).sum().item())
         final_parent_avg = float(0.5 * ((vis_feat * emb_va).sum().item() + (vis_feat * emb_vb).sum().item()))
 
@@ -615,9 +626,9 @@ def generate_unique_hybrid_svg_data_uri(
         crest_pts.append(f"{px:.1f},{py:.1f}")
     polygon_points = " ".join(crest_pts)
 
-    safe_title = (hybrid_name or "Hybride").replace("&", "et").replace("<", "").replace(">", "").replace("'", " ")
-    safe_sci = (scientific_name or "Hybridus").replace("&", "et").replace("<", "").replace(">", "").replace("'", " ")
-    safe_parents = f"{parent_a_name} x {parent_b_name}".replace("&", "et").replace("<", "").replace(">", "").replace("'", " ")
+    safe_title = _escape_svg(hybrid_name, "Hybride")
+    safe_sci = _escape_svg(scientific_name, "Hybridus")
+    safe_parents = _escape_svg(f"{parent_a_name} x {parent_b_name}", "Hybride")
     dna_code = digest[:10].upper()
 
     svg = (
@@ -663,9 +674,10 @@ def generate_biome_expedition_visual(
     US-65 : Génère un visuel souvenir d'expédition 100% cohérent avec le biome réel de l'animal.
     """
     dark, mid, light = BIOME_PALETTES.get(biome, BIOME_PALETTES["ForetTemperee"])
-    safe_sp = (species_name or "Espèce").replace("&", "et").replace("<", "").replace(">", "").replace("'", " ")
-    safe_hs = (hotspot_name or "Expédition").replace("&", "et").replace("<", "").replace(">", "").replace("'", " ")
-    safe_season = (season or "Saison").replace("'", " ")
+    safe_sp = _escape_svg(species_name, "Espèce")
+    safe_hs = _escape_svg(hotspot_name, "Expédition")
+    safe_season = _escape_svg(season, "Saison")
+    safe_biome = _escape_svg(biome, "ForetTemperee")
 
     if biome == "Toundra":
         horizon = f"<polygon points='0,340 120,250 240,325 380,220 510,315 600,265 600,460 0,460' fill='{light}' opacity='0.85'/>"
@@ -691,7 +703,7 @@ def generate_biome_expedition_visual(
         f"{horizon}"
         f"<rect x='36' y='348' width='528' height='84' rx='12' fill='{dark}' fill-opacity='0.84' stroke='{light}' stroke-opacity='0.45'/>"
         f"<text x='300' y='382' text-anchor='middle' fill='#F7F4EB' font-family='Georgia, serif' font-size='22' font-weight='700'>{safe_sp}</text>"
-        f"<text x='300' y='410' text-anchor='middle' fill='{light}' font-family='sans-serif' font-size='13'>{safe_hs} · Biome {biome} · {safe_season}</text>"
+        f"<text x='300' y='410' text-anchor='middle' fill='{light}' font-family='sans-serif' font-size='13'>{safe_hs} · Biome {safe_biome} · {safe_season}</text>"
         f"</svg>"
     )
     return "data:image/svg+xml;utf8," + urllib.parse.quote(svg)

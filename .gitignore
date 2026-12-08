@@ -56,3 +56,8 @@ desktop.ini
 ## Blender Auto-Backups
 *.blend1
 *.blend2
+
+## Secrets & Environment Files
+.env
+.env.*
+!.env.example

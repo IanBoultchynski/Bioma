@@ -146,18 +146,19 @@ else
                                 }
                             </div>
 
-                            <label class="form-label">Durée d'exploration</label>
-                            <select class="bioma-select" @bind="_durationSeconds">
-                                <option value="15">Reconnaissance rapide (15 sec)</option>
-                                <option value="45">Expédition standard (45 sec)</option>
-                                <option value="120">Exploration approfondie (2 min)</option>
-                            </select>
+                            @{
+                                var (autoSec, diffLabel) = Bioma.Infrastructure.Services.ExpeditionService.GetAutoDurationForHotspot(_selectedHotspot.SpeciesDensityScore);
+                            }
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.65rem; border-radius: 6px; background: rgba(13, 28, 19, 0.72); border: 1px solid var(--figma-border-strong); font-size: 0.76rem; color: var(--figma-text-soft);">
+                                <span>Difficulté : <strong style="color: var(--figma-cream);">@diffLabel</strong></span>
+                                <span>Durée : <strong style="color: var(--figma-gold);">@autoSec sec</strong></span>
+                            </div>
 
                             <button type="button"
                                     class="btn-sand touch-btn full"
                                     disabled="@(_busy || _selectedCardId == Guid.Empty)"
                                     @onclick="LaunchExpeditionAsync">
-                                <span>@(_busy ? "Envoi en cours…" : "Envoyer en expédition")</span>
+                                <span>@(_busy ? "Envoi en cours…" : $"Envoyer en expédition ({autoSec}s)")</span>
                             </button>
                         </div>
                     }
@@ -265,7 +266,6 @@ else
     private HotspotDto? _selectedHotspot;
     private ExpeditionMissionDto? _lastSouvenirMission;
     private Guid _selectedCardId;
-    private int _durationSeconds = 15;
     private bool _busy;
     private bool _drawerCollapsed;
     private bool _globeReady;
@@ -358,8 +358,9 @@ else
         _busy = true;
         try
         {
+            var (autoSec, _) = Bioma.Infrastructure.Services.ExpeditionService.GetAutoDurationForHotspot(_selectedHotspot.SpeciesDensityScore);
             var res = await ExpeditionService.StartExpeditionAsync(new StartExpeditionRequestDto(
-                Session.PlayerId, _selectedCardId, _selectedHotspot.Id, _durationSeconds, Guid.NewGuid()));
+                Session.PlayerId, _selectedCardId, _selectedHotspot.Id, autoSec, Guid.NewGuid()));
             _feedbackOk = res.Success;
             _feedback = res.Message;
             if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);

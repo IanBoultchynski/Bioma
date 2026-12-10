@@ -208,9 +208,16 @@ public static class BiomaDbSeeder
         ("Insecta-libellules",      47792,  35, false, 1,  22),
         ("Insecta-mantes",          48112,  30, false, 1,  18),
         ("Arachnida-iconiques",     47119,  25, false, 1,  20),
-        // Compléments oiseaux chanteurs & lagomorphes pour dépasser 1 000 espèces dès la première synchro
+        // Compléments oiseaux, reptiles, mammifères & insectes pour dépasser 1 000 espèces sur une base propre
         ("Aves-passereaux",          7251,  90, false, 1,  55),
+        ("Aves-anatides",            6888,  60, false, 2,  35),
+        ("Aves-limicoles",          67566,  60, false, 1,  35),
+        ("Aves-corvides",            7998,  40, false, 2,  25),
+        ("Reptilia-serpents",       85553,  70, false, 1,  45),
+        ("Mammalia-bovides",        42280,  60, false, 2,  35),
+        ("Mammalia-cervides",       42158,  35, false, 2,  22),
         ("Mammalia-lagomorphes",    43094,  30, false, 2,  18),
+        ("Insecta-hymenopteres",    47201,  50, false, 1,  25),
         // Faune aquatique sélectionnée (1 seule espèce par genre + quota strict pour éviter les doublons visuels)
         ("Actinopterygii-selection", 47178, 40, false, 1,  15),
         ("Chondrichthyes-selection", 47273, 30, false, 1,  10),
@@ -643,13 +650,13 @@ public static class BiomaDbSeeder
     {
         var existingCards = await db.Cards.ToListAsync(ct);
 
-        // Au démarrage normal, si la base possède déjà le catalogue complet synchronisé depuis iNaturalist (>= 980 espèces),
+        // Au démarrage normal, si la base possède déjà le catalogue complet synchronisé depuis iNaturalist (>= 1 000 espèces),
         // on évite de re-télécharger à chaque redémarrage (synchronisation manuelle disponible via /api/biodiversity/sync-catalogue).
         int alreadySyncedCount = existingCards.Count(c =>
             c.SourceApi.Equals("iNaturalist", StringComparison.OrdinalIgnoreCase) &&
             c.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
-        if (!forceFullSync && alreadySyncedCount >= 980)
+        if (!forceFullSync && alreadySyncedCount >= 1000)
         {
             foreach (var card in existingCards.Where(c => c.ObservationCount.HasValue))
             {

@@ -1183,4 +1183,141 @@ public class UserProfileService : IUserProfileService
     private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc) =>
         CardMappingHelpers.MapToPlayerCardDto(pc);
 
+    /// <summary>
+    /// Supprime définitivement le compte joueur et toutes ses données associées après vérification du mot de passe.
+    /// </summary>
+    public async Task<(bool Success, string Message)> DeleteAccountAsync(Guid playerId, string password, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            return (false, "Veuillez saisir votre mot de passe pour confirmer la suppression du compte.");
+        }
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
+            if (player is null)
+            {
+                return (false, "Compte introuvable.");
+            }
+
+            if (!VerifyPassword(password, player.PasswordHash))
+            {
+                return (false, "Mot de passe incorrect. La suppression du compte a été annulée.");
+            }
+
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync(ct)
+                : null;
+
+            var playerCardIds = await _db.PlayerCards
+                .Where(pc => pc.PlayerId == playerId)
+                .Select(pc => pc.Id)
+                .ToListAsync(ct);
+
+            // 1. Socles 3D appartenant au joueur ou exposant l'une de ses cartes
+            if (playerCardIds.Count > 0)
+            {
+                await CardMappingHelpers.ClearPedestalsForCardsAsync(_db, playerCardIds, ct);
+            }
+            var ownPedestals = await _db.ShowcasePedestals
+                .Where(sp => sp.OwnerPlayerId == playerId)
+                .ToListAsync(ct);
+            if (ownPedestals.Count > 0) _db.ShowcasePedestals.RemoveRange(ownPedestals);
+
+            // 2. Enchères (mises du joueur + annonces du joueur + annonces portant sur ses cartes)
+            var ownListings = await _db.AuctionListings
+                .Include(a => a.Bids)
+                .Where(a => a.SellerPlayerId == playerId || (playerCardIds.Count > 0 && playerCardIds.Contains(a.PlayerCardId)))
+                .ToListAsync(ct);
+            foreach (var listing in ownListings)
+            {
+                if (listing.Bids.Count > 0) _db.AuctionBids.RemoveRange(listing.Bids);
+            }
+            if (ownListings.Count > 0) _db.AuctionListings.RemoveRange(ownListings);
+
+            var ownBids = await _db.AuctionBids
+                .Where(b => b.BidderPlayerId == playerId)
+                .ToListAsync(ct);
+            if (ownBids.Count > 0) _db.AuctionBids.RemoveRange(ownBids);
+
+            // 3. Échanges & Amitiés
+            var trades = await _db.TradeOffers
+                .Where(t => t.SenderPlayerId == playerId
+                            || t.ReceiverPlayerId == playerId
+                            || (playerCardIds.Count > 0 && (playerCardIds.Contains(t.OfferedPlayerCardId)
+                                || (t.RequestedPlayerCardId.HasValue && playerCardIds.Contains(t.RequestedPlayerCardId.Value)))))
+                .ToListAsync(ct);
+            if (trades.Count > 0) _db.TradeOffers.RemoveRange(trades);
+
+            var friendships = await _db.Friendships
+                .Where(f => f.RequesterPlayerId == playerId || f.AddresseePlayerId == playerId)
+                .ToListAsync(ct);
+            if (friendships.Count > 0) _db.Friendships.RemoveRange(friendships);
+
+            // 4. Tirages, Expéditions, Fusions, Captures, Quiz, Combats & Jetons reset
+            var pulls = await _db.GachaPulls
+                .Where(g => g.PlayerId == playerId || (playerCardIds.Count > 0 && playerCardIds.Contains(g.PlayerCardId)))
+                .ToListAsync(ct);
+            if (pulls.Count > 0) _db.GachaPulls.RemoveRange(pulls);
+
+            var expeditions = await _db.Expeditions
+                .Where(e => e.PlayerId == playerId || (playerCardIds.Count > 0 && playerCardIds.Contains(e.PlayerCardId)))
+                .ToListAsync(ct);
+            if (expeditions.Count > 0) _db.Expeditions.RemoveRange(expeditions);
+
+            var fusions = await _db.LaboratoryFusions
+                .Where(f => f.PlayerId == playerId)
+                .ToListAsync(ct);
+            if (fusions.Count > 0) _db.LaboratoryFusions.RemoveRange(fusions);
+
+            var captures = await _db.CaptureAttempts
+                .Where(c => c.PlayerId == playerId)
+                .ToListAsync(ct);
+            if (captures.Count > 0) _db.CaptureAttempts.RemoveRange(captures);
+
+            var quizAttempts = await _db.QuizAttempts
+                .Where(q => q.PlayerId == playerId)
+                .ToListAsync(ct);
+            if (quizAttempts.Count > 0) _db.QuizAttempts.RemoveRange(quizAttempts);
+
+            var battles = await _db.BattleMatches
+                .Where(b => b.PlayerAId == playerId || b.PlayerBId == playerId)
+                .ToListAsync(ct);
+            if (battles.Count > 0) _db.BattleMatches.RemoveRange(battles);
+
+            var resetTokens = await _db.PasswordResetTokens
+                .Where(t => t.PlayerId == playerId)
+                .ToListAsync(ct);
+            if (resetTokens.Count > 0) _db.PasswordResetTokens.RemoveRange(resetTokens);
+
+            // 5. Opérations persistantes liées au joueur (decks, préférences, verrous idempotence)
+            string pidStr = playerId.ToString();
+            var playerOps = await _db.PlayerOperations
+                .Where(o => o.Id.Contains(pidStr))
+                .ToListAsync(ct);
+            if (playerOps.Count > 0) _db.PlayerOperations.RemoveRange(playerOps);
+
+            // 6. Cartes du joueur puis profil
+            var cards = await _db.PlayerCards
+                .Where(pc => pc.PlayerId == playerId)
+                .ToListAsync(ct);
+            if (cards.Count > 0) _db.PlayerCards.RemoveRange(cards);
+
+            _db.Players.Remove(player);
+            await _db.SaveChangesAsync(ct);
+
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+
+            return (true, "Votre compte a été supprimé définitivement.");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 }

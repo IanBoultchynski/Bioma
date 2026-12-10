@@ -176,4 +176,17 @@ public class UserProfileController : ControllerBase
         var result = await _userService.WakeUpRestedCardAsync(playerId, playerCardId, ct);
         return result.Success ? Ok(result) : BadRequest(result);
     }
+
+    public record DeleteAccountBody(string Password);
+
+    /// <summary>Suppression définitive du compte joueur après vérification du mot de passe.</summary>
+    [HttpDelete("{playerId:guid}")]
+    public async Task<IActionResult> DeleteAccount(
+        Guid playerId,
+        [FromBody] DeleteAccountBody body,
+        CancellationToken ct = default)
+    {
+        var (success, message) = await _userService.DeleteAccountAsync(playerId, body?.Password ?? string.Empty, ct);
+        return success ? Ok(new { success, message }) : BadRequest(new { success, message });
+    }
 }

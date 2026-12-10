@@ -546,6 +546,60 @@
                             </span>
                         </div>
                     </div>
+
+                    <!-- Suppression définitive du compte -->
+                    <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.65rem; border-color: rgba(248, 113, 113, 0.28);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <div>
+                                <div style="font-size: 0.83rem; font-weight: 700; color: #FCA5A5;">
+                                    Supprimer mon compte
+                                </div>
+                                <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.12rem;">
+                                    Action définitive : efface votre profil, vos cartes, vos decks et votre vitrine.
+                                </div>
+                            </div>
+                            @if (!_showDeleteConfirm)
+                            {
+                                <button type="button"
+                                        class="btn-outline ico-inline"
+                                        style="width: auto; padding: 0.42rem 0.8rem; font-size: 0.74rem; border-color: rgba(248, 113, 113, 0.45); color: #FCA5A5;"
+                                        @onclick="() => { _showDeleteConfirm = true; _deletePassword = string.Empty; }">
+                                    <BiomaIcon Name="trash" Size="13" />
+                                    <span>Supprimer</span>
+                                </button>
+                            }
+                        </div>
+
+                        @if (_showDeleteConfirm)
+                        {
+                            <div style="display: flex; flex-direction: column; gap: 0.55rem; padding-top: 0.55rem; border-top: 1px solid rgba(248, 113, 113, 0.2);">
+                                <label style="font-size: 0.74rem; color: var(--figma-cream);">
+                                    Confirmez votre mot de passe pour supprimer définitivement <strong>@profile.Username</strong> :
+                                </label>
+                                <input type="password"
+                                       class="bioma-input"
+                                       @bind="_deletePassword"
+                                       placeholder="Votre mot de passe actuel" />
+                                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                    <button type="button"
+                                            class="btn-outline ico-inline"
+                                            style="flex: 1; justify-content: center; border-color: rgba(239, 68, 68, 0.75); background: rgba(220, 38, 38, 0.22); color: #FECACA; font-weight: 700;"
+                                            disabled="@_isDeletingAccount"
+                                            @onclick="ConfirmDeleteAccountAsync">
+                                        <BiomaIcon Name="trash" Size="13" />
+                                        <span>@(_isDeletingAccount ? "Suppression..." : "Confirmer la suppression")</span>
+                                    </button>
+                                    <button type="button"
+                                            class="btn-outline"
+                                            style="width: auto; padding: 0.45rem 0.9rem;"
+                                            disabled="@_isDeletingAccount"
+                                            @onclick="() => { _showDeleteConfirm = false; _deletePassword = string.Empty; }">
+                                        <span>Annuler</span>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
                 </div>
             </section>
         </div>
@@ -574,6 +628,9 @@ else
     private string _customAvatarUrl = string.Empty;
     private bool _isSavingAvatar;
     private bool _isSyncingCloud;
+    private bool _showDeleteConfirm;
+    private bool _isDeletingAccount;
+    private string _deletePassword = string.Empty;
 
     private int _catalogTotalSpecies;
     private int _showcaseBiomesCreated;
@@ -748,6 +805,42 @@ else
         Session.ClearSession();
         await LocalStorage.DeleteAsync("bioma_session");
         Navigation.NavigateTo("/connexion", replace: true);
+    }
+
+    private async Task ConfirmDeleteAccountAsync()
+    {
+        if (Session.CurrentProfile is null || _isDeletingAccount) return;
+        _isDeletingAccount = true;
+        try
+        {
+            var playerId = Session.CurrentProfile.Id;
+            var (success, message) = await UserService.DeleteAccountAsync(playerId, _deletePassword);
+            if (!success)
+            {
+                _feedbackSuccess = false;
+                _feedbackMessage = message;
+                return;
+            }
+
+            Session.ClearSession();
+            try
+            {
+                await LocalStorage.DeleteAsync("bioma_session");
+                await LocalStorage.DeleteAsync($"bioma_onboarding_done_{playerId:N}");
+            }
+            catch { }
+
+            Navigation.NavigateTo("/connexion", replace: true);
+        }
+        catch (Exception ex)
+        {
+            _feedbackSuccess = false;
+            _feedbackMessage = $"Erreur lors de la suppression : {ex.Message}";
+        }
+        finally
+        {
+            _isDeletingAccount = false;
+        }
     }
 
     private async Task SelectAvatarAsync(string avatarUrl, string label)

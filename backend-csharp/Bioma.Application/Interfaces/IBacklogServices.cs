@@ -54,6 +54,7 @@ public interface IUserProfileService
     Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default);
     Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
     Task<CardCareResultDto> WakeUpRestedCardAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
+    Task<(bool Success, string Message)> DeleteAccountAsync(Guid playerId, string password, CancellationToken ct = default);
 }
 
 /// <summary>

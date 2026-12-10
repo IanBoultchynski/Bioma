@@ -486,6 +486,19 @@ public class BiomaGameService : IBiomaGameService
         }
     }
 
+    public async Task<int> SyncLiveCatalogueAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return await BiomaDbSeeder.SyncCatalogueFromLiveApiAsync(_db, forceFullSync: true, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static CardDto MapToCardDto(SpeciesCard card)
     {
         long occurrences = card.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(card.ScientificName, card.Rarity);

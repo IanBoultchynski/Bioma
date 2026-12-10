@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Bioma.Domain.Entities;
 using Bioma.Domain.Enums;
 using Bioma.Infrastructure.Services;
@@ -26,30 +27,92 @@ public static class BiomaDbSeeder
 
     private static readonly string[] TargetSpeciesScientificNames =
     [
+        // Mammifères iconiques & menacés
         "Vulpes vulpes",
         "Panthera leo",
-        "Haliaeetus leucocephalus",
-        "Sciurus vulgaris",
-        "Anas platyrhynchos",
-        "Erinaceus europaeus",
-        "Erithacus rubecula",
-        "Capreolus capreolus",
-        "Meles meles",
-        "Alcedo atthis",
-        "Castor fiber",
-        "Lutra lutra",
-        "Salamandra salamandra",
-        "Rupicapra rupicapra",
-        "Bubo bubo",
+        "Panthera tigris",
+        "Panthera uncia",
+        "Panthera onca",
+        "Panthera pardus",
+        "Acinonyx jubatus",
         "Lynx lynx",
+        "Lynx pardinus",
         "Canis lupus",
+        "Lycaon pictus",
         "Ursus arctos",
         "Ursus maritimus",
-        "Gulo gulo",
-        "Panthera uncia",
         "Ailuropoda melanoleuca",
-        "Lynx pardinus",
-        "Pongo abelii"
+        "Ailurus fulgens",
+        "Gulo gulo",
+        "Pongo abelii",
+        "Gorilla beringei",
+        "Loxodonta africana",
+        "Elephas maximus",
+        "Diceros bicornis",
+        "Giraffa camelopardalis",
+        "Hippopotamus amphibius",
+        "Orcinus orca",
+        "Megaptera novaeangliae",
+        "Tursiops truncatus",
+        "Sciurus vulgaris",
+        "Erinaceus europaeus",
+        "Capreolus capreolus",
+        "Cervus elaphus",
+        "Meles meles",
+        "Castor fiber",
+        "Lutra lutra",
+        "Rupicapra rupicapra",
+        "Capra ibex",
+        "Phascolarctos cinereus",
+        "Ornithorhynchus anatinus",
+        // Oiseaux iconiques
+        "Haliaeetus leucocephalus",
+        "Aquila chrysaetos",
+        "Bubo bubo",
+        "Bubo scandiacus",
+        "Falco peregrinus",
+        "Alcedo atthis",
+        "Erithacus rubecula",
+        "Anas platyrhynchos",
+        "Aptenodytes forsteri",
+        "Phoenicopterus roseus",
+        "Ara macao",
+        "Ramphastos toco",
+        // Reptiles, Amphibiens & Faune marine
+        "Salamandra salamandra",
+        "Dendrobates tinctorius",
+        "Chelonia mydas",
+        "Crocodylus niloticus",
+        "Varanus komodoensis",
+        "Chamaeleo calyptratus",
+        "Carcharodon carcharias",
+        "Rhincodon typus",
+        "Manta birostris",
+        "Octopus vulgaris",
+        "Danaus plexippus"
+    ];
+
+    /// <summary>
+    /// Requêtes batch sur l'API publique iNaturalist (/v1/taxa) couvrant toutes les grandes classes animales
+    /// (mammifères, oiseaux, reptiles, amphibiens, poissons, requins/raies, mollusques, insectes, arachnides)
+    /// y compris les espèces menacées afin d'alimenter le catalogue avec 500+ espèces vérifiées,
+    /// dotées de vraies photos taxonomiques, de noms français et d'un équilibre de rareté réel.
+    /// </summary>
+    private static readonly (string Label, int TaxonId, int PerPage, bool ThreatenedOnly)[] InaturalistBatchQueries =
+    [
+        ("Mammalia-populaires",     40151, 100, false),
+        ("Mammalia-menacees",       40151,  80, true),
+        ("Aves-populaires",             3, 100, false),
+        ("Aves-menacees",               3,  80, true),
+        ("Reptilia-populaires",     26036,  80, false),
+        ("Reptilia-menacees",       26036,  50, true),
+        ("Amphibia-populaires",     20978,  60, false),
+        ("Amphibia-menacees",       20978,  40, true),
+        ("Actinopterygii-marins",   47178,  60, false),
+        ("Chondrichthyes-requins",  47273,  40, false),
+        ("Mollusca-marins",         47115,  40, false),
+        ("Insecta-iconiques",       47158,  80, false),
+        ("Arachnida-iconiques",     47119,  35, false)
     ];
 
     public static async Task SeedAsync(BiomaDbContext db, bool demo = false, bool syncCatalogue = true)
@@ -437,33 +500,94 @@ public static class BiomaDbSeeder
     }
 
     /// <summary>
-    /// Interroge en direct l'API publique iNaturalist (/v1/taxa) pour chaque espèce afin d'obtenir :
-    /// - La vraie photographie taxonomique de l'animal (default_photo.medium_url)
-    /// - Le vrai nom commun français (preferred_common_name)
-    /// - Le vrai nombre d'observations mondiales dans la nature (observations_count)
-    /// - Le niveau de rareté réel corrélé aux observations naturelles
-    /// Met également à jour les cartes existantes en base Supabase pour corriger toute image erronée.
+    /// Interroge en direct l'API publique iNaturalist (/v1/taxa) par lots taxonomiques + espèces emblématiques afin d'obtenir :
+    /// - Un catalogue massif (500+ espèces animales réelles)
+    /// - La vraie photographie taxonomique vérifiée de l'espèce exacte (default_photo.medium_url, jamais de placeholder)
+    /// - Le vrai nom commun français (preferred_common_name, locale=fr)
+    /// - Le vrai nombre d'observations mondiales dans la nature (observations_count) -> rareté cohérente
+    /// - Le biome écologique cohérent avec l'espèce et sa classe taxonomique
+    /// - La description biologique issue du référentiel scientifique ou de Wikipedia via iNaturalist (US-64)
     /// </summary>
-    private static async Task SyncCatalogueFromLiveApiAsync(BiomaDbContext db)
+    public static async Task<int> SyncCatalogueFromLiveApiAsync(
+        BiomaDbContext db,
+        bool forceFullSync = false,
+        CancellationToken ct = default)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaNaturalistApp/1.0");
+        var existingCards = await db.Cards.ToListAsync(ct);
 
-        var existingCards = await db.Cards.ToListAsync();
+        // Au démarrage normal, si la base possède déjà un catalogue riche synchronisé depuis iNaturalist (>= 250 espèces),
+        // on évite de re-télécharger 500+ espèces à chaque redémarrage (synchronisation manuelle disponible via /api/biodiversity/sync-catalogue).
+        int alreadySyncedCount = existingCards.Count(c =>
+            c.SourceApi.Equals("iNaturalist", StringComparison.OrdinalIgnoreCase) &&
+            c.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
-        foreach (var sciName in TargetSpeciesScientificNames)
+        if (!forceFullSync && alreadySyncedCount >= 250)
         {
+            foreach (var card in existingCards.Where(c => c.ObservationCount.HasValue))
+            {
+                GachaService.RegisterLiveOccurrenceCount(card.ScientificName, card.ObservationCount!.Value);
+            }
+            return existingCards.Count;
+        }
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaNaturalistApp/2.0");
+
+        var cardsBySciName = existingCards
+            .GroupBy(c => c.ScientificName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        var syncedSciNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Chargement massif par lots taxonomiques iNaturalist (jusqu'à ~600-750 espèces vérifiées)
+        foreach (var batch in InaturalistBatchQueries)
+        {
+            if (ct.IsCancellationRequested) break;
             try
             {
-                var url = $"https://api.inaturalist.org/v1/taxa?q={Uri.EscapeDataString(sciName)}&rank=species&locale=fr&per_page=5";
-                using var response = await http.GetAsync(url);
+                string threatenedParam = batch.ThreatenedOnly ? "&threatened=true" : string.Empty;
+                string url =
+                    $"https://api.inaturalist.org/v1/taxa?taxon_id={batch.TaxonId}&rank=species&is_active=true&locale=fr" +
+                    $"&order_by=observations_count&order=desc&per_page={batch.PerPage}{threatenedParam}";
+
+                using var response = await http.GetAsync(url, ct);
                 if (!response.IsSuccessStatusCode) continue;
 
-                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                 if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
-                {
                     continue;
+
+                string batchClassHint = batch.Label.Split('-')[0];
+                foreach (var taxon in results.EnumerateArray())
+                {
+                    var sci = UpsertTaxonFromJson(db, taxon, cardsBySciName, existingCards, requireFrenchCommonName: true, taxonClassHint: batchClassHint);
+                    if (sci is not null)
+                    {
+                        syncedSciNames.Add(sci);
+                    }
                 }
+            }
+            catch
+            {
+                // Continue avec le lot suivant si un appel iNaturalist expire ou renvoie une erreur réseau
+            }
+        }
+
+        // 2. Complément ciblé pour les espèces emblématiques de Bioma qui n'auraient pas été dans les lots
+        foreach (var sciName in TargetSpeciesScientificNames)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (syncedSciNames.Contains(sciName)) continue;
+
+            try
+            {
+                var url = $"https://api.inaturalist.org/v1/taxa?q={Uri.EscapeDataString(sciName)}&rank=species&is_active=true&locale=fr&per_page=5";
+                using var response = await http.GetAsync(url, ct);
+                if (!response.IsSuccessStatusCode) continue;
+
+                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+                    continue;
 
                 JsonElement? matchedTaxon = null;
                 foreach (var taxon in results.EnumerateArray())
@@ -475,82 +599,12 @@ public static class BiomaDbSeeder
                         break;
                     }
                 }
-                matchedTaxon ??= results.GetArrayLength() > 0 ? results[0] : null;
                 if (matchedTaxon is null) continue;
 
-                var t = matchedTaxon.Value;
-                string taxonId = t.TryGetProperty("id", out var idProp) ? idProp.ToString() : sciName;
-                string commonFr = t.TryGetProperty("preferred_common_name", out var cn) && !string.IsNullOrWhiteSpace(cn.GetString())
-                    ? CapitalizeFirst(cn.GetString()!)
-                    : sciName;
-                string family = t.TryGetProperty("iconic_taxon_name", out var fam) && !string.IsNullOrWhiteSpace(fam.GetString())
-                    ? fam.GetString()!
-                    : "Animalia";
-                long obsCount = t.TryGetProperty("observations_count", out var oc) && oc.ValueKind == JsonValueKind.Number
-                    ? oc.GetInt64()
-                    : 25_000;
-
-                string? photoUrl = null;
-                if (t.TryGetProperty("default_photo", out var dp) && dp.ValueKind == JsonValueKind.Object)
+                var sci = UpsertTaxonFromJson(db, matchedTaxon.Value, cardsBySciName, existingCards, requireFrenchCommonName: false);
+                if (sci is not null)
                 {
-                    photoUrl = (dp.TryGetProperty("medium_url", out var mu) ? mu.GetString() : null)
-                            ?? (dp.TryGetProperty("url", out var u) ? u.GetString()?.Replace("square", "medium") : null);
-                }
-
-                if (string.IsNullOrWhiteSpace(photoUrl)) continue;
-
-                GachaService.RegisterLiveOccurrenceCount(sciName, obsCount);
-                var rarity = GachaService.ComputeRarityFromOccurrences(obsCount);
-                var (atk, def, spd, weight) = GachaService.ComputeStatsFromRarity(rarity, sciName);
-                var biome = Showcase3DService.ResolveBiomeForSpecies(sciName, commonFr);
-
-                var matchingCards = existingCards
-                    .Where(c => c.ScientificName.Equals(sciName, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                if (matchingCards.Count == 0)
-                {
-                    var newCard = new SpeciesCard
-                    {
-                        Id = Guid.NewGuid(),
-                        CommonName = commonFr,
-                        ScientificName = sciName,
-                        Family = family,
-                        Kingdom = "Animalia",
-                        SourceApi = "iNaturalist",
-                        ExternalId = $"inat-taxon-{taxonId}",
-                        ImageUrl = photoUrl,
-                        CountryOrPlace = "Référentiel mondial iNaturalist / GBIF",
-                        ObservedDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-                        ObservationCount = obsCount,
-                        ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation",
-                        Rarity = rarity,
-                        Biome = biome,
-                        AverageWeightKg = weight,
-                        BaseAttack = atk,
-                        BaseDefense = def,
-                        BaseSpeed = spd,
-                        CreatedAt = DateTimeOffset.UtcNow
-                    };
-                    db.Cards.Add(newCard);
-                    existingCards.Add(newCard);
-                }
-                else
-                {
-                    // Met à jour les cartes existantes avec la vraie photo de l'espèce, le biome et la vraie rareté issue de l'API
-                    foreach (var existing in matchingCards)
-                    {
-                        existing.CommonName = commonFr;
-                        existing.ImageUrl = photoUrl;
-                        existing.Family = family;
-                        existing.Rarity = rarity;
-                        existing.ObservationCount = obsCount;
-                        existing.ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation";
-                        existing.Biome = biome;
-                        existing.BaseAttack = atk;
-                        existing.BaseDefense = def;
-                        existing.BaseSpeed = spd;
-                    }
+                    syncedSciNames.Add(sci);
                 }
             }
             catch
@@ -559,8 +613,208 @@ public static class BiomaDbSeeder
             }
         }
 
-        await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(ct);
+        return existingCards.Count;
+    }
+
+    private static string? UpsertTaxonFromJson(
+        BiomaDbContext db,
+        JsonElement t,
+        Dictionary<string, List<SpeciesCard>> cardsBySciName,
+        List<SpeciesCard> existingCards,
+        bool requireFrenchCommonName,
+        string? taxonClassHint = null)
+    {
+        string? rank = t.TryGetProperty("rank", out var rk) ? rk.GetString() : null;
+        if (!string.Equals(rank, "species", StringComparison.OrdinalIgnoreCase)) return null;
+
+        string? sciName = t.TryGetProperty("name", out var nProp) ? nProp.GetString()?.Trim() : null;
+        if (string.IsNullOrWhiteSpace(sciName) || !sciName.Contains(' ')) return null;
+        if (sciName.Equals("Homo sapiens", StringComparison.OrdinalIgnoreCase)) return null;
+
+        string? rawCommon = t.TryGetProperty("preferred_common_name", out var cn) ? cn.GetString()?.Trim() : null;
+        if (requireFrenchCommonName && string.IsNullOrWhiteSpace(rawCommon)) return null;
+        string commonFr = !string.IsNullOrWhiteSpace(rawCommon) ? CapitalizeFirst(rawCommon!) : sciName;
+
+        // Vérification stricte de la cohérence photo : uniquement une vraie URL HTTPS iNaturalist (jamais de placeholder)
+        string? photoUrl = null;
+        if (t.TryGetProperty("default_photo", out var dp) && dp.ValueKind == JsonValueKind.Object)
+        {
+            photoUrl = (dp.TryGetProperty("medium_url", out var mu) ? mu.GetString() : null)
+                    ?? (dp.TryGetProperty("url", out var u) ? u.GetString()?.Replace("square", "medium") : null);
+        }
+
+        if (string.IsNullOrWhiteSpace(photoUrl) ||
+            !photoUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            photoUrl.Contains("/assets/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string taxonId = t.TryGetProperty("id", out var idProp) ? idProp.ToString() : sciName;
+        string rawIconicTaxon = t.TryGetProperty("iconic_taxon_name", out var fam) && !string.IsNullOrWhiteSpace(fam.GetString())
+            ? fam.GetString()!
+            : "Animalia";
+        string iconicTaxon = string.Equals(rawIconicTaxon, "Animalia", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(taxonClassHint)
+            ? taxonClassHint!
+            : rawIconicTaxon;
+
+        long obsCount = t.TryGetProperty("observations_count", out var oc) && oc.ValueKind == JsonValueKind.Number
+            ? Math.Max(1, oc.GetInt64())
+            : 25_000;
+
+        string? wikiSummary = t.TryGetProperty("wikipedia_summary", out var ws) && ws.ValueKind == JsonValueKind.String
+            ? StripHtmlTags(ws.GetString())
+            : null;
+
+        GachaService.RegisterLiveOccurrenceCount(sciName, obsCount);
+        var rarity = GachaService.ComputeRarityFromOccurrences(obsCount);
+        var (atk, def, spd, defaultWeight) = GachaService.ComputeStatsFromRarity(rarity, sciName);
+        var biome = Showcase3DService.ResolveBiomeForSpecies(sciName, commonFr, null, iconicTaxon);
+
+        double weight = defaultWeight;
+        int danger = EstimateDangerByIconicTaxon(iconicTaxon, sciName, rarity);
+        string habitatDescription;
+        string bioDescription;
+
+        var sciProfile = ScientificSpeciesCatalog.Find(sciName);
+        if (sciProfile is not null)
+        {
+            weight = sciProfile.WeightKg;
+            danger = sciProfile.DangerScore;
+            habitatDescription = sciProfile.HabitatDescription;
+            bioDescription = sciProfile.BiologicalDescription;
+        }
+        else
+        {
+            weight = EstimateWeightByIconicTaxon(iconicTaxon, sciName);
+            habitatDescription = $"Habitat naturel du biome {biome} (observations géoréférencées iNaturalist).";
+            bioDescription = !string.IsNullOrWhiteSpace(wikiSummary)
+                ? wikiSummary!
+                : $"{commonFr} ({sciName}) — espèce animale du groupe {iconicTaxon}, référencée sur iNaturalist avec {obsCount:N0} observations naturelles vérifiées dans le biome {biome}.";
+        }
+
+        if (!cardsBySciName.TryGetValue(sciName, out var matchingCards) || matchingCards.Count == 0)
+        {
+            var newCard = new SpeciesCard
+            {
+                Id = Guid.NewGuid(),
+                CommonName = commonFr,
+                ScientificName = sciName,
+                Family = iconicTaxon,
+                Kingdom = "Animalia",
+                SourceApi = "iNaturalist",
+                ExternalId = $"inat-taxon-{taxonId}",
+                ImageUrl = photoUrl,
+                CountryOrPlace = "Référentiel mondial iNaturalist",
+                ObservedDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                ObservationCount = obsCount,
+                ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation",
+                Rarity = rarity,
+                Biome = biome,
+                AverageWeightKg = weight,
+                DangerScore = danger,
+                HabitatDescription = habitatDescription,
+                BiologicalDescription = bioDescription,
+                BaseAttack = atk,
+                BaseDefense = def,
+                BaseSpeed = spd,
+                CreatedAt = DateTimeOffset.UtcNow
+            };
+            db.Cards.Add(newCard);
+            existingCards.Add(newCard);
+            cardsBySciName[sciName] = [newCard];
+        }
+        else
+        {
+            foreach (var existing in matchingCards)
+            {
+                existing.CommonName = commonFr;
+                existing.ImageUrl = photoUrl;
+                existing.Family = iconicTaxon;
+                existing.SourceApi = "iNaturalist";
+                existing.ExternalId = $"inat-taxon-{taxonId}";
+                existing.Rarity = rarity;
+                existing.ObservationCount = obsCount;
+                existing.ObservationSource = oc.ValueKind == JsonValueKind.Number ? "iNaturalist" : "Estimation";
+                existing.Biome = biome;
+                existing.AverageWeightKg = weight;
+                existing.DangerScore = danger;
+                if (string.IsNullOrWhiteSpace(existing.HabitatDescription))
+                {
+                    existing.HabitatDescription = habitatDescription;
+                }
+                if (string.IsNullOrWhiteSpace(existing.BiologicalDescription) || !string.IsNullOrWhiteSpace(wikiSummary))
+                {
+                    existing.BiologicalDescription = bioDescription;
+                }
+                existing.BaseAttack = atk;
+                existing.BaseDefense = def;
+                existing.BaseSpeed = spd;
+            }
+        }
+
+        return sciName;
+    }
+
+    private static double EstimateWeightByIconicTaxon(string iconicTaxon, string sciName)
+    {
+        int hash = Math.Abs(sciName.GetHashCode(StringComparison.OrdinalIgnoreCase));
+        double factor = 0.65 + (hash % 75) / 100.0;
+        return iconicTaxon switch
+        {
+            "Mammalia" => Math.Round(18.0 * factor, 1),
+            "Aves" => Math.Round(1.4 * factor, 2),
+            "Reptilia" => Math.Round(4.5 * factor, 2),
+            "Amphibia" => Math.Round(0.12 * factor, 3),
+            "Actinopterygii" => Math.Round(3.2 * factor, 2),
+            "Chondrichthyes" => Math.Round(95.0 * factor, 1),
+            "Mollusca" => Math.Round(0.8 * factor, 2),
+            "Insecta" => Math.Round(0.004 * factor, 4),
+            "Arachnida" => Math.Round(0.015 * factor, 4),
+            _ => Math.Round(5.0 * factor, 1)
+        };
+    }
+
+    private static int EstimateDangerByIconicTaxon(string iconicTaxon, string sciName, CardRarity rarity)
+    {
+        string lower = sciName.ToLowerInvariant();
+        if (lower.Contains("panthera") || lower.Contains("carcharodon") || lower.Contains("crocodylus") ||
+            lower.Contains("ursus") || lower.Contains("dendrobates") || lower.Contains("vipera") ||
+            lower.Contains("naja") || lower.Contains("crotalus") || lower.Contains("latrodectus"))
+            return 88;
+
+        int baseDanger = iconicTaxon switch
+        {
+            "Chondrichthyes" => 72,
+            "Reptilia" => 48,
+            "Mammalia" => 42,
+            "Arachnida" => 40,
+            "Aves" => 28,
+            "Amphibia" => 24,
+            "Actinopterygii" => 22,
+            "Mollusca" => 18,
+            "Insecta" => 15,
+            _ => 25
+        };
+
+        int rarityBonus = rarity switch
+        {
+            CardRarity.Legendaire => 16,
+            CardRarity.Rare => 10,
+            CardRarity.PeuCommune => 5,
+            _ => 0
+        };
+
+        return Math.Clamp(baseDanger + rarityBonus, 10, 95);
+    }
+
+    private static string? StripHtmlTags(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return null;
+        string cleaned = Regex.Replace(input, "<.*?>", string.Empty);
+        cleaned = System.Net.WebUtility.HtmlDecode(cleaned).Trim();
+        return cleaned.Length > 420 ? cleaned[..417] + "..." : cleaned;
     }
 
     private static string CapitalizeFirst(string s) =>

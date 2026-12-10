@@ -64,4 +64,10 @@ public class BiomaControllers : ControllerBase
         return Ok(saved);
     }
 
+    [HttpPost("sync-catalogue")]
+    public async Task<IActionResult> SyncCatalogue(CancellationToken ct = default)
+    {
+        int totalSpecies = await _service.SyncLiveCatalogueAsync(ct);
+        return Ok(new { totalSpecies, message = $"Catalogue synchronisé : {totalSpecies} espèces réelles iNaturalist." });
+    }
 }

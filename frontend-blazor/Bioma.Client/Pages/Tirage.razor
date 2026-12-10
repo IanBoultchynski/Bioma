@@ -30,9 +30,9 @@
 }
 else
 {
-    <div class="bioma-split-grid split-wide-right">
+    <div class="bioma-split-grid split-wide-right tirage-mobile-layout">
         <!-- COLONNE GAUCHE : Contrôles épurés (Tirages gratuits + Crédits + Probabilités compactes) -->
-        <section class="gacha-panel" style="display: flex; flex-direction: column; gap: 1rem;">
+        <section class="gacha-panel tirage-controls-col" style="display: flex; flex-direction: column; gap: 1rem;">
             <!-- TIRAGES GRATUITS -->
             <div class="gacha-hero-card" style="margin-bottom: 0;">
                 <div class="gacha-stock-header" style="margin-bottom: 0.65rem;">
@@ -135,17 +135,17 @@ else
                 </div>
             </div>
 
-            <!-- PROBABILITÉS COMPACTES EN GRILLE 2x2 -->
-            <div style="padding-top: 0.75rem; border-top: 1px solid var(--figma-border);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem;">
+            <!-- PROBABILITÉS COMPACTES EN GRILLE 2x2 (repliables sur mobile pour garder la scène visible) -->
+            <details class="tirage-odds-details" open>
+                <summary class="tirage-odds-summary">
                     <span style="font-size: 0.74rem; font-weight: 700; color: var(--figma-text-soft); text-transform: uppercase; letter-spacing: 0.05em;">
                         Probabilités
                     </span>
                     <span style="font-size: 0.72rem; color: var(--figma-text-muted);">
                         @_banner.CatalogueSize espèces actives
                     </span>
-                </div>
-                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem;">
+                </summary>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; margin-top: 0.55rem;">
                     @foreach (var odd in _banner.Odds)
                     {
                         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.65rem; border-radius: 7px; background: rgba(12, 26, 18, 0.55); border: 1px solid var(--figma-border);">
@@ -156,16 +156,16 @@ else
                         </div>
                     }
                 </div>
-            </div>
+            </details>
         </section>
 
-        <!-- COLONNE DROITE : Scène de révélation Polaroïd mise en avant -->
+        <!-- COLONNE DROITE (EN HAUT SUR MOBILE) : Scène de révélation Polaroïd mise en avant -->
         @{
             string auraClass = _featured is not null
                 ? $"gacha-aura-{PolaroidPrint.RarityCss(_featured.Rarity)}"
                 : string.Empty;
         }
-        <section class="gacha-panel gacha-stage @auraClass" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 460px;">
+        <section class="gacha-panel gacha-stage tirage-stage-col @auraClass">
             @if (_featured is null)
             {
                 <div class="gacha-empty">
@@ -256,6 +256,45 @@ else
                 }
             }
         </section>
+    </div>
+
+    <!-- BARRE D'ACTION RAPIDE MOBILE (toujours à portée du pouce sans scroller) -->
+    <div class="tirage-mobile-dock" role="region" aria-label="Actions rapides de tirage">
+        @if (_isBusy)
+        {
+            <button type="button" class="btn-sand" style="flex: 1;" @onclick="SkipAsync">
+                <span>Tout révéler</span>
+            </button>
+        }
+        else if (_freePullsAvailable > 0)
+        {
+            <button type="button" class="btn-sand" style="flex: 1.4;" @onclick="() => PullFreeAsync(1)">
+                <span>Tirer gratuit (@_freePullsAvailable)</span>
+            </button>
+            @if (_freePullsAvailable > 1)
+            {
+                <button type="button" class="btn-outline" style="flex: 1; white-space: nowrap;" @onclick="() => PullFreeAsync(_freePullsAvailable)">
+                    <span>Tout (&times;@_freePullsAvailable)</span>
+                </button>
+            }
+        }
+        else
+        {
+            <button type="button"
+                    class="btn-outline"
+                    style="flex: 1;"
+                    disabled="@(_banner.PlayerCurrency < _banner.SinglePullCost)"
+                    @onclick="() => PullAsync(1)">
+                <span>&times;1 (@_banner.SinglePullCost)</span>
+            </button>
+            <button type="button"
+                    class="btn-sand"
+                    style="flex: 1.4;"
+                    disabled="@(_banner.PlayerCurrency < _banner.MultiPullCost)"
+                    @onclick="() => PullAsync(_banner.MultiPullCount)">
+                <span>&times;@_banner.MultiPullCount (@_banner.MultiPullCost)</span>
+            </button>
+        }
     </div>
 }
 

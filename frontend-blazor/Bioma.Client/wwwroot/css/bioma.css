@@ -4729,3 +4729,234 @@ html, body {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+
+/* ============================================================================
+   ERGONOMIE MOBILE GLOBALE — CLAIRE, AÉRÉE & PRATIQUE AU POUCE (TOUTES PAGES)
+   ============================================================================ */
+
+/* Tirage : scène de révélation & dock mobile */
+.tirage-stage-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 460px;
+}
+
+.tirage-odds-details {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--figma-border);
+}
+
+.tirage-odds-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+}
+
+.tirage-odds-summary::-webkit-details-marker {
+    display: none;
+}
+
+.tirage-mobile-dock {
+    display: none;
+}
+
+/* Scènes 3D (Globe & Vitrine Blender) : empêche le scroll de page lors du drag/pinch tactile */
+.globe-canvas,
+#bioma-vitrine-canvas {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@media (max-width: 900px) {
+    /* Tirage : affiche immédiatement la scène de révélation Polaroïd EN HAUT sur mobile/tablette */
+    .tirage-mobile-layout {
+        display: flex !important;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .tirage-stage-col {
+        order: -1;
+        min-height: 310px;
+        padding: 1rem !important;
+    }
+
+    .tirage-controls-col {
+        order: 1;
+    }
+}
+
+@media (max-width: 768px) {
+    /* Barre supérieure compacte sur 1 ligne, sans surcharge */
+    .bioma-navbar {
+        height: 54px;
+        padding: 0 0.85rem !important;
+    }
+
+    .bioma-brand {
+        font-size: 1.25rem !important;
+    }
+
+    .bioma-user-bar {
+        gap: 0.4rem !important;
+    }
+
+    .topbar-stat-pill {
+        padding: 0.24rem 0.55rem !important;
+        font-size: 0.74rem !important;
+    }
+
+    .bioma-avatar {
+        width: 32px !important;
+        height: 32px !important;
+    }
+
+    /* Conteneur principal : respire et laisse la place à la bottom nav + dock */
+    .bioma-container {
+        padding: 0.85rem 0.85rem calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* En-têtes de pages allégés pour afficher le contenu utile immédiatement sans scroller */
+    .bioma-page-header {
+        margin-bottom: 0.9rem !important;
+        gap: 0.65rem !important;
+    }
+
+    .bioma-title {
+        font-size: 1.38rem !important;
+        line-height: 1.2 !important;
+    }
+
+    .bioma-subtitle {
+        display: none;
+    }
+
+    .bioma-stat-counter {
+        padding: 0.4rem 0.7rem !important;
+    }
+
+    .bioma-panel {
+        padding: 1rem !important;
+        border-radius: 12px !important;
+    }
+
+    /* Boutons tactiles confortables (zone de clic ≥ 42px) */
+    .btn-sand,
+    .btn-outline,
+    .pill-tab {
+        min-height: 40px;
+    }
+
+    /* Tirage : scène compacte + dock fixe au-dessus de la bottom nav pour tirer sans scroller */
+    .tirage-stage-col {
+        min-height: 270px;
+    }
+
+    .tirage-stage-col .polaroid-reveal {
+        max-width: 235px;
+    }
+
+    .tirage-stage-col .gacha-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+    }
+
+    .tirage-mobile-dock {
+        position: fixed;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        z-index: 940;
+        display: flex;
+        gap: 0.55rem;
+        padding: 0.5rem;
+        border-radius: 14px;
+        background: rgba(11, 24, 17, 0.94);
+        border: 1px solid rgba(222, 184, 97, 0.38);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+        backdrop-filter: blur(12px);
+    }
+
+    /* Espace supplémentaire en bas de la page Tirage pour le dock flottant */
+    .tirage-mobile-layout {
+        padding-bottom: 72px;
+    }
+
+    /* Globe 3D / Expéditions : planète tactile + carrousel horizontal de hotspots */
+    .globe-stage {
+        height: clamp(290px, 44vh, 380px) !important;
+        min-height: 280px !important;
+        border-radius: 12px;
+    }
+
+    .globe-hint {
+        font-size: 0.66rem !important;
+        padding: 0.25rem 0.55rem !important;
+    }
+
+    .hotspot-strip {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 0.55rem !important;
+        padding-bottom: 0.35rem;
+    }
+
+    .hotspot-chip {
+        flex: 0 0 78% !important;
+        max-width: 260px;
+        scroll-snap-align: start;
+    }
+
+    .mobile-sheet.is-collapsed {
+        display: none !important;
+    }
+
+    /* Vitrine 3D (Blender) : viewport confortable et tactile */
+    .vitrine-3d-stage {
+        height: clamp(300px, 48vh, 420px) !important;
+        min-height: 290px !important;
+        border-radius: 12px;
+    }
+
+    /* Menu "Plus" mobile : tiroir aéré avec poignée visuelle */
+    .mobile-more-sheet {
+        padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+        border-top-left-radius: 18px !important;
+        border-top-right-radius: 18px !important;
+    }
+
+    .mobile-more-sheet::before {
+        content: "";
+        display: block;
+        width: 38px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(245, 241, 230, 0.25);
+        margin: 0 auto 0.85rem;
+    }
+
+    .mobile-more-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.6rem !important;
+    }
+
+    .mobile-more-item {
+        padding: 0.75rem 0.7rem !important;
+        border-radius: 10px !important;
+        font-size: 0.78rem !important;
+    }
+
+    /* Barre inférieure mobile avec safe-area iOS/Android */
+    .mobile-bottom-nav {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+}

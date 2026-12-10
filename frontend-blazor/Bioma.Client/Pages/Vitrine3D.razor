@@ -132,8 +132,9 @@
                                 <div style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 22, 15, 0.92) 0%, rgba(10, 22, 15, 0.08) 65%);"></div>
                                 @if (isActiveVitrine)
                                 {
-                                    <span style="position: absolute; top: 10px; left: 12px; font-size: 0.68rem; padding: 3px 9px; border-radius: 999px; background: rgba(222, 184, 97, 0.92); color: #15291E; font-weight: 800;">
-                                        ★ Vitrine active
+                                    <span class="ico-inline" style="position: absolute; top: 10px; left: 12px; font-size: 0.68rem; padding: 3px 9px; border-radius: 999px; background: rgba(222, 184, 97, 0.92); color: #15291E; font-weight: 800;">
+                                        <BiomaIcon Name="star" Size="11" />
+                                        <span>Vitrine active</span>
                                     </span>
                                 }
                                 <div style="position: absolute; bottom: 10px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center;">
@@ -172,10 +173,11 @@
                             @if (!IsVisitorMode && !isActiveVitrine)
                             {
                                 <button type="button"
-                                        class="btn-outline"
-                                        style="width: 100%; padding: 0.45rem; font-size: 0.75rem; border-color: rgba(222, 184, 97, 0.55); color: var(--figma-gold);"
+                                        class="btn-outline ico-inline"
+                                        style="width: 100%; justify-content: center; padding: 0.45rem; font-size: 0.75rem; border-color: rgba(222, 184, 97, 0.55); color: var(--figma-gold);"
                                         @onclick="() => SetActiveVitrineAsync(biome.Biome)">
-                                    <span>★ Définir comme vitrine active</span>
+                                    <BiomaIcon Name="star" Size="13" />
+                                    <span>Définir comme vitrine active</span>
                                 </button>
                             }
                         </div>

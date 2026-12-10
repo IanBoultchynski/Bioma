@@ -10,6 +10,7 @@
 @inject IUserProfileService UserService
 @inject IBattleService BattleService
 @inject IBiomaGameService BiodiversityService
+@inject IShowcase3DService ShowcaseService
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
 @inject NavigationManager Navigation
@@ -17,20 +18,22 @@
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Passeport Naturaliste &amp; Paramètres</h1>
+        <h1 class="bioma-title">Mon Profil &amp; Paramètres</h1>
         <p class="bioma-subtitle">
-            Statistiques globales, deck actif, sauvegarde cloud automatique, personnalisation d'avatar et préférences.
+            Statistiques, deck actif, photo de profil, sauvegarde cloud et préférences du compte.
         </p>
     </div>
 
     @if (Session.CurrentProfile is not null)
     {
         <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-            <a href="/tirage" class="btn-sand" style="width: auto; padding: 0.55rem 1.1rem;">
-                <span>Lancer un Tirage</span>
+            <a href="/tirage" class="btn-sand ico-inline" style="width: auto; padding: 0.55rem 1.1rem;">
+                <BiomaIcon Name="sparkles" Size="14" />
+                <span>Tirages</span>
             </a>
-            <a href="/collection" class="btn-outline" style="width: auto; padding: 0.55rem 1.05rem;">
-                <span>Ma Collection</span>
+            <a href="/collection" class="btn-outline ico-inline" style="width: auto; padding: 0.55rem 1.05rem;">
+                <BiomaIcon Name="cards" Size="14" />
+                <span>Collection</span>
             </a>
         </div>
     }
@@ -50,17 +53,11 @@
 
     var rarityCounts = ComputeRarityBreakdown(profile.Inventory);
     int totalOwned = Math.Max(1, profile.Inventory.Count);
-    var discoveredBiomes = profile.Inventory
-        .Select(c => c.BiomeLabel)
-        .Where(b => !string.IsNullOrWhiteSpace(b))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(b => b)
-        .ToList();
     double dexCompletionPct = _catalogTotalSpecies > 0
         ? Math.Min(100.0, Math.Round(stats.UniqueSpeciesCount * 100.0 / _catalogTotalSpecies, 1))
         : 0.0;
 
-    <!-- 1. BANNIÈRE PASSEPORT NATURALISTE (US-01, US-04, US-05, US-06) -->
+    <!-- 1. EN-TÊTE PROFIL & SAUVEGARDE CLOUD (US-01, US-04, US-05, US-06) -->
     <section class="profil-hero">
         <div class="profil-hero-top">
             <div class="profil-identity">
@@ -75,20 +72,20 @@
                         <span class="profil-rank-pill">@naturalistTitle</span>
                         @if (_worldRank.HasValue)
                         {
-                            <span class="profil-world-rank">Rang mondial #@_worldRank.Value</span>
+                            <span class="profil-world-rank">Rang #@_worldRank.Value</span>
                         }
                     </div>
 
                     <div class="profil-meta-line">
                         <span>@profile.Email</span>
                         <span>·</span>
-                        <span>Membre depuis @profile.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                        <span>Inscrit le @profile.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
                     </div>
 
                     <div class="profil-xp-block">
                         <div class="profil-xp-labels">
-                            <span>Progression Niveau @(stats.Level + 1)</span>
-                            <span><strong>@xpInCurrentLevel</strong> / @xpPerLevel XP (@stats.ExperiencePoints XP total)</span>
+                            <span>Niveau @(stats.Level + 1)</span>
+                            <span><strong>@xpInCurrentLevel</strong> / @xpPerLevel XP (@stats.ExperiencePoints XP)</span>
                         </div>
                         <div class="profil-xp-bar">
                             <div class="profil-xp-fill" style="width: @(xpProgressPct)%;"></div>
@@ -99,50 +96,55 @@
 
             <div class="profil-hero-actions">
                 <div class="profil-resource-strip">
-                    <span class="profil-resource-chip" title="Crédits virtuels">
-                        <span style="color: var(--figma-gold);">◆</span> @stats.VirtualCurrency.ToString("N0") crédits
+                    <span class="profil-resource-chip" title="Crédits">
+                        <BiomaIcon Name="leaf" Size="14" />
+                        <span>@stats.VirtualCurrency.ToString("N0")</span>
                     </span>
-                    <span class="profil-resource-chip" title="Énergie disponible">
-                        <span style="color: #6EE7B7;">⚡</span> @stats.Energy / 100 énergie
+                    <span class="profil-resource-chip" title="Énergie">
+                        <BiomaIcon Name="bolt" Size="14" />
+                        <span>@stats.Energy / 100</span>
                     </span>
-                    <span class="profil-resource-chip" title="Score Elo">
-                        <span style="color: #C4B5FD;">★</span> @stats.EloRating Elo
+                    <span class="profil-resource-chip" title="Classement Elo">
+                        <BiomaIcon Name="star" Size="14" />
+                        <span>@stats.EloRating Elo</span>
                     </span>
                 </div>
 
                 <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
                     <button type="button"
-                            class="btn-outline"
+                            class="btn-outline ico-inline"
                             style="padding: 0.45rem 0.9rem; font-size: 0.78rem;"
                             disabled="@_isSyncingCloud"
                             @onclick="ForceCloudSyncAsync">
-                        <span>@(_isSyncingCloud ? "Synchronisation..." : "Synchroniser le Cloud")</span>
+                        <BiomaIcon Name="refresh" Size="13" />
+                        <span>@(_isSyncingCloud ? "Synchronisation..." : "Synchroniser")</span>
                     </button>
                     <button type="button"
-                            class="btn-outline"
-                            style="padding: 0.45rem 0.9rem; font-size: 0.78rem; border-color: rgba(248, 113, 113, 0.4); color: #FCA5A5;"
+                            class="btn-outline ico-inline"
+                            style="padding: 0.45rem 0.9rem; font-size: 0.78rem; border-color: rgba(248, 113, 113, 0.35); color: #FCA5A5;"
                             @onclick="LogoutAsync">
+                        <BiomaIcon Name="switch" Size="13" />
                         <span>Changer de compte</span>
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- Barre Cloud Automatique (US-04) -->
+        <!-- Sauvegarde Cloud (US-04) — sans point vert néon -->
         <div class="profil-cloud-bar">
             <div class="profil-cloud-status">
-                <span class="profil-cloud-dot"></span>
+                <BiomaIcon Name="check" Size="14" />
                 <span>
-                    <strong>Sauvegarde Cloud active</strong> — Dernière synchro le @profile.LastCloudSyncAt.ToLocalTime().ToString("dd/MM/yyyy à HH:mm:ss")
+                    Sauvegarde cloud synchronisée le @profile.LastCloudSyncAt.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")
                 </span>
             </div>
             <span style="color: var(--figma-text-muted);">
-                Toutes vos cartes, decks, évolutions et combats sont sauvegardés automatiquement.
+                Progression, decks et inventaire enregistrés automatiquement.
             </span>
         </div>
     </section>
 
-    <!-- 2. TABLEAU DE BORD STATISTIQUES GLOBALES (US-06) -->
+    <!-- 2. STATISTIQUES GLOBALES (US-06) -->
     <section class="profil-kpi-grid" aria-label="Statistiques globales">
         <div class="profil-kpi-card">
             <span class="profil-kpi-label">Cartes possédées</span>
@@ -151,40 +153,40 @@
         </div>
 
         <div class="profil-kpi-card">
-            <span class="profil-kpi-label">BiomaDex</span>
+            <span class="profil-kpi-label">Espèces uniques</span>
             <span class="profil-kpi-value">@stats.UniqueSpeciesCount</span>
             <span class="profil-kpi-sub">
                 @if (_catalogTotalSpecies > 0)
                 {
-                    @($"{dexCompletionPct:0.#}% sur {_catalogTotalSpecies} espèces")
+                    @($"{dexCompletionPct:0.#}% sur {_catalogTotalSpecies}")
                 }
                 else
                 {
-                    @("espèces uniques")
+                    @("dans la collection")
                 }
             </span>
         </div>
 
         <div class="profil-kpi-card">
             <span class="profil-kpi-label">Combats 1v1</span>
-            <span class="profil-kpi-value">@stats.TotalVictories<span style="font-size: 0.9rem; color: #6EE7B7;">V</span> / @stats.TotalDefeats<span style="font-size: 0.9rem; color: #FCA5A5;">D</span></span>
-            <span class="profil-kpi-sub">Taux de victoire : <strong>@stats.WinRatePercent%</strong></span>
+            <span class="profil-kpi-value">@stats.TotalVictories V / @stats.TotalDefeats D</span>
+            <span class="profil-kpi-sub">@stats.WinRatePercent% de victoires</span>
         </div>
 
         <div class="profil-kpi-card">
-            <span class="profil-kpi-label">Division Elo</span>
+            <span class="profil-kpi-label">Classement Elo</span>
             <span class="profil-kpi-value" style="color: var(--figma-gold);">@stats.EloRating</span>
             <span class="profil-kpi-sub">@eloDivision</span>
         </div>
 
-        <div class="profil-kpi-card">
-            <span class="profil-kpi-label">Biomes couverts</span>
-            <span class="profil-kpi-value">@discoveredBiomes.Count / 11</span>
-            <span class="profil-kpi-sub">écosystèmes représentés</span>
-        </div>
+        <a href="/vitrine" class="profil-kpi-card" title="Ouvrir ma Vitrine 3D">
+            <span class="profil-kpi-label">Vitrine 3D</span>
+            <span class="profil-kpi-value">@_showcaseBiomesCreated / @_showcaseBiomesTotal</span>
+            <span class="profil-kpi-sub">@_showcasePlacedCards carte(s) exposée(s)</span>
+        </a>
 
         <div class="profil-kpi-card">
-            <span class="profil-kpi-label">Pièces rares</span>
+            <span class="profil-kpi-label">Rares &amp; Hybrides</span>
             <span class="profil-kpi-value">@(rarityCounts.Legendaire + rarityCounts.Hybride)</span>
             <span class="profil-kpi-sub">@rarityCounts.Legendaire lég. · @rarityCounts.Hybride hybride(s)</span>
         </div>
@@ -192,18 +194,17 @@
 
     <!-- 3. CORPS EN 2 COLONNES -->
     <div class="profil-layout-grid">
-        <!-- COLONNE GAUCHE : Deck Actif & Inventaire (US-03) + Répartition Collection (US-06) + Historique Combats (US-60) -->
+        <!-- COLONNE GAUCHE : Répartition + Deck Actif (US-03) + Historique 1v1 (US-60) -->
         <div class="profil-stack">
-            <!-- Répartition Raretés & Biomes -->
-            <section class="bioma-panel" style="padding: 1.35rem;">
+            <section class="bioma-panel" style="padding: 1.3rem;">
                 <div class="figma-section-header" style="margin-bottom: 0.35rem;">
-                    <h2 class="figma-section-title">Empreinte de Collection</h2>
-                    <span style="font-size: 0.74rem; color: var(--figma-gold);">@profile.Inventory.Count spécimen(s)</span>
+                    <h2 class="figma-section-title">Répartition par rareté</h2>
+                    <span style="font-size: 0.74rem; color: var(--figma-text-soft);">@profile.Inventory.Count carte(s)</span>
                 </div>
 
                 @if (profile.Inventory.Count > 0)
                 {
-                    <div class="profil-rarity-bar" title="Répartition par rareté">
+                    <div class="profil-rarity-bar">
                         @if (rarityCounts.Legendaire > 0)
                         {
                             <div class="profil-rarity-seg-legendaire" style="width: @(rarityCounts.Legendaire * 100.0 / totalOwned)%;"></div>
@@ -233,45 +234,35 @@
                         <span class="profil-rarity-legend-item"><span class="polaroid-dot commune" style="margin:0;"></span> Commune : <strong>@rarityCounts.Commune</strong></span>
                         @if (rarityCounts.Hybride > 0)
                         {
-                            <span class="profil-rarity-legend-item"><span style="width:8px;height:8px;border-radius:50%;background:#EC4899;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
+                            <span class="profil-rarity-legend-item"><span style="width:8px;height:8px;border-radius:50%;background:#E879A9;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
                         }
                     </div>
-
-                    @if (discoveredBiomes.Count > 0)
-                    {
-                        <div class="profil-biome-chips">
-                            @foreach (var biome in discoveredBiomes)
-                            {
-                                <span class="profil-biome-chip">@biome</span>
-                            }
-                        </div>
-                    }
                 }
                 else
                 {
-                    <p style="font-size: 0.82rem; color: var(--figma-text-soft); margin: 0.5rem 0 0;">
-                        Votre inventaire est encore vide. Lancez un premier tirage ou capturez une espèce dans la nature !
+                    <p style="font-size: 0.82rem; color: var(--figma-text-soft); margin: 0.4rem 0 0;">
+                        Aucune carte dans votre inventaire pour le moment.
                     </p>
                 }
             </section>
 
             <!-- Mon Deck Actif & Inventaire Rapide (US-03) -->
-            <section class="bioma-panel" style="padding: 1.35rem;">
-                <div class="figma-section-header" style="margin-bottom: 0.9rem; flex-wrap: wrap; gap: 0.6rem;">
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <div class="figma-section-header" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.6rem;">
                     <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                         <button type="button"
                                 class="pill-tab @(_cardsTab == "deck" ? "active" : "")"
                                 @onclick='() => _cardsTab = "deck"'>
-                            Deck Actif (@profile.ActiveDeck.Count / 8)
+                            Deck actif (@profile.ActiveDeck.Count / 8)
                         </button>
                         <button type="button"
                                 class="pill-tab @(_cardsTab == "top" ? "active" : "")"
                                 @onclick='() => _cardsTab = "top"'>
-                            Meilleures Prises (@profile.Inventory.Count)
+                            Meilleures cartes (@profile.Inventory.Count)
                         </button>
                     </div>
                     <a href="/collection" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
-                        Gérer les 8 decks →
+                        Gérer les decks
                     </a>
                 </div>
 
@@ -315,19 +306,19 @@
                 }
                 else
                 {
-                    <div style="padding: 1rem; border-radius: 10px; background: rgba(11, 24, 17, 0.65); border: 1px dashed var(--figma-border-strong); font-size: 0.82rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <span>Aucune carte dans votre deck actif pour le moment.</span>
-                        <a href="/collection" class="btn-sand" style="width: auto; padding: 0.42rem 0.9rem; font-size: 0.76rem;">Configurer mon Deck</a>
+                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px dashed var(--figma-border-strong); font-size: 0.82rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span>Aucune carte dans votre deck actif.</span>
+                        <a href="/collection" class="btn-sand" style="width: auto; padding: 0.42rem 0.9rem; font-size: 0.76rem;">Configurer</a>
                     </div>
                 }
             </section>
 
-            <!-- Derniers Matchs 1v1 (US-60) -->
-            <section class="bioma-panel" style="padding: 1.35rem;">
+            <!-- Derniers Combats 1v1 (US-60) -->
+            <section class="bioma-panel" style="padding: 1.3rem;">
                 <div class="figma-section-header" style="margin-bottom: 0.85rem;">
-                    <h2 class="figma-section-title">Activité Récente en Arène 1v1</h2>
+                    <h2 class="figma-section-title">Derniers combats 1v1</h2>
                     <a href="/batailles" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
-                        Voir tout l'historique →
+                        Tout voir
                     </a>
                 </div>
 
@@ -355,7 +346,7 @@
                                 </div>
 
                                 <div style="display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0;">
-                                    <span style="font-weight: 700; color: @(match.EloDelta >= 0 ? "#6EE7B7" : "#FCA5A5"); font-size: 0.76rem;">
+                                    <span style="font-weight: 700; color: @(match.EloDelta >= 0 ? "#86EFAC" : "#FCA5A5"); font-size: 0.76rem;">
                                         @eloText Elo
                                     </span>
                                     <span class="profil-match-badge @badgeCss">@outcomeLabel</span>
@@ -366,56 +357,44 @@
                 }
                 else
                 {
-                    <div style="padding: 0.9rem; border-radius: 10px; background: rgba(11, 24, 17, 0.65); border: 1px solid var(--figma-border); font-size: 0.8rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <span>Aucun combat disputé récemment. Testez votre deck contre Ranger Darwin !</span>
-                        <a href="/batailles" class="btn-outline" style="width: auto; padding: 0.4rem 0.85rem; font-size: 0.75rem;">Ouvrir l'Arène</a>
+                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px solid var(--figma-border); font-size: 0.8rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span>Aucun match enregistré pour le moment.</span>
+                        <a href="/batailles" class="btn-outline ico-inline" style="width: auto; padding: 0.4rem 0.85rem; font-size: 0.75rem;">
+                            <BiomaIcon Name="swords" Size="13" />
+                            <span>Arène 1v1</span>
+                        </a>
                     </div>
                 }
             </section>
         </div>
 
-        <!-- COLONNE DROITE : Studio d'Avatar (US-05) + Paramètres & Notifications Push (US-66, US-01) -->
+        <!-- COLONNE DROITE : Photo de profil (US-05) + Paramètres & Notifications (US-66, US-01) -->
         <div class="profil-stack">
-            <!-- Studio d'Avatar (US-05) -->
-            <section class="bioma-panel" style="padding: 1.35rem;">
-                <div class="figma-section-header" style="margin-bottom: 0.5rem;">
-                    <h2 class="figma-section-title">Studio d'Avatar &amp; Emblème</h2>
-                    <span style="font-size: 0.72rem; color: var(--figma-gold);">Visible partout</span>
+            <!-- Photo de profil (US-05) : Mes espèces + Importer une image -->
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <div class="figma-section-header" style="margin-bottom: 0.45rem;">
+                    <h2 class="figma-section-title">Photo de profil</h2>
+                    <button type="button"
+                            style="background: none; border: none; color: var(--figma-text-soft); font-size: 0.73rem; cursor: pointer; text-decoration: underline;"
+                            disabled="@_isSavingAvatar"
+                            @onclick="ResetToInitialsAvatarAsync">
+                        Réinitialiser
+                    </button>
                 </div>
-                <p style="font-size: 0.78rem; color: var(--figma-text-soft); margin: 0 0 0.9rem;">
-                    Personnalisez votre identité affichée dans la barre supérieure, les classements Elo et votre Vitrine 3D.
+                <p style="font-size: 0.78rem; color: var(--figma-text-soft); margin: 0 0 0.85rem;">
+                    Utilisez la photo d'une espèce de votre collection ou importez votre propre image.
                 </p>
 
                 <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 1rem;">
-                    <button type="button" class="pill-tab @(_avatarTab == "emblems" ? "active" : "")" @onclick='() => _avatarTab = "emblems"'>
-                        Emblèmes
-                    </button>
                     <button type="button" class="pill-tab @(_avatarTab == "species" ? "active" : "")" @onclick='() => _avatarTab = "species"'>
-                        Mes Espèces
+                        Mes espèces
                     </button>
                     <button type="button" class="pill-tab @(_avatarTab == "custom" ? "active" : "")" @onclick='() => _avatarTab = "custom"'>
-                        Photo / URL
+                        Importer une image
                     </button>
                 </div>
 
-                @if (_avatarTab == "emblems")
-                {
-                    <div class="profil-emblem-grid">
-                        @foreach (var emblem in GetBotanicalEmblems(profile.Username))
-                        {
-                            bool isCurrent = profile.AvatarUrl == emblem.DataUri;
-                            <button type="button"
-                                    class="profil-emblem-btn @(isCurrent ? "active" : "")"
-                                    title="@emblem.Label"
-                                    disabled="@_isSavingAvatar"
-                                    @onclick="() => SelectEmblemAvatarAsync(emblem.DataUri, emblem.Label)">
-                                <img src="@emblem.DataUri" alt="@emblem.Label" />
-                                <span style="font-size: 0.71rem; font-weight: 600; text-align: center;">@emblem.Label</span>
-                            </button>
-                        }
-                    </div>
-                }
-                else if (_avatarTab == "species")
+                @if (_avatarTab == "species")
                 {
                     var speciesAvatars = profile.Inventory
                         .Where(c => !string.IsNullOrWhiteSpace(c.ImageUrl) && c.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -434,9 +413,9 @@
                                         class="profil-emblem-btn @(isCurrent ? "active" : "")"
                                         title="@sp.CommonName"
                                         disabled="@_isSavingAvatar"
-                                        @onclick="() => SelectEmblemAvatarAsync(sp.ImageUrl, sp.CommonName)">
+                                        @onclick="() => SelectAvatarAsync(sp.ImageUrl, sp.CommonName)">
                                     <img src="@sp.ImageUrl" alt="@sp.CommonName" loading="lazy" />
-                                    <span style="font-size: 0.68rem; font-weight: 600; text-align: center; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    <span style="font-size: 0.68rem; font-weight: 600; text-align: center; max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                         @sp.CommonName
                                     </span>
                                 </button>
@@ -446,23 +425,29 @@
                     else
                     {
                         <p style="font-size: 0.78rem; color: var(--figma-text-soft); margin: 0;">
-                            Collectionnez des espèces pour les utiliser directement en tant qu'avatar !
+                            Obtenez vos premières cartes au Tirage pour les utiliser comme photo de profil.
                         </p>
                     }
                 }
                 else
                 {
-                    <div style="display: flex; flex-direction: column; gap: 0.85rem;">
-                        <div>
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--figma-cream); margin-bottom: 0.4rem;">
-                                Importer une image locale (PNG/JPG/WebP, max 450 Ko)
-                            </label>
-                            <InputFile OnChange="HandleAvatarFileUploadAsync" accept="image/png,image/jpeg,image/webp" class="bioma-input" />
-                        </div>
+                    <div style="display: flex; flex-direction: column; gap: 0.9rem;">
+                        <label class="profil-upload-zone">
+                            <InputFile OnChange="HandleAvatarFileUploadAsync" accept="image/png,image/jpeg,image/webp" class="profil-file-hidden" />
+                            <span class="profil-upload-icon">
+                                <BiomaIcon Name="camera" Size="20" />
+                            </span>
+                            <div style="font-size: 0.82rem; font-weight: 700; color: var(--figma-text);">
+                                @(_isSavingAvatar ? "Enregistrement..." : "Choisir une image sur cet appareil")
+                            </div>
+                            <div style="font-size: 0.72rem; color: var(--figma-text-soft);">
+                                PNG, JPG ou WebP · 450 Ko maximum
+                            </div>
+                        </label>
 
-                        <div style="border-top: 1px solid var(--figma-border); padding-top: 0.8rem;">
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--figma-cream); margin-bottom: 0.4rem;">
-                                Ou coller une URL d'image HTTPS
+                        <div style="border-top: 1px solid var(--figma-border); padding-top: 0.85rem;">
+                            <label style="display: block; font-size: 0.74rem; font-weight: 600; color: var(--figma-text-soft); margin-bottom: 0.4rem;">
+                                Ou utiliser un lien d'image HTTPS
                             </label>
                             <div style="display: flex; gap: 0.5rem;">
                                 <input type="url"
@@ -482,19 +467,19 @@
                 }
             </section>
 
-            <!-- Préférences & Notifications Push (US-66) + Sécurité (US-01) -->
-            <section class="bioma-panel" style="padding: 1.35rem;">
-                <h2 class="figma-section-title" style="margin-bottom: 0.9rem;">Préférences &amp; Sécurité</h2>
+            <!-- Paramètres & Notifications Push (US-66, US-01) -->
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Paramètres du compte</h2>
 
-                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <div style="display: flex; flex-direction: column; gap: 0.7rem;">
                     <!-- Toggle Notifications Push (US-66) -->
                     <div class="profil-setting-row">
                         <div>
-                            <div style="font-size: 0.84rem; font-weight: 700; color: var(--figma-text);">
+                            <div style="font-size: 0.83rem; font-weight: 700; color: var(--figma-text);">
                                 Notifications Push
                             </div>
                             <div style="font-size: 0.73rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
-                                Alertes de fin d'expédition, échanges d'amis et enchères dépassées.
+                                Alertes d'expéditions, d'échanges et d'enchères.
                             </div>
                         </div>
                         <button type="button"
@@ -507,34 +492,38 @@
                         </button>
                     </div>
 
-                    <!-- Raccourci Vitrine 3D & Social -->
+                    <!-- Raccourci Vitrine 3D -->
                     <div class="profil-setting-row">
                         <div>
-                            <div style="font-size: 0.84rem; font-weight: 700; color: var(--figma-text);">
-                                Ma Vitrine 3D publique
+                            <div style="font-size: 0.83rem; font-weight: 700; color: var(--figma-text);">
+                                Ma Vitrine 3D
                             </div>
                             <div style="font-size: 0.73rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
-                                Vos amis peuvent visiter votre terrarium et admirer vos socles 3D.
+                                @_showcaseBiomesCreated biome(s) aménagé(s) · @_showcasePlacedCards carte(s) exposée(s).
                             </div>
                         </div>
-                        <a href="/vitrine" class="btn-outline" style="width: auto; padding: 0.42rem 0.8rem; font-size: 0.74rem; white-space: nowrap;">
-                            Ouvrir →
+                        <a href="/vitrine" class="btn-outline ico-inline" style="width: auto; padding: 0.42rem 0.8rem; font-size: 0.74rem; white-space: nowrap;">
+                            <BiomaIcon Name="cube" Size="13" />
+                            <span>Ouvrir</span>
                         </a>
                     </div>
 
                     <!-- Informations compte & sécurité (US-01, US-02) -->
-                    <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.55rem;">
+                    <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.5rem;">
                         <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                            <span style="color: var(--figma-text-soft);">Identifiant unique</span>
+                            <span style="color: var(--figma-text-soft);">Identifiant</span>
                             <strong style="color: var(--figma-text);">@profile.Username</strong>
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                            <span style="color: var(--figma-text-soft);">Adresse e-mail</span>
+                            <span style="color: var(--figma-text-soft);">E-mail</span>
                             <strong style="color: var(--figma-text);">@profile.Email</strong>
                         </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                            <span style="color: var(--figma-text-soft);">Protection du compte</span>
-                            <strong style="color: #6EE7B7;">Mot de passe chiffré + Session sécurisée</strong>
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem;">
+                            <span style="color: var(--figma-text-soft);">Sécurité</span>
+                            <span class="ico-inline" style="color: var(--figma-cream); font-weight: 600;">
+                                <BiomaIcon Name="lock" Size="13" />
+                                <span>Session chiffrée</span>
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -544,30 +533,32 @@
 }
 else
 {
-    <section class="bioma-panel" style="padding: 2rem; text-align: center; max-width: 520px; margin: 1rem auto;">
-        <h2 class="figma-section-title" style="margin-bottom: 0.5rem;">Connectez-vous à votre Passeport Bioma</h2>
+    <section class="bioma-panel" style="padding: 2rem; text-align: center; max-width: 500px; margin: 1rem auto;">
+        <h2 class="figma-section-title" style="margin-bottom: 0.5rem;">Connexion requise</h2>
         <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 1.25rem;">
-            Accédez à vos statistiques, votre deck, vos badges et votre sauvegarde cloud automatique.
+            Connectez-vous pour consulter votre profil, votre deck et vos statistiques.
         </p>
         <a href="/connexion" class="btn-sand" style="width: auto; padding: 0.65rem 1.4rem;">
-            <span>Se connecter / Créer un compte</span>
+            <span>Se connecter</span>
         </a>
     </section>
 }
 
 @code {
-    private record BotanicalEmblem(string Label, string DataUri);
     private record RarityBreakdown(int Commune, int PeuCommune, int Rare, int Legendaire, int Hybride);
 
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
     private string _cardsTab = "deck";
-    private string _avatarTab = "emblems";
+    private string _avatarTab = "species";
     private string _customAvatarUrl = string.Empty;
     private bool _isSavingAvatar;
     private bool _isSyncingCloud;
 
     private int _catalogTotalSpecies;
+    private int _showcaseBiomesCreated;
+    private int _showcaseBiomesTotal;
+    private int _showcasePlacedCards;
     private int? _worldRank;
     private List<BattleHistoryItemDto> _recentMatches = new();
     private Guid? _loadedForPlayerId;
@@ -614,6 +605,20 @@ else
 
         try
         {
+            var showcaseOverview = await ShowcaseService.GetPlayerBiomesOverviewAsync(playerId);
+            _showcaseBiomesCreated = showcaseOverview.CreatedBiomes.Count;
+            _showcaseBiomesTotal = showcaseOverview.CreatedBiomes.Count + showcaseOverview.AvailableBiomesToCreate.Count;
+            _showcasePlacedCards = showcaseOverview.CreatedBiomes.Sum(b => b.DisplayedCardsCount);
+        }
+        catch
+        {
+            _showcaseBiomesCreated = 0;
+            _showcaseBiomesTotal = 0;
+            _showcasePlacedCards = 0;
+        }
+
+        try
+        {
             _recentMatches = await BattleService.GetMatchHistoryAsync(playerId, limit: 5);
         }
         catch
@@ -633,35 +638,12 @@ else
         }
     }
 
-    private static BotanicalEmblem[] GetBotanicalEmblems(string username) =>
-    [
-        new("Initiales", UserProfileService.BuildDefaultAvatarSvg(username)),
-        new("Sceau Sylvestre", BuildVectorIconSvg(
-            "<path d='M80 30 C50 45 40 85 80 130 C120 85 110 45 80 30 Z' fill='%2334D399' opacity='0.88'/><path d='M80 40 L80 120' stroke='%230B1B12' stroke-width='3.5'/>",
-            "%2312291C", "%23DEB861")),
-        new("Boussole", BuildVectorIconSvg(
-            "<polygon points='80,28 93,72 80,64 67,72' fill='%23DEB861'/><polygon points='80,132 93,88 80,96 67,88' fill='%2358B77E'/><circle cx='80' cy='80' r='7' fill='%23F4EBD4'/>",
-            "%23102117", "%23E5C77A")),
-        new("Étoile Polaire", BuildVectorIconSvg(
-            "<polygon points='80,22 89,68 138,80 89,92 80,138 71,92 22,80 71,68' fill='%23F4EBD4'/>",
-            "%2312261B", "%23DEB861")),
-        new("Empreinte", BuildVectorIconSvg(
-            "<ellipse cx='80' cy='98' rx='24' ry='19' fill='%23DEB861'/><circle cx='52' cy='68' r='10' fill='%23DEB861'/><circle cx='71' cy='52' r='10' fill='%23DEB861'/><circle cx='92' cy='52' r='10' fill='%23DEB861'/><circle cx='110' cy='68' r='10' fill='%23DEB861'/>",
-            "%2314291E", "%2368C587")),
-        new("Couronne", BuildVectorIconSvg(
-            "<path d='M38 104 L48 56 L80 80 L112 56 L122 104 Z' fill='%23DEB861'/><rect x='40' y='108' width='80' height='10' rx='4' fill='%2368C587'/>",
-            "%23122319", "%23F3D27A"))
-    ];
-
-    private static string BuildVectorIconSvg(string innerSvgContent, string bgColorHex, string ringColorHex) =>
-        $"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><circle cx='80' cy='80' r='76' fill='{bgColorHex}' stroke='{ringColorHex}' stroke-width='3.5'/>{innerSvgContent}</svg>";
-
     private static string GetNaturalistTitle(int level, int elo) => (level, elo) switch
     {
         (_, >= 1400) or (>= 15, _) => "Maître de la Biosphère",
         (_, >= 1200) or (>= 10, _) => "Conservateur d'Élite",
         (_, >= 1050) or (>= 5, _)  => "Naturaliste Confirmé",
-        (>= 2, _)                  => "Explorateur de Terrain",
+        (>= 2, _)                  => "Explorateur",
         _                          => "Apprenti Naturaliste"
     };
 
@@ -718,13 +700,13 @@ else
                 Session.SetSession(refreshed);
                 await LoadProfileExtrasAsync();
                 _feedbackSuccess = true;
-                _feedbackMessage = $"Profil synchronisé avec le Cloud ({refreshed.Stats.TotalCardsOwned} cartes, {refreshed.Stats.VirtualCurrency} crédits).";
+                _feedbackMessage = $"Profil synchronisé ({refreshed.Stats.TotalCardsOwned} cartes, {refreshed.Stats.VirtualCurrency} crédits).";
             }
         }
         catch (Exception ex)
         {
             _feedbackSuccess = false;
-            _feedbackMessage = $"Échec de la synchronisation Cloud : {ex.Message}";
+            _feedbackMessage = $"Échec de la synchronisation : {ex.Message}";
         }
         finally
         {
@@ -739,7 +721,7 @@ else
         Navigation.NavigateTo("/connexion", replace: true);
     }
 
-    private async Task SelectEmblemAvatarAsync(string avatarUrl, string label)
+    private async Task SelectAvatarAsync(string avatarUrl, string label)
     {
         if (Session.CurrentProfile is null || _isSavingAvatar) return;
         _isSavingAvatar = true;
@@ -750,7 +732,7 @@ else
             {
                 Session.SetSession(updated);
                 _feedbackSuccess = true;
-                _feedbackMessage = $"Avatar « {label} » enregistré et synchronisé !";
+                _feedbackMessage = $"Photo de profil mise à jour ({label}).";
             }
         }
         finally
@@ -759,16 +741,23 @@ else
         }
     }
 
+    private async Task ResetToInitialsAvatarAsync()
+    {
+        if (Session.CurrentProfile is null) return;
+        var defaultSvg = UserProfileService.BuildDefaultAvatarSvg(Session.CurrentProfile.Username);
+        await SelectAvatarAsync(defaultSvg, "Initiales");
+    }
+
     private async Task ApplyCustomAvatarUrlAsync()
     {
         var url = _customAvatarUrl?.Trim() ?? string.Empty;
         if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             _feedbackSuccess = false;
-            _feedbackMessage = "Veuillez saisir une URL d'image sécurisée commençant par https://";
+            _feedbackMessage = "Veuillez saisir une URL d'image commençant par https://";
             return;
         }
-        await SelectEmblemAvatarAsync(url, "Image personnalisée");
+        await SelectAvatarAsync(url, "Lien personnalisé");
         _customAvatarUrl = string.Empty;
     }
 
@@ -782,7 +771,7 @@ else
         if (file.Size > maxSizeBytes)
         {
             _feedbackSuccess = false;
-            _feedbackMessage = "L'image dépasse 450 Ko. Choisissez une image plus légère.";
+            _feedbackMessage = "L'image dépasse 450 Ko. Choisissez un fichier plus léger.";
             return;
         }
 
@@ -801,7 +790,7 @@ else
             {
                 Session.SetSession(updated);
                 _feedbackSuccess = true;
-                _feedbackMessage = "Photo de profil importée et sauvegardée dans le Cloud !";
+                _feedbackMessage = "Photo de profil importée et sauvegardée.";
             }
         }
         catch (Exception ex)

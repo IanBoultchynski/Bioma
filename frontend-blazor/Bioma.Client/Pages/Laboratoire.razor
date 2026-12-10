@@ -35,7 +35,10 @@
 
 @if (_overview is null)
 {
-    <p class="muted">Chargement du Laboratoire…</p>
+    <div class="bioma-split-grid split-equal">
+        <div class="bioma-skeleton bioma-skeleton-panel"></div>
+        <div class="bioma-skeleton bioma-skeleton-panel"></div>
+    </div>
 }
 else
 {
@@ -120,6 +123,11 @@ else
                     <span>Tester surcharge (US-44)</span>
                 </button>
             </div>
+
+            @if (_busy)
+            {
+                <BiomaLoadingCard Title="Synthèse hybride CLIP en cours..." Subtitle="Calcul de synergie sémantique entre les 2 espèces parentes et génération de la créature." />
+            }
 
             @if (_lastHybrid is not null)
             {

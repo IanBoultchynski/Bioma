@@ -54,6 +54,7 @@ public interface IUserProfileService
     Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default);
     Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
     Task<CardCareResultDto> WakeUpRestedCardAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
+    Task<(bool Success, string Message)> DeleteAccountAsync(Guid playerId, string password, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -93,9 +94,9 @@ public interface IQuizService
 /// </summary>
 public interface IGachaService
 {
-    Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default);
-    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null);
-    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null);
+    Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default, string? packCode = null);
+    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null, string? packCode = null);
+    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null, string? packCode = null);
 }
 
 /// <summary>

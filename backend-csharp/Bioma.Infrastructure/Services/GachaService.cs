@@ -184,22 +184,139 @@ public class GachaService : IGachaService
         return CalculateFreePullsFromTimestamps(recentFreeTimes, nowUtc);
     }
 
-    public async Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default)
+    private sealed record PackDefinition(
+        string Code,
+        string Name,
+        string Subtitle,
+        string Description,
+        string ThemeCss,
+        string IconName);
+
+    private static readonly PackDefinition[] PackDefinitions =
+    [
+        new("all", "Échos du vivant", "Pack Classique · Toutes espèces",
+            "L'intégralité du catalogue mondial : mammifères, oiseaux, reptiles, amphibiens et espèces rares.",
+            "pack-theme-all", "leaf"),
+        new("predateurs", "Félins & Prédateurs", "Chasseurs, Rapaces & Apex",
+            "Lions, panthères, loups, ours, aigles, hiboux, crocodiles et prédateurs à forte dangerosité.",
+            "pack-theme-predateurs", "paw"),
+        new("tropiques", "Canopée & Tropiques", "Jungle, Primates & Couleurs",
+            "Forêts tropicales humides : primates, aras, colibris, toucans, caméléons et dendrobates.",
+            "pack-theme-tropiques", "sparkles"),
+        new("savane", "Savane & Désert", "Terres Arides & Grands Espaces",
+            "Faune des savanes, prairies et déserts : guépards, éléphants, girafes, fennecs et reptiles arides.",
+            "pack-theme-savane", "sun"),
+        new("polaire", "Sommets & Grand Froid", "Glaciers, Taïga & Montagnes",
+            "Espèces des hauts sommets et terres polaires : panthère des neiges, ours blanc, manchots et lynx.",
+            "pack-theme-polaire", "globe"),
+        new("aquatique", "Abysses & Rivières", "Océans, Lacs & Zones Humides",
+            "Cétacés, tortues marines, loutres, requins, pieuvres et faune des fleuves et marais.",
+            "pack-theme-aquatique", "droplet")
+    ];
+
+    public static string NormalizePackCode(string? packCode)
+    {
+        if (string.IsNullOrWhiteSpace(packCode)) return "all";
+        var trimmed = packCode.Trim().ToLowerInvariant();
+        return PackDefinitions.Any(p => p.Code == trimmed) ? trimmed : "all";
+    }
+
+    public static bool MatchesPack(SpeciesCard species, string? packCode)
+    {
+        var code = NormalizePackCode(packCode);
+        if (code == "all") return true;
+
+        string text = $"{species.ScientificName} {species.CommonName} {species.Family}".ToLowerInvariant();
+        return code switch
+        {
+            "predateurs" => !IsMarinePinnipedOrCetacean(text) && (
+                            text.Contains("panthera") || text.Contains("lynx") || text.Contains("felis") ||
+                            text.Contains("acinonyx") || text.Contains("puma") || text.Contains("caracal") ||
+                            text.Contains("leopardus") || text.Contains("leptailurus") || text.Contains("neofelis") ||
+                            text.Contains("pardofelis") || text.Contains("prionailurus") || text.Contains("otocolobus") ||
+                            text.Contains("canis") || text.Contains("vulpes") || text.Contains("lycaon") ||
+                            text.Contains("cuon") || text.Contains("chrysocyon") || text.Contains("speothos") ||
+                            text.Contains("crocuta") || text.Contains("hyaena") ||
+                            text.Contains("ursus") || text.Contains("tremarctos") || text.Contains("gulo") || text.Contains("mellivora") ||
+                            text.Contains("aquila") || text.Contains("haliaeetus") || text.Contains("falco") ||
+                            text.Contains("bubo") || text.Contains("harpia") || text.Contains("tyto") ||
+                            text.Contains("strix") || text.Contains("accipiter") || text.Contains("buteo") ||
+                            text.Contains("crocodylus") || text.Contains("alligator") || text.Contains("varanus") ||
+                            text.Contains("vipera") || text.Contains("naja") || text.Contains("crotalus") ||
+                            text.Contains("python") || text.Contains("carcharodon") || text.Contains("sphyrna") ||
+                            text.Contains("tigre") || text.Contains("lion") || text.Contains("léopard") ||
+                            text.Contains("jaguar") || text.Contains("guépard") || text.Contains("panthère") ||
+                            text.Contains("ocelot") || text.Contains("serval") || text.Contains("loup") ||
+                            text.Contains("renard") || text.Contains("hyène") || text.Contains("coyote") ||
+                            text.Contains("ours") || text.Contains("aigle") || text.Contains("faucon") ||
+                            text.Contains("hibou") || text.Contains("chouette") || text.Contains("pygargue") ||
+                            text.Contains("crocodile") || text.Contains("varan") || text.Contains("requin")),
+            "tropiques" => species.Biome == BiomeType.ForetTropicale ||
+                           text.Contains("pongo") || text.Contains("gorilla") || text.Contains("lemur") ||
+                           text.Contains("mandrillus") || text.Contains("ara ") || text.Contains("ramphastos") ||
+                           text.Contains("dendrobates") || text.Contains("chamaeleo") || text.Contains("furcifer") ||
+                           text.Contains("colibri") || text.Contains("perroquet") || text.Contains("toucan") ||
+                           text.Contains("paresseux") || text.Contains("morpho"),
+            "savane" => species.Biome is BiomeType.Savane or BiomeType.Desert,
+            "polaire" => !text.Contains("sciurus") && !text.Contains("écureuil") && !text.Contains("tamias") &&
+                         (species.Biome is BiomeType.Toundra or BiomeType.Montagne ||
+                          text.Contains("maritimus") || text.Contains("polaire") || text.Contains("arctique") ||
+                          text.Contains("uncia") || text.Contains("neige") || text.Contains("rangifer") ||
+                          text.Contains("renne") || text.Contains("caribou") || text.Contains("alces") ||
+                          text.Contains("orignal") || text.Contains("gulo") || text.Contains("glouton") ||
+                          text.Contains("rupicapra") || text.Contains("chamois") || text.Contains("ibex") ||
+                          text.Contains("bouquetin") || text.Contains("scandiacus") || text.Contains("harfang") ||
+                          text.Contains("aptenodytes") || text.Contains("manchot") || text.Contains("fratercula") ||
+                          text.Contains("macareux") || text.Contains("ovibos") || text.Contains("monodon") ||
+                          text.Contains("delphinapterus") || text.Contains("lynx") || text.Contains("canis lupus") ||
+                          text.Contains("ursus arctos") || text.Contains("budorcas") || text.Contains("takin")),
+            "aquatique" => species.Biome is BiomeType.MilieuMarin or BiomeType.EauDouce or BiomeType.ZoneHumide ||
+                           IsMarinePinnipedOrCetacean(text),
+            _ => true
+        };
+    }
+
+    private static bool IsMarinePinnipedOrCetacean(string lowerText) =>
+        lowerText.Contains("otarie") || lowerText.Contains("phoque") || lowerText.Contains("morse") ||
+        lowerText.Contains("arctocephalus") || lowerText.Contains("zalophus") || lowerText.Contains("phoca") ||
+        lowerText.Contains("dauphin") || lowerText.Contains("baleine") || lowerText.Contains("orque") ||
+        lowerText.Contains("lamantin") || lowerText.Contains("dugong");
+
+    public async Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default, string? packCode = null)
     {
         await _gate.WaitAsync(ct);
         try
         {
+            string activePack = NormalizePackCode(packCode);
+
             var currency = await _db.Players
                 .AsNoTracking()
                 .Where(p => p.Id == playerId)
                 .Select(p => p.VirtualCurrency)
                 .FirstOrDefaultAsync(ct);
 
-            var catalogueSize = await DrawablePool()
+            var allPool = await DrawablePool()
                 .AsNoTracking()
-                .Select(c => c.ScientificName)
-                .Distinct()
-                .CountAsync(ct);
+                .ToListAsync(ct);
+
+            var uniquePool = allPool
+                .GroupBy(c => c.ScientificName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+
+            var packs = PackDefinitions
+                .Select(p => new GachaPackInfoDto(
+                    p.Code,
+                    p.Name,
+                    p.Subtitle,
+                    p.Description,
+                    p.ThemeCss,
+                    p.IconName,
+                    uniquePool.Count(s => MatchesPack(s, p.Code))))
+                .ToList();
+
+            int activePackCount = packs.FirstOrDefault(p => p.Code == activePack)?.SpeciesCount ?? uniquePool.Count;
+            if (activePackCount == 0) activePackCount = uniquePool.Count;
 
             var (freeAvailable, secondsUntilNext, fullAtUtc) = await GetFreePullsStateCoreAsync(playerId, DateTimeOffset.UtcNow, ct);
 
@@ -213,13 +330,15 @@ public class GachaService : IGachaService
                 MultiPullCost,
                 MultiPullCount,
                 currency,
-                catalogueSize,
+                activePackCount,
                 odds,
                 freeAvailable,
                 MaxFreePullsStock,
                 FreePullRegenMinutes,
                 secondsUntilNext,
-                fullAtUtc);
+                fullAtUtc,
+                packs,
+                activePack);
         }
         finally
         {
@@ -227,15 +346,15 @@ public class GachaService : IGachaService
         }
     }
 
-    public Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null)
-        => DrawAsync(playerId, count, true, requestId ?? Guid.NewGuid(), ct);
+    public Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null, string? packCode = null)
+        => DrawAsync(playerId, count, true, requestId ?? Guid.NewGuid(), NormalizePackCode(packCode), ct);
 
-    public Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null)
-        => DrawAsync(playerId, count, false, requestId ?? Guid.NewGuid(), ct);
+    public Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null, string? packCode = null)
+        => DrawAsync(playerId, count, false, requestId ?? Guid.NewGuid(), NormalizePackCode(packCode), ct);
 
     private sealed record DrawReceipt(int Count, bool Free, GachaPullResultDto Result);
 
-    private async Task<GachaPullResultDto> DrawAsync(Guid playerId, int count, bool free, Guid requestId, CancellationToken ct)
+    private async Task<GachaPullResultDto> DrawAsync(Guid playerId, int count, bool free, Guid requestId, string packCode, CancellationToken ct)
     {
         if (count < 1 || count > MultiPullCount || (!free && count != 1 && count != MultiPullCount))
             return Fail("Nombre de tirages invalide.", 0);
@@ -262,7 +381,7 @@ public class GachaService : IGachaService
             else if (player.VirtualCurrency < (count == 1 ? SinglePullCost : MultiPullCost))
                 return Fail("Solde insuffisant.", player.VirtualCurrency);
 
-            var result = await ExecutePullCoreAsync(player, count, free, now, ct);
+            var result = await ExecutePullCoreAsync(player, count, free, now, packCode, ct);
             if (!result.Success) return result;
             _db.PlayerOperations.Add(new() { Id = key, Payload = JsonSerializer.Serialize(new DrawReceipt(count, free, result)) });
             await _db.SaveChangesAsync(ct);
@@ -277,6 +396,7 @@ public class GachaService : IGachaService
         int count,
         bool isFreePull,
         DateTimeOffset nowUtc,
+        string packCode,
         CancellationToken ct)
     {
         var pool = await DrawablePool().AsNoTracking().ToListAsync(ct);
@@ -285,10 +405,17 @@ public class GachaService : IGachaService
             return Fail("Le catalogue d'espèces est vide : ajoutez des espèces depuis l'explorateur.", player.VirtualCurrency);
         }
 
-        var uniquePool = pool
+        var allUnique = pool
             .GroupBy(s => s.ScientificName, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .ToList();
+
+        var filteredPool = packCode == "all"
+            ? allUnique
+            : allUnique.Where(s => MatchesPack(s, packCode)).ToList();
+
+        // Repli de sécurité si un pack spécialisé est trop petit sur une base de test minimale
+        var uniquePool = filteredPool.Count >= 3 ? filteredPool : allUnique;
 
         var poolByRarity = uniquePool
             .GroupBy(s => s.Rarity)

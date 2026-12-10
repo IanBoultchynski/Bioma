@@ -12,7 +12,20 @@ public record GachaOddsDto(
 );
 
 /// <summary>
-/// Informations affichées avant le tirage : prix, solde du joueur, stock de tirages gratuits (max 10, +1 / 10 min) et probabilités.
+/// Descriptif d'un pack / booster spécialisé (thématique, design et nombre d'espèces réelles éligibles).
+/// </summary>
+public record GachaPackInfoDto(
+    string Code,
+    string Name,
+    string Subtitle,
+    string Description,
+    string ThemeCss,
+    string IconName,
+    int SpeciesCount
+);
+
+/// <summary>
+/// Informations affichées avant le tirage : prix, solde du joueur, stock de tirages gratuits (max 10, +1 / 10 min), packs spécialisés et probabilités.
 /// </summary>
 public record GachaBannerDto(
     int SinglePullCost,
@@ -25,7 +38,9 @@ public record GachaBannerDto(
     int MaxFreePulls = 10,
     int FreePullRegenMinutes = 10,
     int SecondsUntilNextFreePull = 0,
-    DateTimeOffset? FreePullsFullAtUtc = null
+    DateTimeOffset? FreePullsFullAtUtc = null,
+    List<GachaPackInfoDto>? Packs = null,
+    string ActivePackCode = "all"
 );
 
 /// <summary>

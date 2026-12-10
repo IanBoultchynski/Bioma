@@ -418,7 +418,8 @@ public class BiomaGameService : IBiomaGameService
             return cards
                 .GroupBy(c => c.ScientificName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(x => x.CreatedAt).First())
-                .OrderByDescending(c => c.Rarity)
+                .OrderBy(GetTerrestrialSortPriority)
+                .ThenByDescending(c => c.Rarity)
                 .ThenBy(c => GachaService.GetEstimatedNaturalOccurrences(c.ScientificName, c.Rarity))
                 .Select(c => MapToCardDto(c))
                 .ToList();
@@ -427,6 +428,34 @@ public class BiomaGameService : IBiomaGameService
         {
             _gate.Release();
         }
+    }
+
+    private static int GetTerrestrialSortPriority(SpeciesCard card)
+    {
+        string fam = (card.Family ?? string.Empty).Trim();
+        bool isMarine = card.Biome == BiomeType.MilieuMarin;
+
+        if (fam.Equals("Actinopterygii", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Chondrichthyes", StringComparison.OrdinalIgnoreCase))
+            return 4;
+
+        if (fam.Equals("Mollusca", StringComparison.OrdinalIgnoreCase))
+            return 3;
+
+        if (fam.Equals("Mammalia", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Felidae", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Canidae", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Ursidae", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Primates", StringComparison.OrdinalIgnoreCase))
+            return isMarine ? 2 : 0;
+
+        if (fam.Equals("Aves", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Accipitridae", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Reptilia", StringComparison.OrdinalIgnoreCase) ||
+            fam.Equals("Amphibia", StringComparison.OrdinalIgnoreCase))
+            return isMarine ? 2 : 1;
+
+        return isMarine ? 3 : 2;
     }
 
     public async Task<CardDto> SaveObservationToBackOfficeAsync(ExternalObservationDto observation, Guid? playerId = null)
@@ -590,6 +619,19 @@ public class BiomaGameService : IBiomaGameService
             }
 
             return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<int> SyncLiveCatalogueAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            return await BiomaDbSeeder.SyncCatalogueFromLiveApiAsync(_db, forceFullSync: true, ct);
         }
         finally
         {

@@ -270,9 +270,9 @@ public class Showcase3DService : IShowcase3DService
     }
 
     /// <summary>
-    /// Détermine scientifiquement le biome d'une espèce à partir de son nom binomial, de son nom commun ou de sa latitude.
+    /// Détermine scientifiquement le biome d'une espèce à partir de son nom binomial, de son nom commun, de sa latitude ou de son groupe taxonomique.
     /// </summary>
-    public static BiomeType ResolveBiomeForSpecies(string scientificName, string? commonName = null, double? latitude = null)
+    public static BiomeType ResolveBiomeForSpecies(string scientificName, string? commonName = null, double? latitude = null, string? iconicTaxonName = null)
     {
         var cleanSci = (scientificName ?? string.Empty).Trim();
         if (SpeciesBiomeCatalog.TryGetValue(cleanSci, out var exact))
@@ -281,6 +281,35 @@ public class Showcase3DService : IShowcase3DService
         }
 
         string combined = $"{cleanSci} {commonName}".ToLowerInvariant();
+        string taxon = (iconicTaxonName ?? string.Empty).Trim().ToLowerInvariant();
+
+        if (taxon == "chondrichthyes" ||
+            combined.Contains("delphinus") || combined.Contains("tursiops") || combined.Contains("dauphin") ||
+            combined.Contains("orcinus") || combined.Contains("orque") || combined.Contains("baleine") ||
+            combined.Contains("balaenoptera") || combined.Contains("megaptera") || combined.Contains("phoca") ||
+            combined.Contains("phoque") || combined.Contains("otarie") || combined.Contains("zalophus") ||
+            combined.Contains("chelonia") || combined.Contains("tortue marine") || combined.Contains("carcharodon") ||
+            combined.Contains("requin") || combined.Contains("raie") || combined.Contains("ange de mer") ||
+            combined.Contains("mourine") || combined.Contains("manta") || combined.Contains("squatina") ||
+            combined.Contains("rhinoptera") || combined.Contains("carchar") || combined.Contains("sphyrna") ||
+            combined.Contains("mobula") || combined.Contains("torpedo") || combined.Contains("octopus") ||
+            combined.Contains("poulpe") || combined.Contains("pieuvre") || combined.Contains("seiche") ||
+            combined.Contains("calmar") || combined.Contains("méduse") || combined.Contains("crabe") ||
+            combined.Contains("homard") || combined.Contains("oursin") || combined.Contains("lamantin") ||
+            combined.Contains("dugong") || combined.Contains("corail") || combined.Contains("anémone") ||
+            combined.Contains("étoile de mer"))
+        {
+            return BiomeType.MilieuMarin;
+        }
+
+        if (combined.Contains("maritimus") || combined.Contains("polaire") || combined.Contains("arctique") ||
+            combined.Contains("lagopus") || combined.Contains("rangifer") || combined.Contains("renne") ||
+            combined.Contains("scandiacus") || combined.Contains("harfang") || combined.Contains("morse") ||
+            combined.Contains("aptenodytes") || combined.Contains("manchot") || combined.Contains("sphenisc") ||
+            combined.Contains("alopex") || combined.Contains("ovibos"))
+        {
+            return BiomeType.Toundra;
+        }
 
         if (combined.Contains("sapin") || combined.Contains("boréal") || combined.Contains("boreal") ||
             combined.Contains("lynx") || combined.Contains("lupus") || combined.Contains("loup") ||
@@ -288,21 +317,15 @@ public class Showcase3DService : IShowcase3DService
             combined.Contains("sciurus") || combined.Contains("écureuil") || combined.Contains("bubo") ||
             combined.Contains("haliaeetus") || combined.Contains("pygargue") || combined.Contains("vulpes vulpes") ||
             combined.Contains("capreolus") || combined.Contains("chevreuil") || combined.Contains("cervus") ||
-            combined.Contains("alces"))
+            combined.Contains("alces") || combined.Contains("orignal"))
         {
             return BiomeType.Taiga;
         }
 
-        if (combined.Contains("maritimus") || combined.Contains("polaire") || combined.Contains("arctique") ||
-            combined.Contains("lagopus") || combined.Contains("rangifer") || combined.Contains("renne") ||
-            combined.Contains("scandiacus") || combined.Contains("harfang") || combined.Contains("morse"))
-        {
-            return BiomeType.Toundra;
-        }
-
         if (combined.Contains("uncia") || combined.Contains("neiges") || combined.Contains("rupicapra") ||
             combined.Contains("chamois") || combined.Contains("ibex") || combined.Contains("bouquetin") ||
-            combined.Contains("marmota") || combined.Contains("marmotte") || combined.Contains("alpin"))
+            combined.Contains("marmota") || combined.Contains("marmotte") || combined.Contains("alpin") ||
+            combined.Contains("condor") || combined.Contains("vultur") || combined.Contains("aquila"))
         {
             return BiomeType.Montagne;
         }
@@ -310,7 +333,10 @@ public class Showcase3DService : IShowcase3DService
         if (combined.Contains("leo") || combined.Contains("lion") || combined.Contains("savane") ||
             combined.Contains("jubatus") || combined.Contains("guépard") || combined.Contains("loxodonta") ||
             combined.Contains("éléphant") || combined.Contains("giraffa") || combined.Contains("girafe") ||
-            combined.Contains("quagga") || combined.Contains("zèbre") || combined.Contains("crocuta"))
+            combined.Contains("quagga") || combined.Contains("zèbre") || combined.Contains("crocuta") ||
+            combined.Contains("rhinocéros") || combined.Contains("diceros") || combined.Contains("ceratotherium") ||
+            combined.Contains("syncerus") || combined.Contains("connochaetes") || combined.Contains("gazell") ||
+            combined.Contains("hippopotamus") || combined.Contains("phacochoerus") || combined.Contains("struthio"))
         {
             return BiomeType.Savane;
         }
@@ -318,38 +344,56 @@ public class Showcase3DService : IShowcase3DService
         if (combined.Contains("pongo") || combined.Contains("orang") || combined.Contains("melanoleuca") ||
             combined.Contains("panda") || combined.Contains("onca") || combined.Contains("jaguar") ||
             combined.Contains("tigris") || combined.Contains("tigre") || combined.Contains("ara ") ||
-            combined.Contains("gorilla") || combined.Contains("tropical"))
+            combined.Contains("gorilla") || combined.Contains("gorille") || combined.Contains("pan troglodytes") ||
+            combined.Contains("chimpanz") || combined.Contains("bradypus") || combined.Contains("paresseux") ||
+            combined.Contains("ramphastos") || combined.Contains("toucan") || combined.Contains("iguana") ||
+            combined.Contains("chamaeleo") || combined.Contains("caméléon") || combined.Contains("dendrobates") ||
+            combined.Contains("tropical"))
         {
             return BiomeType.ForetTropicale;
         }
 
-        if (combined.Contains("castor") || combined.Contains("lutra") || combined.Contains("loutre") ||
-            combined.Contains("alcedo") || combined.Contains("martin-pêcheur") || combined.Contains("platyrhynchos") ||
-            combined.Contains("colvert") || combined.Contains("canard") || combined.Contains("cygnus"))
-        {
-            return BiomeType.EauDouce;
-        }
-
         if (combined.Contains("zerda") || combined.Contains("fennec") || combined.Contains("camelus") ||
             combined.Contains("dromadaire") || combined.Contains("chameau") || combined.Contains("oryx") ||
-            combined.Contains("désert") || combined.Contains("suricata"))
+            combined.Contains("désert") || combined.Contains("suricata") || combined.Contains("suricate") ||
+            combined.Contains("crotalus") || combined.Contains("scorp") || combined.Contains("varanus") ||
+            combined.Contains("gecko") || combined.Contains("agame") || combined.Contains("macropus") ||
+            combined.Contains("kangourou"))
         {
             return BiomeType.Desert;
         }
 
-        if (combined.Contains("delphinus") || combined.Contains("tursiops") || combined.Contains("dauphin") ||
-            combined.Contains("orcinus") || combined.Contains("orque") || combined.Contains("baleine") ||
-            combined.Contains("chelonia") || combined.Contains("tortue marine") || combined.Contains("carcharodon") ||
-            combined.Contains("requin"))
+        if (combined.Contains("castor") || combined.Contains("lutra") || combined.Contains("loutre") ||
+            combined.Contains("alcedo") || combined.Contains("martin-pêcheur") || combined.Contains("platyrhynchos") ||
+            combined.Contains("colvert") || combined.Contains("canard") || combined.Contains("cygnus") ||
+            combined.Contains("cygne") || combined.Contains("salmo") || combined.Contains("truite") ||
+            combined.Contains("saumon") || combined.Contains("carpe") || combined.Contains("brochet") ||
+            combined.Contains("ornithorhynchus") || combined.Contains("ornithorynque") || combined.Contains("ambystoma"))
+        {
+            return BiomeType.EauDouce;
+        }
+
+        if (taxon == "amphibia" ||
+            combined.Contains("phoenicopterus") || combined.Contains("flamant") || combined.Contains("ardea") ||
+            combined.Contains("héron") || combined.Contains("aigrette") || combined.Contains("alligator") ||
+            combined.Contains("crocodylus") || combined.Contains("crocodile") || combined.Contains("capybara") ||
+            combined.Contains("grenouille") || combined.Contains("crapaud") || combined.Contains("rainette") ||
+            combined.Contains("salamandre") || combined.Contains("triton") || combined.Contains("tortue"))
+        {
+            return BiomeType.ZoneHumide;
+        }
+
+        if (taxon == "actinopterygii" || taxon == "mollusca")
         {
             return BiomeType.MilieuMarin;
         }
 
-        if (combined.Contains("phoenicopterus") || combined.Contains("flamant") || combined.Contains("ardea") ||
-            combined.Contains("héron") || combined.Contains("alligator") || combined.Contains("crocodylus") ||
-            combined.Contains("capybara"))
+        if (combined.Contains("columba") || combined.Contains("pigeon") || combined.Contains("passer domesticus") ||
+            combined.Contains("moineau") || combined.Contains("corvus") || combined.Contains("corneille") ||
+            combined.Contains("pica pica") || combined.Contains("pie bavarde") || combined.Contains("procyon") ||
+            combined.Contains("raton laveur") || combined.Contains("erinaceus"))
         {
-            return BiomeType.ZoneHumide;
+            return BiomeType.ZoneUrbaine;
         }
 
         if (latitude.HasValue)

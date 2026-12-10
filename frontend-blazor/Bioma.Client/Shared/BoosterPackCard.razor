@@ -1,0 +1,111 @@
+@using Bioma.Application.DTOs
+
+<div class="booster-3d-pack @Pack.ThemeCss @(Selected ? "is-selected" : "") @(Compact ? "is-compact" : "")"
+     role="button"
+     tabindex="0"
+     title="@Pack.Name — @Pack.SpeciesCount espèces"
+     @onclick="HandleClickAsync">
+    <div class="booster-3d-crimp top" aria-hidden="true"></div>
+    <div class="booster-3d-texture" aria-hidden="true"></div>
+    <div class="booster-3d-sheen" aria-hidden="true"></div>
+    <div class="booster-3d-frame">
+        <div class="booster-3d-head">
+            <div class="booster-3d-brand">bioma</div>
+            <div class="booster-3d-subbrand">@ShortKicker</div>
+        </div>
+
+        <div class="booster-3d-emblem" aria-hidden="true">
+            @switch (Pack.Code)
+            {
+                case "predateurs":
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 14 L22 48" />
+                        <path d="M27 10 L32 52" />
+                        <path d="M38 12 L42 50" />
+                        <path d="M48 18 L50 44" />
+                        <path d="M12 28 C24 22 42 22 52 29" stroke-dasharray="2 3" opacity="0.55" />
+                    </svg>
+                    break;
+                case "tropiques":
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M32 54 V24" />
+                        <path d="M32 10 C18 14 11 26 14 38 C20 36 24 38 26 44 C30 46 34 46 38 44 C40 38 44 36 50 38 C53 26 46 14 32 10 Z" />
+                        <path d="M32 24 L20 22" />
+                        <path d="M32 30 L17 31" />
+                        <path d="M32 24 L44 22" />
+                        <path d="M32 30 L47 31" />
+                    </svg>
+                    break;
+                case "savane":
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="32" cy="24" r="10" />
+                        <path d="M12 46 H52" />
+                        <path d="M32 46 V32" />
+                        <path d="M18 32 C24 28 40 28 46 32" />
+                        <path d="M23 32 L32 37 L41 32" />
+                        <path d="M16 52 H48" opacity="0.55" />
+                    </svg>
+                    break;
+                case "polaire":
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 48 L24 20 L34 36 L42 24 L56 48 Z" />
+                        <path d="M19 29 L24 32 L29 28" />
+                        <path d="M38 30 L42 33 L46 30" />
+                        <circle cx="46" cy="15" r="3" />
+                    </svg>
+                    break;
+                case "aquatique":
+                    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10 30 C16 22 24 22 30 30 C36 38 44 38 54 30" />
+                        <path d="M10 42 C16 34 24 34 30 42 C36 50 44 50 54 42" />
+                        <path d="M20 20 C26 14 38 14 44 20" opacity="0.6" />
+                    </svg>
+                    break;
+                default:
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                    </svg>
+                    break;
+            }
+        </div>
+
+        <div class="booster-3d-foot">
+            <div class="booster-3d-name">@Pack.Name</div>
+            <div class="booster-3d-count">@Pack.SpeciesCount espèces</div>
+        </div>
+    </div>
+    <div class="booster-3d-crimp bottom" aria-hidden="true"></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GachaPackInfoDto Pack { get; set; } = default!;
+
+    [Parameter]
+    public bool Selected { get; set; }
+
+    [Parameter]
+    public bool Compact { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
+    private string ShortKicker => Pack.Code switch
+    {
+        "predateurs" => "PRÉDATEURS & APEX",
+        "tropiques"  => "JUNGLE & CANOPÉE",
+        "savane"     => "SAVANE & DÉSERT",
+        "polaire"    => "SOMMETS & GLACIERS",
+        "aquatique"  => "OCÉANS & RIVIÈRES",
+        _            => "COLLECTION BIODIVERSITÉ"
+    };
+
+    private async Task HandleClickAsync()
+    {
+        if (OnSelect.HasDelegate)
+        {
+            await OnSelect.InvokeAsync(Pack.Code);
+        }
+    }
+}

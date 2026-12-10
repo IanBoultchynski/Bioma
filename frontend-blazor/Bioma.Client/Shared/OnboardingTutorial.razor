@@ -1,0 +1,524 @@
+@implements IAsyncDisposable
+@using Bioma.Infrastructure.Data
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject UserSessionState Session
+@inject ProtectedLocalStorage LocalStorage
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+@if (_visible)
+{
+    var step = Steps[_currentIndex];
+    bool isFirst = _currentIndex == 0;
+    bool isLast = _currentIndex == Steps.Length - 1;
+    bool goalDone = IsGoalCompleted(step.GoalType);
+    bool canAdvance = !step.RequiresAction || goalDone || IsFallbackUnlocked(step.GoalType);
+
+    <aside class="tour-coach-panel @(_minimized ? "is-minimized" : "")" role="region" aria-label="Guide Bioma">
+        <div class="onboarding-top">
+            <span class="onboarding-step-kicker">
+                Guide · Étape @(_currentIndex + 1) / @Steps.Length — @step.ShortTag
+            </span>
+            <div style="display: flex; align-items: center; gap: 0.35rem;">
+                <button type="button" class="onboarding-skip-btn" @onclick="() => _minimized = !_minimized">
+                    @(_minimized ? "Déplier" : "Réduire")
+                </button>
+                <button type="button" class="onboarding-skip-btn" @onclick="SkipTutorialAsync">
+                    Passer
+                </button>
+            </div>
+        </div>
+
+        <div class="onboarding-progress" aria-hidden="true">
+            @for (int i = 0; i < Steps.Length; i++)
+            {
+                <div class="onboarding-progress-seg @(i <= _currentIndex ? "done" : "")"></div>
+            }
+        </div>
+
+        @if (_minimized)
+        {
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; color: var(--figma-cream);">
+                <span><strong>@step.Title</strong></span>
+                @if (canAdvance && !isLast)
+                {
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 32px; padding: 0.22rem 0.7rem; font-size: 0.74rem;" @onclick="NextStepAsync">
+                        <span>Suivant →</span>
+                    </button>
+                }
+            </div>
+        }
+        else
+        {
+            <div style="display: flex; align-items: center; gap: 0.7rem;">
+                <span class="onboarding-icon-badge" style="width: 36px; height: 36px; border-radius: 9px;">
+                    <BiomaIcon Name="@step.IconName" Size="18" />
+                </span>
+                <div style="min-width: 0; flex: 1;">
+                    <h2 class="onboarding-title" style="font-size: 1.04rem;">@step.Title</h2>
+                    <p class="onboarding-desc" style="font-size: 0.78rem; margin-top: 0.12rem;">@step.Summary</p>
+                </div>
+            </div>
+
+            @if (step.KeyPoints.Length > 0)
+            {
+                <div class="tour-rules-inline">
+                    @foreach (var pt in step.KeyPoints)
+                    {
+                        <span class="tour-rule-tag"><strong>@pt.Label :</strong> @pt.Detail</span>
+                    }
+                </div>
+            }
+
+            @if (step.RequiresAction)
+            {
+                <div class="tour-action-pill @(goalDone ? "done" : "")">
+                    <BiomaIcon Name="@(goalDone ? "check" : step.IconName)" Size="15" />
+                    <span>@(goalDone ? step.DoneMessage : step.Instruction)</span>
+                </div>
+            }
+
+            <div class="onboarding-footer" style="padding-top: 0.45rem;">
+                <div style="display: flex; gap: 0.45rem;">
+                    @if (!isFirst)
+                    {
+                        <button type="button" class="btn-outline" style="width: auto; min-height: 36px; padding: 0.3rem 0.75rem; font-size: 0.75rem;" @onclick="PrevStepAsync">
+                            <span>← Précédent</span>
+                        </button>
+                    }
+                </div>
+
+                @if (isLast)
+                {
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 38px; padding: 0.35rem 1.1rem; font-size: 0.78rem;" @onclick="FinishTutorialAsync">
+                        <span>Terminer le guide</span>
+                    </button>
+                }
+                else if (canAdvance)
+                {
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 38px; padding: 0.35rem 1.1rem; font-size: 0.78rem;" @onclick="NextStepAsync">
+                        <span>Étape suivante →</span>
+                    </button>
+                }
+                else
+                {
+                    <span style="font-size: 0.73rem; color: var(--figma-gold); font-weight: 600;">
+                        Faites l'action demandée pour continuer
+                    </span>
+                }
+            </div>
+        }
+    </aside>
+}
+
+@code {
+    private enum TourGoalType { None, FirstPull, FirstDeck }
+
+    private sealed record KeyPoint(string Label, string Detail);
+    private sealed record TutorialStep(
+        string IconName,
+        string ShortTag,
+        string Title,
+        string Route,
+        string HighlightSelector,
+        string Summary,
+        KeyPoint[] KeyPoints,
+        TourGoalType GoalType = TourGoalType.None,
+        bool RequiresAction = false,
+        string Instruction = "",
+        string DoneMessage = ""
+    );
+
+    private static readonly TutorialStep[] Steps =
+    [
+        new(
+            "home",
+            "Refuge",
+            "1. Bienvenue dans votre Refuge",
+            "/",
+            ".refuge-pack-cover",
+            "Votre Refuge rassemble vos 6 packs 3D thématiques (plus de 1 000 espèces réelles iNaturalist) et votre Vitrine 3D active. Commençons par ouvrir votre premier pack !",
+            [
+                new("1 006 espèces", "Vraies données scientifiques"),
+                new("Rareté réelle", "Commune → Légendaire")
+            ]
+        ),
+        new(
+            "cards",
+            "Tirages",
+            "2. Tirez votre première carte gratuite",
+            "/tirage",
+            ".gacha-hero-card, .tirage-mobile-dock",
+            "Lancez votre premier tirage gratuit dans la zone encadrée pour débloquer votre première espèce !",
+            [
+                new("10 gratuits", "+1 toutes les 10 min"),
+                new("6 packs 3D", "Spécialisés par thème")
+            ],
+            GoalType: TourGoalType.FirstPull,
+            RequiresAction: true,
+            Instruction: "Cliquez sur « Tirer 1 carte gratuite » dans la zone encadrée pour continuer.",
+            DoneMessage: "Première espèce obtenue ! Direction votre Collection pour composer votre premier deck."
+        ),
+        new(
+            "book",
+            "Collection & Decks",
+            "3. Créez votre premier Deck",
+            "/collection",
+            ".deck-builder-panel",
+            "Composez jusqu'à 8 decks (8 cartes max, 1 par espèce). Donnez un soin quotidien à vos cartes pour leur offrir de l'XP et les faire évoluer de Juvénile à Adulte.",
+            [
+                new("8 Decks", "Un par stratégie ou biome"),
+                new("Évolution", "Juvénile → Adulte (+stats & Labo)")
+            ],
+            GoalType: TourGoalType.FirstDeck,
+            RequiresAction: true,
+            Instruction: "Cliquez sur « Remplir automatiquement » dans le panneau encadré pour créer votre premier deck !",
+            DoneMessage: "Deck prêt ! Découvrons maintenant les règles de l'Arène et des autres modes."
+        ),
+        new(
+            "swords",
+            "Arène 3 Biomes",
+            "4. Règles de l'Arène 1v1 (Bioma Snap)",
+            "/bataille",
+            ".bioma-split-grid, .bioma-panel",
+            "Chaque duel (contre un joueur ou Ranger Darwin IA) se joue en 5 tours sur 3 Biomes simultanés. Posez vos cartes en dépensant votre Énergie du tour (1 à 5) : gagnez au moins 2 Biomes sur 3 !",
+            [
+                new("5 Tours", "1 à 5 Énergies par tour"),
+                new("3 Biomes", "Gagner 2 Biomes sur 3"),
+                new("Synergies", "Bonus de biome natif + effets"),
+                new("Elo & XP", "Classement mondial + XP deck")
+            ]
+        ),
+        new(
+            "globe",
+            "Expéditions Globe 3D",
+            "5. Expéditions saisonnières",
+            "/expeditions",
+            ".globe-stage",
+            "Faites tourner le Globe 3D pour repérer les hotspots lumineux ouverts pendant la saison actuelle et envoyez vos cartes en mission.",
+            [
+                new("Saisons réelles", "Vert = ouvert · Grisé = hors-saison"),
+                new("Biome natif", "Meilleures chances + carte native offerte"),
+                new("Annulation", "Récupérez votre animal à tout moment")
+            ]
+        ),
+        new(
+            "timer",
+            "Quiz Chronométré",
+            "6. Quiz de biologie (12 secondes)",
+            "/quiz",
+            ".bioma-panel",
+            "Testez vos connaissances zoologiques chaque jour (3 questions aléatoires issues du catalogue) sous un chrono strict de 12 secondes côté serveur.",
+            [
+                new("12 secondes", "Chrono équitable côté serveur"),
+                new("Récompenses", "Crédits & XP par bonne réponse"),
+                new("Explications", "Anecdote scientifique après chaque question")
+            ]
+        ),
+        new(
+            "dna",
+            "Laboratoire CLIP",
+            "7. Fusionner 2 Adultes en Hybride",
+            "/laboratoire",
+            ".lab-slots-grid",
+            "Une fois 2 espèces distinctes évoluées au stade Adulte, croisez-les ici : le modèle CLIP évalue leur synergie sémantique et génère une créature hybride unique.",
+            [
+                new("2 Adultes distincts", "Mises au repos après fusion"),
+                new("Boost +10%", "Stats bonus + finition Holographique"),
+                new("Remboursement", "Garanti si surcharge du labo")
+            ]
+        ),
+        new(
+            "cube",
+            "Vitrine 3D & Plus",
+            "8. Vitrine 3D, Marché & Capture IRL",
+            "/vitrine",
+            ".vitrine-3d-stage, .bioma-panel",
+            "Créez vos biomes 3D Blender et exposez vos plus belles prises sur 5 socles visibles par vos amis. Profitez aussi du Marché aux enchères, des échanges Social et de la Capture IRL par caméra !",
+            [
+                new("Vitrine 3D", "5 socles par biome + mode visiteur"),
+                new("Marché & Social", "Enchères temps réel, amis & cadeaux"),
+                new("Profil", "Revoir ce guide à tout moment")
+            ]
+        )
+    ];
+
+    private bool _visible;
+    private bool _minimized;
+    private int _currentIndex;
+    private Guid? _checkedForPlayerId;
+    private int _cardsCountAtTourStart;
+    private bool _pulledCardDuringTour;
+    private bool _autoAdvancing;
+    private bool _navigatingInternally;
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChange;
+        Session.OnRequestTutorial += HandleManualRequest;
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Session.CurrentProfile is not null && _checkedForPlayerId != Session.CurrentProfile.Id)
+        {
+            await CheckAutoTriggerAsync(Session.CurrentProfile);
+        }
+    }
+
+    private bool IsGoalCompleted(TourGoalType goalType) => goalType switch
+    {
+        TourGoalType.FirstPull => _pulledCardDuringTour,
+        TourGoalType.FirstDeck => (Session.CurrentProfile?.ActiveDeck.Count ?? 0) > 0,
+        _                      => true
+    };
+
+    private bool IsFallbackUnlocked(TourGoalType goalType)
+    {
+        var profile = Session.CurrentProfile;
+        if (profile is null) return true;
+        return goalType switch
+        {
+            TourGoalType.FirstDeck => profile.Inventory.Count == 0,
+            _                      => false
+        };
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!_visible || _navigatingInternally) return;
+        _ = InvokeAsync(async () =>
+        {
+            var path = NormalizePath(e.Location);
+            var expectedRoute = Steps[_currentIndex].Route;
+
+            // Autorise le passage naturel de Refuge (étape 1) vers Tirage (étape 2)
+            if (_currentIndex == 0 && path.Equals("/tirage", StringComparison.OrdinalIgnoreCase))
+            {
+                _currentIndex = 1;
+                StateHasChanged();
+                await Task.Delay(260);
+                await HighlightOnlyAsync(Steps[1]);
+                return;
+            }
+
+            // Bloque toute sortie vers une autre page tant que le tutoriel est actif
+            if (!path.Equals(expectedRoute, StringComparison.OrdinalIgnoreCase))
+            {
+                _navigatingInternally = true;
+                Navigation.NavigateTo(expectedRoute, replace: true);
+                await Task.Delay(240);
+                _navigatingInternally = false;
+                await HighlightOnlyAsync(Steps[_currentIndex]);
+                return;
+            }
+
+            await Task.Delay(220);
+            await HighlightOnlyAsync(Steps[_currentIndex]);
+        });
+    }
+
+    private void HandleSessionChange()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (Session.CurrentProfile is null)
+            {
+                _visible = false;
+                _checkedForPlayerId = null;
+                await ClearSpotlightAsync();
+                StateHasChanged();
+                return;
+            }
+
+            if (_visible)
+            {
+                bool justCompleted = false;
+                if (_currentIndex == 1 && !_pulledCardDuringTour && Session.CurrentProfile.Stats.TotalCardsOwned > _cardsCountAtTourStart)
+                {
+                    _pulledCardDuringTour = true;
+                    justCompleted = true;
+                }
+                else if (_currentIndex == 2 && Session.CurrentProfile.ActiveDeck.Count > 0)
+                {
+                    justCompleted = true;
+                }
+
+                StateHasChanged();
+
+                if (justCompleted && !_autoAdvancing && _currentIndex < Steps.Length - 1)
+                {
+                    _autoAdvancing = true;
+                    await Task.Delay(1200);
+                    _autoAdvancing = false;
+                    if (_visible && _currentIndex < Steps.Length - 1)
+                    {
+                        await NextStepAsync();
+                    }
+                }
+            }
+
+            if (_checkedForPlayerId != Session.CurrentProfile.Id)
+            {
+                await CheckAutoTriggerAsync(Session.CurrentProfile);
+            }
+        });
+    }
+
+    private void HandleManualRequest()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            StartTourForProfile(Session.CurrentProfile);
+            StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[0]);
+        });
+    }
+
+    private async Task CheckAutoTriggerAsync(UserProfileDto profile)
+    {
+        _checkedForPlayerId = profile.Id;
+
+        if (BiomaDbSeeder.IsDemoPlayer(profile.Id))
+        {
+            return;
+        }
+
+        bool isNewAccount = (DateTimeOffset.UtcNow - profile.CreatedAt) <= TimeSpan.FromHours(24)
+                            || profile.Stats.TotalCardsOwned <= 5;
+        if (!isNewAccount)
+        {
+            return;
+        }
+
+        string storageKey = $"bioma_onboarding_done_{profile.Id:N}";
+        try
+        {
+            var stored = await LocalStorage.GetAsync<bool>(storageKey);
+            if (stored.Success && stored.Value)
+            {
+                return;
+            }
+        }
+        catch { }
+
+        StartTourForProfile(profile);
+        StateHasChanged();
+        await NavigateAndHighlightAsync(Steps[0]);
+    }
+
+    private void StartTourForProfile(UserProfileDto? profile)
+    {
+        _cardsCountAtTourStart = profile?.Stats.TotalCardsOwned ?? 0;
+        _pulledCardDuringTour = false;
+        _autoAdvancing = false;
+        _minimized = false;
+        _currentIndex = 0;
+        _visible = true;
+    }
+
+    private string NormalizePath(string uri)
+    {
+        var rel = Navigation.ToBaseRelativePath(uri).Split('?')[0].Trim('/');
+        return string.IsNullOrEmpty(rel) ? "/" : "/" + rel;
+    }
+
+    private async Task NavigateAndHighlightAsync(TutorialStep step)
+    {
+        try
+        {
+            var currentPath = NormalizePath(Navigation.Uri);
+            if (!string.Equals(currentPath, step.Route, StringComparison.OrdinalIgnoreCase))
+            {
+                _navigatingInternally = true;
+                Navigation.NavigateTo(step.Route);
+                await Task.Delay(320);
+                _navigatingInternally = false;
+            }
+            else
+            {
+                await Task.Delay(80);
+            }
+            await HighlightOnlyAsync(step);
+        }
+        catch
+        {
+            _navigatingInternally = false;
+        }
+    }
+
+    private async Task HighlightOnlyAsync(TutorialStep step)
+    {
+        try
+        {
+            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector, true);
+        }
+        catch { }
+    }
+
+    private async Task NextStepAsync()
+    {
+        if (_currentIndex < Steps.Length - 1)
+        {
+            _currentIndex++;
+            _minimized = false;
+            StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[_currentIndex]);
+        }
+    }
+
+    private async Task PrevStepAsync()
+    {
+        if (_currentIndex > 0)
+        {
+            _currentIndex--;
+            _minimized = false;
+            StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[_currentIndex]);
+        }
+    }
+
+    private async Task SkipTutorialAsync()
+    {
+        await MarkCompletedAsync();
+        await ClearSpotlightAsync();
+        _visible = false;
+    }
+
+    private async Task FinishTutorialAsync()
+    {
+        await MarkCompletedAsync();
+        await ClearSpotlightAsync();
+        _visible = false;
+    }
+
+    private async Task ClearSpotlightAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("BiomaTour.clear");
+        }
+        catch { }
+    }
+
+    private async Task MarkCompletedAsync()
+    {
+        if (Session.CurrentProfile is null) return;
+        string storageKey = $"bioma_onboarding_done_{Session.CurrentProfile.Id:N}";
+        try
+        {
+            await LocalStorage.SetAsync(storageKey, true);
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.OnChange -= HandleSessionChange;
+        Session.OnRequestTutorial -= HandleManualRequest;
+        Navigation.LocationChanged -= HandleLocationChanged;
+        await ClearSpotlightAsync();
+    }
+}

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bioma.Domain.Entities;
 using Bioma.Domain.Enums;
 
@@ -17,6 +18,19 @@ public sealed record AnimalQuizPrompt(
 /// </summary>
 public static class AnimalQuizBank
 {
+    private static readonly Dictionary<string, string> TaxonomicClassLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mammalia"] = "Mammifères (Mammalia)",
+        ["Aves"] = "Oiseaux (Aves)",
+        ["Reptilia"] = "Reptiles (Reptilia)",
+        ["Amphibia"] = "Amphibiens (Amphibia)",
+        ["Actinopterygii"] = "Poissons osseux (Actinopterygii)",
+        ["Chondrichthyes"] = "Requins et raies (Chondrichthyes)",
+        ["Insecta"] = "Insectes (Insecta)",
+        ["Arachnida"] = "Arachnides (Arachnida)",
+        ["Mollusca"] = "Mollusques (Mollusca)"
+    };
+
     private static readonly string[] FallbackFamilies =
     [
         "Canidae", "Felidae", "Ursidae", "Mustelidae", "Cervidae",
@@ -632,28 +646,49 @@ public static class AnimalQuizBank
                 $"{commonName} ({sciName}) vit principalement dans le biome « {targetBiomeLabel} ». {habitatText}"));
         }
 
-        // 2. Famille zoologique (si renseignée et plus précise que le règne Animalia)
+        // 2. Classe ou Famille zoologique (distinction exacte entre classe iNaturalist et famille taxonomique)
         if (!string.IsNullOrWhiteSpace(target.Family) &&
             !target.Family.Equals("Animalia", StringComparison.OrdinalIgnoreCase) &&
             !target.Family.Equals("Plantae", StringComparison.OrdinalIgnoreCase))
         {
-            var familyDistractors = catalogue
-                .Select(c => c.Family)
-                .Concat(FallbackFamilies)
-                .Where(f => !string.IsNullOrWhiteSpace(f)
-                            && !f.Equals("Animalia", StringComparison.OrdinalIgnoreCase)
-                            && !f.Equals(target.Family, StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (familyDistractors.Count >= 3)
+            if (TaxonomicClassLabels.TryGetValue(target.Family, out var classLabel))
             {
-                prompts.Add(new AnimalQuizPrompt(
-                    "Classification Zoologique",
-                    $"À quelle famille biologique appartient l'animal « {commonName} » ({sciName}) ?",
-                    target.Family,
-                    familyDistractors,
-                    $"{commonName} ({sciName}) appartient à la famille des {target.Family}. {bioText}".Trim()));
+                var classDistractors = TaxonomicClassLabels
+                    .Where(kv => !kv.Key.Equals(target.Family, StringComparison.OrdinalIgnoreCase))
+                    .Select(kv => kv.Value)
+                    .ToList();
+
+                if (classDistractors.Count >= 3)
+                {
+                    prompts.Add(new AnimalQuizPrompt(
+                        "Classification Zoologique",
+                        $"À quelle grande classe zoologique appartient l'animal « {commonName} » ({sciName}) ?",
+                        classLabel,
+                        classDistractors,
+                        $"{commonName} ({sciName}) appartient à la classe des {classLabel}. {bioText}".Trim()));
+                }
+            }
+            else
+            {
+                var familyDistractors = catalogue
+                    .Select(c => c.Family)
+                    .Concat(FallbackFamilies)
+                    .Where(f => !string.IsNullOrWhiteSpace(f)
+                                && !f.Equals("Animalia", StringComparison.OrdinalIgnoreCase)
+                                && !TaxonomicClassLabels.ContainsKey(f)
+                                && !f.Equals(target.Family, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (familyDistractors.Count >= 3)
+                {
+                    prompts.Add(new AnimalQuizPrompt(
+                        "Classification Zoologique",
+                        $"À quelle famille biologique appartient l'animal « {commonName} » ({sciName}) ?",
+                        target.Family,
+                        familyDistractors,
+                        $"{commonName} ({sciName}) appartient à la famille des {target.Family}. {bioText}".Trim()));
+                }
             }
         }
 
@@ -681,14 +716,24 @@ public static class AnimalQuizBank
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        if (!string.IsNullOrWhiteSpace(bioText) && commonDistractors.Count >= 3)
+        if (!string.IsNullOrWhiteSpace(bioText) &&
+            !bioText.Contains("référencée sur iNaturalist", StringComparison.OrdinalIgnoreCase) &&
+            commonDistractors.Count >= 3)
         {
-            prompts.Add(new AnimalQuizPrompt(
-                "Biologie & Identification",
-                $"Quel animal correspond à cette caractéristique biologique : « {bioText} » ?",
-                commonName,
-                commonDistractors,
-                $"Il s'agit bien de {commonName} ({sciName}), de la famille des {target.Family}, vivant en milieu {targetBiomeLabel}."));
+            string maskedClue = MaskSpeciesNameInClue(bioText, commonName, sciName);
+            if (!string.IsNullOrWhiteSpace(maskedClue) && maskedClue.Length >= 35)
+            {
+                string groupDesc = TaxonomicClassLabels.TryGetValue(target.Family, out var cls)
+                    ? $"de la classe des {cls}"
+                    : $"de la famille des {target.Family}";
+
+                prompts.Add(new AnimalQuizPrompt(
+                    "Biologie & Identification",
+                    $"Quel animal correspond à cette caractéristique biologique : « {maskedClue} » ?",
+                    commonName,
+                    commonDistractors,
+                    $"Il s'agit bien de {commonName} ({sciName}), {groupDesc}, vivant en milieu {targetBiomeLabel}."));
+            }
         }
 
         // 5. Taxonomie (nom scientifique) si suffisamment de distracteurs
@@ -709,6 +754,43 @@ public static class AnimalQuizBank
         }
 
         return prompts;
+    }
+
+    private static string MaskSpeciesNameInClue(string bioText, string commonName, string sciName)
+    {
+        string result = bioText;
+
+        // Masque le nom scientifique complet et le genre s'il apparaît entre parenthèses ou en clair
+        if (!string.IsNullOrWhiteSpace(sciName))
+        {
+            result = Regex.Replace(result, $@"\(\s*{Regex.Escape(sciName)}\s*\)", string.Empty, RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, Regex.Escape(sciName), "cette espèce", RegexOptions.IgnoreCase);
+        }
+
+        // Masque le nom commun complet
+        if (!string.IsNullOrWhiteSpace(commonName))
+        {
+            result = Regex.Replace(result, Regex.Escape(commonName), "cet animal", RegexOptions.IgnoreCase);
+
+            // Masque aussi les mots distinctifs du nom commun (>= 5 lettres, hors mots génériques)
+            var tokens = commonName.Split([' ', '-', '\''], StringSplitOptions.RemoveEmptyEntries);
+            foreach (var token in tokens)
+            {
+                if (token.Length >= 5 && !token.Equals("grand", StringComparison.OrdinalIgnoreCase)
+                                      && !token.Equals("petit", StringComparison.OrdinalIgnoreCase)
+                                      && !token.Equals("commun", StringComparison.OrdinalIgnoreCase)
+                                      && !token.Equals("afrique", StringComparison.OrdinalIgnoreCase)
+                                      && !token.Equals("europe", StringComparison.OrdinalIgnoreCase))
+                {
+                    result = Regex.Replace(result, $@"\b{Regex.Escape(token)}s?\b", "cet animal", RegexOptions.IgnoreCase);
+                }
+            }
+        }
+
+        // Nettoie les espaces multiples / doublons éventuels
+        result = Regex.Replace(result, @"\s{2,}", " ").Trim();
+        result = Regex.Replace(result, @"^(Le |La |L'|Les )?cet animal", "Cet animal", RegexOptions.IgnoreCase);
+        return result;
     }
 
     public static string FormatWeight(double kg)

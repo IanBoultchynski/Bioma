@@ -10,29 +10,56 @@
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Tirage : Échos du vivant</h1>
+        <h1 class="bioma-title">Tirage : @(ActivePack?.Name ?? "Échos du vivant")</h1>
         <p class="bioma-subtitle">
-            Développez des Polaroïds d'espèces réelles grâce à vos tirages gratuits ou vos crédits d'exploration.
+            @(ActivePack?.Description ?? "Développez des Polaroïds d'espèces réelles grâce à vos tirages gratuits ou vos crédits d'exploration.")
         </p>
     </div>
 
-    <div class="bioma-stat-counter" style="border-color: rgba(104, 197, 135, 0.5);">
-        <span class="bioma-stat-number" style="color: var(--figma-green-accent);">@_freePullsAvailable / @GachaService.MaxFreePullsStock</span>
-        <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
-            <div>tirages gratuits</div>
+    <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+        <button type="button"
+                class="pill-tab ico-inline @(_fastMode ? "active" : "")"
+                @onclick="() => _fastMode = !_fastMode"
+                title="Basculer entre ouverture rapide (~0,3s) et animation cinématique">
+            <BiomaIcon Name="fast-forward" Size="13" />
+            <span>@(_fastMode ? "Ouverture rapide" : "Animation longue")</span>
+        </button>
+
+        <div class="bioma-stat-counter" style="border-color: rgba(104, 197, 135, 0.5);">
+            <span class="bioma-stat-number" style="color: var(--figma-green-accent);">@_freePullsAvailable / @GachaService.MaxFreePullsStock</span>
+            <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
+                <div>tirages gratuits</div>
+            </div>
         </div>
     </div>
 </div>
 
+@if (_banner?.Packs is { Count: > 0 })
+{
+    <section class="booster-shelf" aria-label="Choisir un pack 3D">
+        @foreach (var pack in _banner.Packs)
+        {
+            bool isSelected = pack.Code.Equals(_selectedPackCode, StringComparison.OrdinalIgnoreCase);
+            <BoosterPackCard Pack="pack"
+                             Selected="isSelected"
+                             Compact="true"
+                             OnSelect="SelectPackAsync" />
+        }
+    </section>
+}
+
 @if (_banner is null)
 {
-    <p style="color: var(--figma-text-muted);">Chargement du système de tirage…</p>
+    <div class="bioma-split-grid split-wide-right tirage-mobile-layout">
+        <div class="bioma-skeleton bioma-skeleton-panel"></div>
+        <div class="bioma-skeleton bioma-skeleton-panel tirage-stage-col"></div>
+    </div>
 }
 else
 {
-    <div class="bioma-split-grid split-wide-right">
+    <div class="bioma-split-grid split-wide-right tirage-mobile-layout">
         <!-- COLONNE GAUCHE : Contrôles épurés (Tirages gratuits + Crédits + Probabilités compactes) -->
-        <section class="gacha-panel" style="display: flex; flex-direction: column; gap: 1rem;">
+        <section class="gacha-panel tirage-controls-col" style="display: flex; flex-direction: column; gap: 1rem;">
             <!-- TIRAGES GRATUITS -->
             <div class="gacha-hero-card" style="margin-bottom: 0;">
                 <div class="gacha-stock-header" style="margin-bottom: 0.65rem;">
@@ -135,17 +162,17 @@ else
                 </div>
             </div>
 
-            <!-- PROBABILITÉS COMPACTES EN GRILLE 2x2 -->
-            <div style="padding-top: 0.75rem; border-top: 1px solid var(--figma-border);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem;">
+            <!-- PROBABILITÉS COMPACTES EN GRILLE 2x2 (repliables sur mobile pour garder la scène visible) -->
+            <details class="tirage-odds-details" open>
+                <summary class="tirage-odds-summary">
                     <span style="font-size: 0.74rem; font-weight: 700; color: var(--figma-text-soft); text-transform: uppercase; letter-spacing: 0.05em;">
                         Probabilités
                     </span>
                     <span style="font-size: 0.72rem; color: var(--figma-text-muted);">
                         @_banner.CatalogueSize espèces actives
                     </span>
-                </div>
-                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem;">
+                </summary>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; margin-top: 0.55rem;">
                     @foreach (var odd in _banner.Odds)
                     {
                         <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.65rem; border-radius: 7px; background: rgba(12, 26, 18, 0.55); border: 1px solid var(--figma-border);">
@@ -156,16 +183,16 @@ else
                         </div>
                     }
                 </div>
-            </div>
+            </details>
         </section>
 
-        <!-- COLONNE DROITE : Scène de révélation Polaroïd mise en avant -->
+        <!-- COLONNE DROITE (EN HAUT SUR MOBILE) : Scène de révélation Polaroïd mise en avant -->
         @{
             string auraClass = _featured is not null
                 ? $"gacha-aura-{PolaroidPrint.RarityCss(_featured.Rarity)}"
                 : string.Empty;
         }
-        <section class="gacha-panel gacha-stage @auraClass" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 460px;">
+        <section class="gacha-panel gacha-stage tirage-stage-col @auraClass">
             @if (_featured is null)
             {
                 <div class="gacha-empty">
@@ -181,6 +208,7 @@ else
 
                 <PolaroidReveal @key="_pullNumber" @ref="_reveal"
                                 Card="_featured"
+                                FastMode="_fastMode"
                                 OnRevealed="OnFeaturedRevealedAsync" />
 
                 @if (!_isFeaturedRevealed)
@@ -257,15 +285,62 @@ else
             }
         </section>
     </div>
+
+    <!-- BARRE D'ACTION RAPIDE MOBILE (toujours à portée du pouce sans scroller) -->
+    <div class="tirage-mobile-dock" role="region" aria-label="Actions rapides de tirage">
+        @if (_isBusy)
+        {
+            <button type="button" class="btn-sand" style="flex: 1;" @onclick="SkipAsync">
+                <span>Tout révéler</span>
+            </button>
+        }
+        else if (_freePullsAvailable > 0)
+        {
+            <button type="button" class="btn-sand" style="flex: 1.4;" @onclick="() => PullFreeAsync(1)">
+                <span>Tirer gratuit (@_freePullsAvailable)</span>
+            </button>
+            @if (_freePullsAvailable > 1)
+            {
+                <button type="button" class="btn-outline" style="flex: 1; white-space: nowrap;" @onclick="() => PullFreeAsync(_freePullsAvailable)">
+                    <span>Tout (&times;@_freePullsAvailable)</span>
+                </button>
+            }
+        }
+        else
+        {
+            <button type="button"
+                    class="btn-outline"
+                    style="flex: 1;"
+                    disabled="@(_banner.PlayerCurrency < _banner.SinglePullCost)"
+                    @onclick="() => PullAsync(1)">
+                <span>&times;1 (@_banner.SinglePullCost)</span>
+            </button>
+            <button type="button"
+                    class="btn-sand"
+                    style="flex: 1.4;"
+                    disabled="@(_banner.PlayerCurrency < _banner.MultiPullCost)"
+                    @onclick="() => PullAsync(_banner.MultiPullCount)">
+                <span>&times;@_banner.MultiPullCount (@_banner.MultiPullCost)</span>
+            </button>
+        }
+    </div>
 }
 
 @code {
 
+    [SupplyParameterFromQuery(Name = "pack")]
+    public string? InitialPackCode { get; set; }
+
     private UserProfileDto? _activeProfile;
     private UserProfileDto? _pendingUpdatedProfile;
     private GachaBannerDto? _banner;
+    private string _selectedPackCode = "all";
+    private bool _fastMode = true;
     private List<GachaDrawnCardDto> _drawn = new();
     private GachaDrawnCardDto? _featured;
+
+    private GachaPackInfoDto? ActivePack =>
+        _banner?.Packs?.FirstOrDefault(p => p.Code.Equals(_selectedPackCode, StringComparison.OrdinalIgnoreCase));
     private PolaroidReveal? _reveal;
     private int _pullNumber;
     private int _revealedCount;
@@ -309,9 +384,20 @@ else
     protected override async Task OnInitializedAsync()
     {
         _activeProfile = Session.CurrentProfile;
-        _banner = await Gacha.GetBannerAsync(ActivePlayerId);
+        _selectedPackCode = GachaService.NormalizePackCode(InitialPackCode);
+        _banner = await Gacha.GetBannerAsync(ActivePlayerId, packCode: _selectedPackCode);
         SyncFreePullStateFromBanner(_banner.FreePullsAvailable, _banner.SecondsUntilNextFreePull, _banner.FreePullsFullAtUtc);
         StartRegenTicker();
+    }
+
+    private async Task SelectPackAsync(string packCode)
+    {
+        var normalized = GachaService.NormalizePackCode(packCode);
+        if (normalized == _selectedPackCode || _isBusy) return;
+        _selectedPackCode = normalized;
+        _error = null;
+        _banner = await Gacha.GetBannerAsync(ActivePlayerId, packCode: _selectedPackCode);
+        SyncFreePullStateFromBanner(_banner.FreePullsAvailable, _banner.SecondsUntilNextFreePull, _banner.FreePullsFullAtUtc);
     }
 
     private void SyncFreePullStateFromBanner(int available, int secondsNext, DateTimeOffset? fullAtUtc)
@@ -389,12 +475,13 @@ else
         _ => ""
     };
 
-    private readonly Dictionary<(bool Free, int Count), Guid> _pendingDraws = new();
+    private readonly Dictionary<(bool Free, int Count, string Pack), Guid> _pendingDraws = new();
 
     private Guid DrawId(bool free, int count)
     {
-        if (!_pendingDraws.TryGetValue((free, count), out var id))
-            _pendingDraws[(free, count)] = id = Guid.NewGuid();
+        var key = (free, count, _selectedPackCode);
+        if (!_pendingDraws.TryGetValue(key, out var id))
+            _pendingDraws[key] = id = Guid.NewGuid();
         return id;
     }
 
@@ -406,7 +493,7 @@ else
 
         try
         {
-            var result = await Gacha.PullFreeAsync(ActivePlayerId, count, requestId: DrawId(true, count));
+            var result = await Gacha.PullFreeAsync(ActivePlayerId, count, requestId: DrawId(true, count), packCode: _selectedPackCode);
             if (!result.Success)
             {
                 _error = result.Message;
@@ -416,7 +503,7 @@ else
 
             SyncFreePullStateFromBanner(result.RemainingFreePulls, result.SecondsUntilNextFreePull, result.FreePullsFullAtUtc);
             await PrepareRevealFromResultAsync(result);
-            _pendingDraws.Remove((true, count));
+            _pendingDraws.Remove((true, count, _selectedPackCode));
         }
         catch (Exception ex)
         {
@@ -433,7 +520,7 @@ else
 
         try
         {
-            var result = await Gacha.PullAsync(ActivePlayerId, count, requestId: DrawId(false, count));
+            var result = await Gacha.PullAsync(ActivePlayerId, count, requestId: DrawId(false, count), packCode: _selectedPackCode);
             if (!result.Success)
             {
                 _error = result.Message;
@@ -442,7 +529,7 @@ else
             }
 
             await PrepareRevealFromResultAsync(result);
-            _pendingDraws.Remove((false, count));
+            _pendingDraws.Remove((false, count, _selectedPackCode));
         }
         catch (Exception ex)
         {

@@ -16,4 +16,5 @@ public interface IBiomaGameService
     Task<List<CardDto>> GetSavedCardsAsync();
     Task<CardDto> SaveObservationToBackOfficeAsync(ExternalObservationDto observation, Guid? playerId = null);
     Task<bool> DeleteCardAsync(Guid cardId);
+    Task<int> SyncLiveCatalogueAsync(CancellationToken ct = default);
 }

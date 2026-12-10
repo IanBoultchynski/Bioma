@@ -1,0 +1,21 @@
+<div class="bioma-loading-card @(Compact ? "compact" : "")" role="status" aria-live="polite">
+    <div class="bioma-loading-spinner" aria-hidden="true"></div>
+    <div class="bioma-loading-copy">
+        <div class="bioma-loading-title">@Title</div>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <div class="bioma-loading-sub">@Subtitle</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "Chargement en cours...";
+
+    [Parameter]
+    public string? Subtitle { get; set; }
+
+    [Parameter]
+    public bool Compact { get; set; }
+}

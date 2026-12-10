@@ -66,6 +66,13 @@ public class BiomaControllers : BiomaControllerBase
         return Ok(saved);
     }
 
+    [HttpPost("sync-catalogue")]
+    public async Task<IActionResult> SyncCatalogue(CancellationToken ct = default)
+    {
+        int totalSpecies = await _service.SyncLiveCatalogueAsync(ct);
+        return Ok(new { totalSpecies, message = $"Catalogue synchronisé : {totalSpecies} espèces réelles iNaturalist." });
+    }
+
     [HttpDelete("cards/{cardId:guid}")]
     public async Task<IActionResult> DeleteCard(Guid cardId)
     {
@@ -79,5 +86,4 @@ public class BiomaControllers : BiomaControllerBase
         var deleted = await _service.DeleteCardAsync(cardId);
         return deleted ? NoContent() : NotFound();
     }
-
 }

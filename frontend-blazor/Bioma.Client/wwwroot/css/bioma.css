@@ -4201,3 +4201,1199 @@ html, body {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ============================================================================
+   PAGE PROFIL & PARAMÈTRES — STYLE ÉDITORIAL BIOMA (US-01..06, US-60, US-66)
+   ============================================================================ */
+
+.profil-hero {
+    position: relative;
+    padding: 1.5rem 1.6rem;
+    margin-bottom: 1.35rem;
+    border-radius: 12px;
+    background: rgba(14, 30, 21, 0.92);
+    border: 1px solid var(--figma-border-strong);
+}
+
+.profil-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.35rem;
+    flex-wrap: wrap;
+}
+
+.profil-identity {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    min-width: 0;
+    flex: 1 1 320px;
+}
+
+.profil-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.profil-avatar-img {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--figma-gold);
+    display: block;
+    background: #0d1d14;
+}
+
+.profil-level-badge {
+    position: absolute;
+    bottom: -3px;
+    right: -3px;
+    background: var(--figma-gold);
+    color: #0E1F15;
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 0.14rem 0.48rem;
+    border-radius: 999px;
+    border: 2px solid #0E1F15;
+}
+
+.profil-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.profil-username {
+    font-family: var(--font-serif);
+    font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+    font-weight: 700;
+    color: var(--figma-text);
+    margin: 0;
+    line-height: 1.15;
+}
+
+.profil-rank-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.18rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: rgba(222, 184, 97, 0.1);
+    border: 1px solid rgba(222, 184, 97, 0.35);
+    color: var(--figma-gold);
+}
+
+.profil-world-rank {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.18rem 0.58rem;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    background: rgba(245, 241, 230, 0.06);
+    border: 1px solid var(--figma-border-strong);
+    color: var(--figma-cream);
+}
+
+.profil-meta-line {
+    font-size: 0.79rem;
+    color: var(--figma-text-soft);
+    margin-top: 0.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.85rem;
+    align-items: center;
+}
+
+.profil-xp-block {
+    margin-top: 0.75rem;
+    max-width: 420px;
+}
+
+.profil-xp-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--figma-text-soft);
+    margin-bottom: 0.28rem;
+}
+
+.profil-xp-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(245, 241, 230, 0.08);
+    overflow: hidden;
+}
+
+.profil-xp-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--figma-gold);
+    transition: width 0.4s ease;
+}
+
+.profil-hero-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.65rem;
+}
+
+.profil-resource-strip {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.profil-resource-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.34rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(11, 23, 16, 0.85);
+    border: 1px solid var(--figma-border-strong);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+}
+
+.profil-cloud-bar {
+    margin-top: 1.15rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--figma-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: var(--figma-text-soft);
+}
+
+.profil-cloud-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--figma-cream);
+}
+
+/* KPI Grid (US-06) */
+.profil-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.8rem;
+    margin-bottom: 1.35rem;
+}
+
+.profil-kpi-card {
+    padding: 0.95rem 1rem;
+    border-radius: 10px;
+    background: rgba(14, 30, 21, 0.86);
+    border: 1px solid var(--figma-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    text-decoration: none;
+    transition: border-color 0.16s ease;
+}
+
+.profil-kpi-card:hover {
+    border-color: var(--figma-border-strong);
+}
+
+.profil-kpi-label {
+    font-size: 0.69rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--figma-text-muted);
+    font-weight: 700;
+}
+
+.profil-kpi-value {
+    font-family: var(--font-serif);
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--figma-text);
+    line-height: 1.15;
+}
+
+.profil-kpi-sub {
+    font-size: 0.72rem;
+    color: var(--figma-text-soft);
+}
+
+/* Rarity stacked bar */
+.profil-rarity-bar {
+    display: flex;
+    height: 9px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(245, 241, 230, 0.06);
+    margin: 0.7rem 0 0.75rem;
+    gap: 2px;
+}
+
+.profil-rarity-seg-legendaire { background: #DEB861; }
+.profil-rarity-seg-rare       { background: #A78BFA; }
+.profil-rarity-seg-peucommune { background: #60A5FA; }
+.profil-rarity-seg-commune    { background: #58B77E; }
+.profil-rarity-seg-hybride    { background: #E879A9; }
+
+.profil-rarity-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.1rem;
+    font-size: 0.75rem;
+    color: var(--figma-text-soft);
+}
+
+.profil-rarity-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+}
+
+/* Main two-column layout */
+.profil-layout-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 1.3rem;
+    align-items: start;
+}
+
+.profil-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.3rem;
+}
+
+/* Deck / Inventory mini polaroids (US-03) */
+.profil-deck-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 0.75rem;
+}
+
+.profil-mini-card {
+    background: rgba(12, 26, 18, 0.86);
+    border: 1px solid var(--figma-border-strong);
+    border-radius: 9px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.16s ease;
+}
+
+.profil-mini-card:hover {
+    border-color: var(--figma-gold);
+}
+
+.profil-mini-card-img-wrap {
+    position: relative;
+    height: 102px;
+    background: #0a1710;
+}
+
+.profil-mini-card-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.profil-mini-card-body {
+    padding: 0.52rem 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.profil-mini-card-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--figma-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.profil-mini-card-meta {
+    font-size: 0.68rem;
+    color: var(--figma-text-soft);
+    display: flex;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+
+/* Avatar picker & dropzone (US-05) */
+.profil-emblem-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 0.65rem;
+}
+
+.profil-emblem-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.6rem 0.45rem;
+    border-radius: 10px;
+    border: 1px solid var(--figma-border);
+    background: rgba(12, 26, 18, 0.72);
+    cursor: pointer;
+    color: var(--figma-text);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.profil-emblem-btn:hover {
+    border-color: var(--figma-border-strong);
+    background: rgba(18, 38, 26, 0.85);
+}
+
+.profil-emblem-btn.active {
+    border: 2px solid var(--figma-gold);
+    background: rgba(222, 184, 97, 0.1);
+}
+
+.profil-emblem-btn img {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.profil-upload-zone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 1.35rem 1rem;
+    border-radius: 10px;
+    border: 1.5px dashed rgba(222, 184, 97, 0.42);
+    background: rgba(11, 24, 17, 0.72);
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.profil-upload-zone:hover {
+    border-color: var(--figma-gold);
+    background: rgba(222, 184, 97, 0.06);
+}
+
+.profil-upload-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(222, 184, 97, 0.12);
+    border: 1px solid rgba(222, 184, 97, 0.3);
+    color: var(--figma-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profil-file-hidden {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Match history compact (US-60) */
+.profil-match-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.profil-match-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.62rem 0.8rem;
+    border-radius: 9px;
+    background: rgba(11, 24, 17, 0.72);
+    border: 1px solid var(--figma-border);
+    font-size: 0.78rem;
+}
+
+.profil-match-badge {
+    padding: 0.15rem 0.52rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.profil-match-badge.win  { background: rgba(88, 183, 126, 0.15); color: #86EFAC; border: 1px solid rgba(88, 183, 126, 0.35); }
+.profil-match-badge.loss { background: rgba(248, 113, 113, 0.14); color: #FCA5A5; border: 1px solid rgba(248, 113, 113, 0.35); }
+.profil-match-badge.draw { background: rgba(222, 184, 97, 0.14); color: var(--figma-gold); border: 1px solid rgba(222, 184, 97, 0.35); }
+
+/* Settings Toggle Switch (US-66) */
+.profil-setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(11, 24, 17, 0.72);
+    border: 1px solid var(--figma-border);
+}
+
+.profil-switch {
+    position: relative;
+    width: 48px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid var(--figma-border-strong);
+    background: rgba(245, 241, 230, 0.1);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.2s ease, border-color 0.2s ease;
+    padding: 0;
+}
+
+.profil-switch.on {
+    background: #3D8B5E;
+    border-color: rgba(104, 197, 135, 0.6);
+}
+
+.profil-switch-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #F5F1E6;
+    transition: transform 0.2s ease;
+}
+
+.profil-switch.on .profil-switch-thumb {
+    transform: translateX(20px);
+}
+
+@media (max-width: 1120px) {
+    .profil-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .profil-layout-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .profil-hero-actions {
+        align-items: flex-start;
+        width: 100%;
+    }
+
+    .profil-resource-strip {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 600px) {
+    .profil-hero {
+        padding: 1.15rem;
+    }
+
+    .profil-avatar-img {
+        width: 72px;
+        height: 72px;
+    }
+
+    .profil-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .profil-deck-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+
+/* ============================================================================
+   ERGONOMIE MOBILE GLOBALE — CLAIRE, AÉRÉE & PRATIQUE AU POUCE (TOUTES PAGES)
+   ============================================================================ */
+
+/* Tirage : scène de révélation & dock mobile */
+.tirage-stage-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 460px;
+}
+
+.tirage-odds-details {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--figma-border);
+}
+
+.tirage-odds-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+}
+
+.tirage-odds-summary::-webkit-details-marker {
+    display: none;
+}
+
+.tirage-mobile-dock {
+    display: none;
+}
+
+/* Scènes 3D (Globe & Vitrine Blender) : empêche le scroll de page lors du drag/pinch tactile */
+.globe-canvas,
+#bioma-vitrine-canvas {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@media (max-width: 900px) {
+    /* Tirage : affiche immédiatement la scène de révélation Polaroïd EN HAUT sur mobile/tablette */
+    .tirage-mobile-layout {
+        display: flex !important;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .tirage-stage-col {
+        order: -1;
+        min-height: 310px;
+        padding: 1rem !important;
+    }
+
+    .tirage-controls-col {
+        order: 1;
+    }
+}
+
+@media (max-width: 768px) {
+    /* Barre supérieure compacte sur 1 ligne, sans surcharge */
+    .bioma-navbar {
+        height: 54px;
+        padding: 0 0.85rem !important;
+    }
+
+    .bioma-brand {
+        font-size: 1.25rem !important;
+    }
+
+    .bioma-user-bar {
+        gap: 0.4rem !important;
+    }
+
+    .topbar-stat-pill {
+        padding: 0.24rem 0.55rem !important;
+        font-size: 0.74rem !important;
+    }
+
+    .bioma-avatar {
+        width: 32px !important;
+        height: 32px !important;
+    }
+
+    /* Conteneur principal : respire et laisse la place à la bottom nav + dock */
+    .bioma-container {
+        padding: 0.85rem 0.85rem calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* En-têtes de pages allégés pour afficher le contenu utile immédiatement sans scroller */
+    .bioma-page-header {
+        margin-bottom: 0.9rem !important;
+        gap: 0.65rem !important;
+    }
+
+    .bioma-title {
+        font-size: 1.38rem !important;
+        line-height: 1.2 !important;
+    }
+
+    .bioma-subtitle {
+        display: none;
+    }
+
+    .bioma-stat-counter {
+        padding: 0.4rem 0.7rem !important;
+    }
+
+    .bioma-panel {
+        padding: 1rem !important;
+        border-radius: 12px !important;
+    }
+
+    /* Boutons tactiles confortables (zone de clic ≥ 42px) */
+    .btn-sand,
+    .btn-outline,
+    .pill-tab {
+        min-height: 40px;
+    }
+
+    /* Tirage : scène compacte + dock fixe au-dessus de la bottom nav pour tirer sans scroller */
+    .tirage-stage-col {
+        min-height: 270px;
+    }
+
+    .tirage-stage-col .polaroid-reveal {
+        max-width: 235px;
+    }
+
+    .tirage-stage-col .gacha-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+    }
+
+    .tirage-mobile-dock {
+        position: fixed;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        z-index: 940;
+        display: flex;
+        gap: 0.55rem;
+        padding: 0.5rem;
+        border-radius: 14px;
+        background: rgba(11, 24, 17, 0.94);
+        border: 1px solid rgba(222, 184, 97, 0.38);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+        backdrop-filter: blur(12px);
+    }
+
+    /* Espace supplémentaire en bas de la page Tirage pour le dock flottant */
+    .tirage-mobile-layout {
+        padding-bottom: 72px;
+    }
+
+    /* Globe 3D / Expéditions : planète tactile + carrousel horizontal de hotspots */
+    .globe-stage {
+        height: clamp(290px, 44vh, 380px) !important;
+        min-height: 280px !important;
+        border-radius: 12px;
+    }
+
+    .globe-hint {
+        font-size: 0.66rem !important;
+        padding: 0.25rem 0.55rem !important;
+    }
+
+    .hotspot-strip {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 0.55rem !important;
+        padding-bottom: 0.35rem;
+    }
+
+    .hotspot-chip {
+        flex: 0 0 78% !important;
+        max-width: 260px;
+        scroll-snap-align: start;
+    }
+
+    .mobile-sheet.is-collapsed {
+        display: none !important;
+    }
+
+    /* Vitrine 3D (Blender) : viewport confortable et tactile */
+    .vitrine-3d-stage {
+        height: clamp(300px, 48vh, 420px) !important;
+        min-height: 290px !important;
+        border-radius: 12px;
+    }
+
+    /* Menu "Plus" mobile : tiroir aéré avec poignée visuelle */
+    .mobile-more-sheet {
+        padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+        border-top-left-radius: 18px !important;
+        border-top-right-radius: 18px !important;
+    }
+
+    .mobile-more-sheet::before {
+        content: "";
+        display: block;
+        width: 38px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(245, 241, 230, 0.25);
+        margin: 0 auto 0.85rem;
+    }
+
+    .mobile-more-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.6rem !important;
+    }
+
+    .mobile-more-item {
+        padding: 0.75rem 0.7rem !important;
+        border-radius: 10px !important;
+        font-size: 0.78rem !important;
+    }
+
+    /* Barre inférieure mobile avec safe-area iOS/Android */
+    .mobile-bottom-nav {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+}
+
+
+/* ============================================================================
+   CHARGEMENT DYNAMIQUE (SKELETONS + LOADERS D'ACTIONS) & POLISH MOBILE AVANCÉ
+   ============================================================================ */
+
+@keyframes biomaShimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes biomaSpin {
+    to { transform: rotate(360deg); }
+}
+
+.bioma-skeleton {
+    border-radius: 8px;
+    background: linear-gradient(
+        90deg,
+        rgba(245, 241, 230, 0.04) 25%,
+        rgba(222, 184, 97, 0.1) 50%,
+        rgba(245, 241, 230, 0.04) 75%
+    );
+    background-size: 200% 100%;
+    animation: biomaShimmer 1.45s ease-in-out infinite;
+}
+
+.bioma-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.9rem;
+}
+
+.bioma-skeleton-card {
+    height: 215px;
+    border-radius: 10px;
+    border: 1px solid var(--figma-border);
+}
+
+.bioma-skeleton-panel {
+    height: 300px;
+    border-radius: 12px;
+    border: 1px solid var(--figma-border);
+}
+
+.bioma-skeleton-line {
+    height: 14px;
+    border-radius: 6px;
+}
+
+.bioma-loading-card {
+    display: flex;
+    align-items: center;
+    gap: 0.95rem;
+    padding: 1.05rem 1.2rem;
+    border-radius: 12px;
+    background: rgba(12, 26, 18, 0.9);
+    border: 1px solid rgba(222, 184, 97, 0.35);
+    margin: 0.75rem 0;
+}
+
+.bioma-loading-card.compact {
+    padding: 0.7rem 0.95rem;
+    gap: 0.75rem;
+}
+
+.bioma-loading-spinner {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(245, 241, 230, 0.16);
+    border-top-color: var(--figma-gold);
+    animation: biomaSpin 0.8s linear infinite;
+    flex-shrink: 0;
+}
+
+.bioma-loading-card.compact .bioma-loading-spinner {
+    width: 18px;
+    height: 18px;
+    border-width: 2px;
+}
+
+.bioma-loading-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+    line-height: 1.3;
+}
+
+.bioma-loading-sub {
+    font-size: 0.75rem;
+    color: var(--figma-text-soft);
+    margin-top: 0.15rem;
+    line-height: 1.35;
+}
+
+.camera-scan-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 22, 15, 0.68);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 5;
+}
+
+/* Polish mobile avancé (Capture, Labo, Explorateur, Collection, Arène) */
+@media (max-width: 768px) {
+    .bioma-skeleton-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .bioma-skeleton-card {
+        height: 168px;
+    }
+
+    /* Capture IRL : cadre caméra proportionné sur téléphone */
+    .camera-frame {
+        position: relative;
+        max-height: 44vh;
+        min-height: 230px;
+    }
+
+    .action-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+    }
+
+    .action-row > button,
+    .action-row > label {
+        flex: 1 1 130px;
+        justify-content: center;
+    }
+
+    /* Laboratoire : les 2 emplacements Parent A / Parent B côte à côte en compact */
+    .lab-slots-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.6rem !important;
+    }
+
+    .lab-slot-box {
+        padding: 0.65rem !important;
+    }
+
+    .lab-slot-box .slot-photo {
+        height: 92px !important;
+    }
+
+    /* Masque les scrollbars disgracieuses sur les carrousels horizontaux mobiles */
+    .hotspot-strip,
+    .mobile-scroll-tabs {
+        scrollbar-width: none;
+    }
+
+    .hotspot-strip::-webkit-scrollbar,
+    .mobile-scroll-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Boutons de barre de filtres en défilement fluide sur 1 ligne quand trop nombreux */
+    .bioma-split-grid {
+        gap: 1rem !important;
+    }
+}
+
+
+/* ============================================================================
+   TUTORIEL GUIDÉ POUR NOUVEAUX COMPTES (SKIPPABLE + RELANÇABLE DEPUIS PROFIL)
+   ============================================================================ */
+
+.onboarding-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(6, 14, 10, 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.onboarding-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #102318;
+    border: 1px solid rgba(222, 184, 97, 0.4);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+    padding: 1.5rem 1.6rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.onboarding-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.onboarding-step-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--figma-gold);
+}
+
+.onboarding-skip-btn {
+    background: none;
+    border: none;
+    color: var(--figma-text-soft);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+}
+
+.onboarding-skip-btn:hover {
+    color: var(--figma-cream);
+    background: rgba(245, 241, 230, 0.06);
+}
+
+.onboarding-progress {
+    display: flex;
+    gap: 5px;
+}
+
+.onboarding-progress-seg {
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(245, 241, 230, 0.12);
+    transition: background 0.2s ease;
+}
+
+.onboarding-progress-seg.done {
+    background: var(--figma-gold);
+}
+
+.onboarding-hero-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.onboarding-icon-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: rgba(222, 184, 97, 0.12);
+    border: 1px solid rgba(222, 184, 97, 0.35);
+    color: var(--figma-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.onboarding-title {
+    font-family: var(--font-serif);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.onboarding-desc {
+    font-size: 0.86rem;
+    color: var(--figma-text-soft);
+    line-height: 1.5;
+    margin: 0;
+}
+
+.onboarding-rules-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.onboarding-rule-card {
+    padding: 0.75rem 0.85rem;
+    border-radius: 10px;
+    background: rgba(11, 24, 17, 0.78);
+    border: 1px solid var(--figma-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.onboarding-rule-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+}
+
+.onboarding-rule-text {
+    font-size: 0.73rem;
+    color: var(--figma-text-soft);
+    line-height: 1.38;
+}
+
+.onboarding-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--figma-border);
+    flex-wrap: wrap;
+}
+
+
+/* ============================================================================
+   TUTORIEL INTERACTIF GUIDÉ (SPOTLIGHT DOM + PANNEAU COACH + MINI-TESTS)
+   ============================================================================ */
+
+/* Verrouillage de la barre de navigation pendant le tutoriel guidé */
+body.bioma-tour-active .bioma-navbar,
+body.bioma-tour-active .mobile-bottom-nav,
+body.bioma-tour-active .mobile-more-backdrop {
+    pointer-events: none !important;
+    opacity: 0.45;
+    filter: grayscale(0.25);
+}
+
+.bioma-tour-shield {
+    position: fixed;
+    z-index: 1185;
+    background: rgba(4, 11, 7, 0.64);
+    pointer-events: auto;
+    cursor: default;
+}
+
+.bioma-tour-spotlight {
+    position: fixed;
+    z-index: 1190;
+    pointer-events: none;
+    border-radius: 12px;
+    border: 2px solid var(--figma-gold);
+    box-shadow: 0 0 0 4px rgba(222, 184, 97, 0.28);
+    transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease, opacity 0.2s ease;
+}
+
+.tour-coach-panel {
+    position: fixed;
+    left: 1.25rem;
+    right: auto;
+    bottom: 1.25rem;
+    z-index: 1220;
+    width: min(420px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2.5rem);
+    overflow-y: auto;
+    border-radius: 14px;
+    background: rgba(14, 31, 21, 0.97);
+    border: 1.5px solid rgba(222, 184, 97, 0.6);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+    padding: 0.95rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    backdrop-filter: blur(12px);
+}
+
+.tour-coach-panel.is-minimized {
+    width: min(320px, calc(100vw - 2rem));
+    padding: 0.55rem 0.9rem;
+}
+
+.tour-action-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.52rem 0.78rem;
+    border-radius: 8px;
+    background: rgba(222, 184, 97, 0.11);
+    border: 1px solid rgba(222, 184, 97, 0.38);
+    font-size: 0.79rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+    line-height: 1.35;
+}
+
+.tour-action-pill.done {
+    background: rgba(46, 158, 91, 0.2);
+    border-color: rgba(104, 197, 135, 0.55);
+    color: #86EFAC;
+}
+
+.tour-rules-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.tour-rule-tag {
+    font-size: 0.72rem;
+    padding: 0.24rem 0.58rem;
+    border-radius: 999px;
+    background: rgba(10, 22, 15, 0.82);
+    border: 1px solid var(--figma-border-strong);
+    color: var(--figma-text-soft);
+}
+
+.tour-rule-tag strong {
+    color: var(--figma-cream);
+}
+
+@media (max-width: 768px) {
+    .tour-coach-panel {
+        position: sticky;
+        top: 56px;
+        right: auto;
+        bottom: auto;
+        width: 100%;
+        max-height: none;
+        padding: 0.75rem 0.85rem;
+        margin: 0 auto 0.85rem;
+        border-radius: 12px;
+    }
+
+    .tour-coach-panel.is-minimized {
+        width: 100%;
+    }
+}

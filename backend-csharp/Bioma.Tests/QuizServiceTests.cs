@@ -116,4 +116,36 @@ public class QuizServiceTests
         Assert.Contains(prompts, p => p.Category == "Morphologie & Gabarit" && p.CorrectAnswer == AnimalQuizBank.FormatWeight(1200));
         Assert.Contains(prompts, p => p.Category == "Biologie & Identification" && p.CorrectAnswer == "Narval");
     }
+
+    [Fact]
+    public void DynamicPrompts_InaturalistSpecies_UsesClassLabelAndMasksSpoilerInClue()
+    {
+        var fennec = new SpeciesCard
+        {
+            CommonName = "Fennec",
+            ScientificName = "Vulpes zerda",
+            Family = "Mammalia",
+            Biome = BiomeType.Desert,
+            AverageWeightKg = 1.5,
+            BiologicalDescription = "Le Fennec (Vulpes zerda) est un petit canidé nocturne du Sahara doté de très grandes oreilles thermorégulatrices."
+        };
+
+        var catalogue = new List<SpeciesCard>
+        {
+            fennec,
+            new() { CommonName = "Renard roux", ScientificName = "Vulpes vulpes", Family = "Mammalia", Biome = BiomeType.Taiga },
+            new() { CommonName = "Aigle royal", ScientificName = "Aquila chrysaetos", Family = "Aves", Biome = BiomeType.Montagne },
+            new() { CommonName = "Dragon de Komodo", ScientificName = "Varanus komodoensis", Family = "Reptilia", Biome = BiomeType.Savane }
+        };
+
+        var prompts = AnimalQuizBank.BuildDynamicAnimalPrompts(fennec, catalogue);
+
+        var classPrompt = Assert.Single(prompts, p => p.Category == "Classification Zoologique");
+        Assert.Contains("classe zoologique", classPrompt.QuestionText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Mammifères (Mammalia)", classPrompt.CorrectAnswer);
+
+        var idPrompt = Assert.Single(prompts, p => p.Category == "Biologie & Identification");
+        Assert.DoesNotContain("Fennec", idPrompt.QuestionText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Vulpes zerda", idPrompt.QuestionText, StringComparison.OrdinalIgnoreCase);
+    }
 }

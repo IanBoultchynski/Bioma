@@ -1,6 +1,7 @@
 @page "/profil"
 @page "/parametres"
 @implements IDisposable
+@using System.Globalization
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
 @using Bioma.Domain.Enums
@@ -207,34 +208,34 @@
                     <div class="profil-rarity-bar">
                         @if (rarityCounts.Legendaire > 0)
                         {
-                            <div class="profil-rarity-seg-legendaire" style="width: @(rarityCounts.Legendaire * 100.0 / totalOwned)%;"></div>
+                            <div class="profil-rarity-seg-legendaire" style="width: @(FormatPercent(rarityCounts.Legendaire, totalOwned))%; min-width: 6px;" title="Légendaire : @rarityCounts.Legendaire"></div>
                         }
                         @if (rarityCounts.Hybride > 0)
                         {
-                            <div class="profil-rarity-seg-hybride" style="width: @(rarityCounts.Hybride * 100.0 / totalOwned)%;"></div>
+                            <div class="profil-rarity-seg-hybride" style="width: @(FormatPercent(rarityCounts.Hybride, totalOwned))%; min-width: 6px;" title="Hybride : @rarityCounts.Hybride"></div>
                         }
                         @if (rarityCounts.Rare > 0)
                         {
-                            <div class="profil-rarity-seg-rare" style="width: @(rarityCounts.Rare * 100.0 / totalOwned)%;"></div>
+                            <div class="profil-rarity-seg-rare" style="width: @(FormatPercent(rarityCounts.Rare, totalOwned))%; min-width: 6px;" title="Rare : @rarityCounts.Rare"></div>
                         }
                         @if (rarityCounts.PeuCommune > 0)
                         {
-                            <div class="profil-rarity-seg-peucommune" style="width: @(rarityCounts.PeuCommune * 100.0 / totalOwned)%;"></div>
+                            <div class="profil-rarity-seg-peucommune" style="width: @(FormatPercent(rarityCounts.PeuCommune, totalOwned))%; min-width: 6px;" title="Peu commune : @rarityCounts.PeuCommune"></div>
                         }
                         @if (rarityCounts.Commune > 0)
                         {
-                            <div class="profil-rarity-seg-commune" style="width: @(rarityCounts.Commune * 100.0 / totalOwned)%;"></div>
+                            <div class="profil-rarity-seg-commune" style="width: @(FormatPercent(rarityCounts.Commune, totalOwned))%; min-width: 6px;" title="Commune : @rarityCounts.Commune"></div>
                         }
                     </div>
 
                     <div class="profil-rarity-legend">
-                        <span class="profil-rarity-legend-item"><span class="polaroid-dot legendaire" style="margin:0;"></span> Légendaire : <strong>@rarityCounts.Legendaire</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="polaroid-dot rare" style="margin:0;"></span> Rare : <strong>@rarityCounts.Rare</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="polaroid-dot peu-commune" style="margin:0;"></span> Peu commune : <strong>@rarityCounts.PeuCommune</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="polaroid-dot commune" style="margin:0;"></span> Commune : <strong>@rarityCounts.Commune</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-legendaire" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Légendaire : <strong>@rarityCounts.Legendaire</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-rare" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Rare : <strong>@rarityCounts.Rare</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-peucommune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Peu commune : <strong>@rarityCounts.PeuCommune</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-commune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Commune : <strong>@rarityCounts.Commune</strong></span>
                         @if (rarityCounts.Hybride > 0)
                         {
-                            <span class="profil-rarity-legend-item"><span style="width:8px;height:8px;border-radius:50%;background:#E879A9;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
+                            <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-hybride" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
                         }
                     </div>
                 }
@@ -669,6 +670,9 @@ else
         }
         return new RarityBreakdown(commune, peuCommune, rare, legendaire, hybride);
     }
+
+    private static string FormatPercent(int count, int total) =>
+        (count * 100.0 / Math.Max(1, total)).ToString("0.##", CultureInfo.InvariantCulture);
 
     private static int RarityOrder(string rarity) => rarity.ToLowerInvariant() switch
     {

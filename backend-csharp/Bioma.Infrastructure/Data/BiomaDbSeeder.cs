@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bioma.Domain.Entities;
@@ -203,9 +204,13 @@ public static class BiomaDbSeeder
         // Insectes & Arachnides originaux
         ("Insecta-iconiques",       47158,  50, false, 1,  45),
         ("Insecta-papillons",       47223,  45, false, 1,  28),
+        ("Insecta-coleopteres",     47208,  45, false, 1,  28),
         ("Insecta-libellules",      47792,  35, false, 1,  22),
         ("Insecta-mantes",          48112,  30, false, 1,  18),
         ("Arachnida-iconiques",     47119,  25, false, 1,  20),
+        // Compléments oiseaux chanteurs & lagomorphes pour dépasser 1 000 espèces dès la première synchro
+        ("Aves-passereaux",          7251,  90, false, 1,  55),
+        ("Mammalia-lagomorphes",    43094,  30, false, 2,  18),
         // Faune aquatique sélectionnée (1 seule espèce par genre + quota strict pour éviter les doublons visuels)
         ("Actinopterygii-selection", 47178, 40, false, 1,  15),
         ("Chondrichthyes-selection", 47273, 30, false, 1,  10),
@@ -638,13 +643,13 @@ public static class BiomaDbSeeder
     {
         var existingCards = await db.Cards.ToListAsync(ct);
 
-        // Au démarrage normal, si la base possède déjà un catalogue riche synchronisé depuis iNaturalist (>= 250 espèces),
-        // on évite de re-télécharger 500+ espèces à chaque redémarrage (synchronisation manuelle disponible via /api/biodiversity/sync-catalogue).
+        // Au démarrage normal, si la base possède déjà le catalogue complet synchronisé depuis iNaturalist (>= 980 espèces),
+        // on évite de re-télécharger à chaque redémarrage (synchronisation manuelle disponible via /api/biodiversity/sync-catalogue).
         int alreadySyncedCount = existingCards.Count(c =>
             c.SourceApi.Equals("iNaturalist", StringComparison.OrdinalIgnoreCase) &&
             c.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
-        if (!forceFullSync && alreadySyncedCount >= 250)
+        if (!forceFullSync && alreadySyncedCount >= 980)
         {
             foreach (var card in existingCards.Where(c => c.ObservationCount.HasValue))
             {
@@ -653,7 +658,7 @@ public static class BiomaDbSeeder
             return existingCards.Count;
         }
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaNaturalistApp/2.0");
 
         var cardsBySciName = existingCards
@@ -680,8 +685,8 @@ public static class BiomaDbSeeder
                     $"https://api.inaturalist.org/v1/taxa?taxon_id={batch.TaxonId}&rank=species&is_active=true&locale=fr" +
                     $"&order_by=observations_count&order=desc&per_page={batch.PerPage}{threatenedParam}";
 
-                using var response = await http.GetAsync(url, ct);
-                if (!response.IsSuccessStatusCode) continue;
+                using var response = await GetWithRateLimitRetryAsync(http, url, ct);
+                if (response is null || !response.IsSuccessStatusCode) continue;
 
                 using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                 if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
@@ -718,6 +723,7 @@ public static class BiomaDbSeeder
             {
                 // Continue avec le lot suivant si un appel iNaturalist expire ou renvoie une erreur réseau
             }
+            await Task.Delay(100, ct);
         }
 
         // 2. Complément ciblé pour les espèces emblématiques de Bioma qui n'auraient pas été dans les lots
@@ -729,8 +735,8 @@ public static class BiomaDbSeeder
             try
             {
                 var url = $"https://api.inaturalist.org/v1/taxa?q={Uri.EscapeDataString(sciName)}&rank=species&is_active=true&locale=fr&per_page=5";
-                using var response = await http.GetAsync(url, ct);
-                if (!response.IsSuccessStatusCode) continue;
+                using var response = await GetWithRateLimitRetryAsync(http, url, ct);
+                if (response is null || !response.IsSuccessStatusCode) continue;
 
                 using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                 if (!doc.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
@@ -758,10 +764,46 @@ public static class BiomaDbSeeder
             {
                 // Continue avec l'espèce suivante si un appel individuel expire
             }
+            await Task.Delay(80, ct);
         }
 
         await db.SaveChangesAsync(ct);
         return existingCards.Count;
+    }
+
+    /// <summary>
+    /// Exécute un GET vers l'API iNaturalist avec gestion douce du rate-limit (429 / 503) afin de ne perdre aucun lot.
+    /// </summary>
+    private static async Task<HttpResponseMessage?> GetWithRateLimitRetryAsync(
+        HttpClient http,
+        string url,
+        CancellationToken ct)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var response = await http.GetAsync(url, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                return response;
+            }
+
+            bool isRateLimited = response.StatusCode == HttpStatusCode.TooManyRequests
+                                 || response.StatusCode == HttpStatusCode.ServiceUnavailable;
+            if (!isRateLimited || attempt == 2)
+            {
+                return response;
+            }
+
+            int delayMs = 1500 * (attempt + 1);
+            if (response.Headers.RetryAfter?.Delta is { } delta)
+            {
+                delayMs = Math.Clamp((int)delta.TotalMilliseconds, 1000, 4500);
+            }
+            response.Dispose();
+            await Task.Delay(delayMs, ct);
+        }
+
+        return null;
     }
 
     /// <summary>

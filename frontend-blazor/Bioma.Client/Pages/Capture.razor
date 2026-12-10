@@ -33,7 +33,7 @@
 
 <div class="stack-grid">
     <section class="bioma-panel">
-        <div class="camera-frame">
+        <div class="camera-frame" style="position: relative;">
             <video id="@VideoId" playsinline muted class="camera-video @(_cameraOn ? "" : "is-hidden")"></video>
             @if (!_cameraOn && _preview is null)
             {
@@ -44,6 +44,12 @@
             @if (_preview is not null && !_cameraOn)
             {
                 <img src="@_preview" alt="Photo capturée" class="camera-video" />
+            }
+            @if (_busy)
+            {
+                <div class="camera-scan-overlay">
+                    <BiomaLoadingCard Title="Analyse IA en cours..." Subtitle="Identification de l'espèce et détection du biome" Compact="true" />
+                </div>
             }
         </div>
 
@@ -106,7 +112,7 @@
     <section class="bioma-panel">
         @if (_busy)
         {
-            <div class="analysis-loader"><span class="spinner"></span> Analyse par l'IA…</div>
+            <BiomaLoadingCard Title="Analyse par le modèle IA Vision..." Subtitle="Prétraitement de l'image, classification d'espèce, vérification de netteté et liaison au biome." />
         }
         else if (_result is null)
         {

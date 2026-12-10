@@ -26,7 +26,10 @@
 
 @if (_banner is null)
 {
-    <p style="color: var(--figma-text-muted);">Chargement du système de tirage…</p>
+    <div class="bioma-split-grid split-wide-right tirage-mobile-layout">
+        <div class="bioma-skeleton bioma-skeleton-panel"></div>
+        <div class="bioma-skeleton bioma-skeleton-panel tirage-stage-col"></div>
+    </div>
 }
 else
 {

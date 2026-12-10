@@ -4960,3 +4960,172 @@ html, body {
         padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 }
+
+
+/* ============================================================================
+   CHARGEMENT DYNAMIQUE (SKELETONS + LOADERS D'ACTIONS) & POLISH MOBILE AVANCÉ
+   ============================================================================ */
+
+@keyframes biomaShimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+@keyframes biomaSpin {
+    to { transform: rotate(360deg); }
+}
+
+.bioma-skeleton {
+    border-radius: 8px;
+    background: linear-gradient(
+        90deg,
+        rgba(245, 241, 230, 0.04) 25%,
+        rgba(222, 184, 97, 0.1) 50%,
+        rgba(245, 241, 230, 0.04) 75%
+    );
+    background-size: 200% 100%;
+    animation: biomaShimmer 1.45s ease-in-out infinite;
+}
+
+.bioma-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.9rem;
+}
+
+.bioma-skeleton-card {
+    height: 215px;
+    border-radius: 10px;
+    border: 1px solid var(--figma-border);
+}
+
+.bioma-skeleton-panel {
+    height: 300px;
+    border-radius: 12px;
+    border: 1px solid var(--figma-border);
+}
+
+.bioma-skeleton-line {
+    height: 14px;
+    border-radius: 6px;
+}
+
+.bioma-loading-card {
+    display: flex;
+    align-items: center;
+    gap: 0.95rem;
+    padding: 1.05rem 1.2rem;
+    border-radius: 12px;
+    background: rgba(12, 26, 18, 0.9);
+    border: 1px solid rgba(222, 184, 97, 0.35);
+    margin: 0.75rem 0;
+}
+
+.bioma-loading-card.compact {
+    padding: 0.7rem 0.95rem;
+    gap: 0.75rem;
+}
+
+.bioma-loading-spinner {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(245, 241, 230, 0.16);
+    border-top-color: var(--figma-gold);
+    animation: biomaSpin 0.8s linear infinite;
+    flex-shrink: 0;
+}
+
+.bioma-loading-card.compact .bioma-loading-spinner {
+    width: 18px;
+    height: 18px;
+    border-width: 2px;
+}
+
+.bioma-loading-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+    line-height: 1.3;
+}
+
+.bioma-loading-sub {
+    font-size: 0.75rem;
+    color: var(--figma-text-soft);
+    margin-top: 0.15rem;
+    line-height: 1.35;
+}
+
+.camera-scan-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 22, 15, 0.68);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 5;
+}
+
+/* Polish mobile avancé (Capture, Labo, Explorateur, Collection, Arène) */
+@media (max-width: 768px) {
+    .bioma-skeleton-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .bioma-skeleton-card {
+        height: 168px;
+    }
+
+    /* Capture IRL : cadre caméra proportionné sur téléphone */
+    .camera-frame {
+        position: relative;
+        max-height: 44vh;
+        min-height: 230px;
+    }
+
+    .action-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+    }
+
+    .action-row > button,
+    .action-row > label {
+        flex: 1 1 130px;
+        justify-content: center;
+    }
+
+    /* Laboratoire : les 2 emplacements Parent A / Parent B côte à côte en compact */
+    .lab-slots-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.6rem !important;
+    }
+
+    .lab-slot-box {
+        padding: 0.65rem !important;
+    }
+
+    .lab-slot-box .slot-photo {
+        height: 92px !important;
+    }
+
+    /* Masque les scrollbars disgracieuses sur les carrousels horizontaux mobiles */
+    .hotspot-strip,
+    .mobile-scroll-tabs {
+        scrollbar-width: none;
+    }
+
+    .hotspot-strip::-webkit-scrollbar,
+    .mobile-scroll-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Boutons de barre de filtres en défilement fluide sur 1 ligne quand trop nombreux */
+    .bioma-split-grid {
+        gap: 1rem !important;
+    }
+}

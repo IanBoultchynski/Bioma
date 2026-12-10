@@ -5,6 +5,7 @@
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
 @using Bioma.Domain.Enums
+@using Bioma.Infrastructure.Services
 @inject IShowcase3DService ShowcaseService
 @inject UserSessionState Session
 @inject IJSRuntime JS
@@ -38,6 +39,11 @@
             </button>
         }
     </div>
+
+    @if (!string.IsNullOrWhiteSpace(_busyActionLabel))
+    {
+        <BiomaLoadingCard Title="@_busyActionLabel" Subtitle="Préparation du modèle 3D et synchronisation de vos socles." Compact="true" />
+    }
 
     @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
     {
@@ -93,9 +99,15 @@
         </section>
     }
 
-    @if (_overview is not null)
+    @if (_overview is null)
     {
-        @if (_overview.CreatedBiomes.Count == 0 && !_showCreatePanel)
+        <div class="bioma-skeleton-grid" style="margin-top: 0.5rem;">
+            <div class="bioma-skeleton bioma-skeleton-card"></div>
+            <div class="bioma-skeleton bioma-skeleton-card"></div>
+            <div class="bioma-skeleton bioma-skeleton-card"></div>
+        </div>
+    }
+    else if (_overview.CreatedBiomes.Count == 0 && !_showCreatePanel)
         {
             <section class="bioma-panel" style="text-align: center; padding: 3.5rem 1.5rem;">
                 <h2 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-cream); margin-bottom: 0.55rem;">
@@ -185,7 +197,6 @@
                 }
             </div>
         }
-    }
 }
 else
 {
@@ -225,6 +236,11 @@ else
             </div>
         }
     </div>
+
+    @if (!string.IsNullOrWhiteSpace(_busyActionLabel))
+    {
+        <BiomaLoadingCard Title="@_busyActionLabel" Subtitle="Chargement du décor Blender et placement des cartes..." Compact="true" />
+    }
 
     @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
     {
@@ -544,60 +560,98 @@ else
         _overview = await ShowcaseService.GetPlayerBiomesOverviewAsync(playerId);
     }
 
+    private string? _busyActionLabel;
+
     private async Task SetActiveVitrineAsync(BiomeType biome)
     {
-        var playerId = await ResolvePlayerIdAsync();
-        var res = await ShowcaseService.SetActiveBiomeAsync(playerId, biome);
-        _feedbackSuccess = res.Success;
-        _feedbackMessage = res.Message;
-        await LoadOverviewAsync();
+        _busyActionLabel = "Mise à jour de la vitrine active...";
+        StateHasChanged();
+        try
+        {
+            var playerId = await ResolvePlayerIdAsync();
+            var res = await ShowcaseService.SetActiveBiomeAsync(playerId, biome);
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+            await LoadOverviewAsync();
+        }
+        finally
+        {
+            _busyActionLabel = null;
+        }
     }
 
     private async Task CreateBiomeAndOpenAsync(BiomeType biome)
     {
-        var playerId = await ResolvePlayerIdAsync();
-        var res = await ShowcaseService.CreateBiomeAsync(playerId, biome);
-        _feedbackSuccess = res.Success;
-        _feedbackMessage = res.Message;
-
-        if (res.Success && res.Showcase is not null)
+        _busyActionLabel = $"Création du biome 3D ({Showcase3DService.GetBiomeLabel(biome)})...";
+        StateHasChanged();
+        try
         {
-            _showCreatePanel = false;
-            _selectedSlotIndex = 0;
-            _placementMode = false;
-            _showcase = res.Showcase;
-            await LoadOverviewAsync();
-            _needsJsInit = true;
+            var playerId = await ResolvePlayerIdAsync();
+            var res = await ShowcaseService.CreateBiomeAsync(playerId, biome);
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+
+            if (res.Success && res.Showcase is not null)
+            {
+                _showCreatePanel = false;
+                _selectedSlotIndex = 0;
+                _placementMode = false;
+                _showcase = res.Showcase;
+                await LoadOverviewAsync();
+                _needsJsInit = true;
+            }
+        }
+        finally
+        {
+            _busyActionLabel = null;
         }
     }
 
     private async Task DeleteBiomeAsync(BiomeType biome)
     {
-        var playerId = await ResolvePlayerIdAsync();
-        var res = await ShowcaseService.DeleteBiomeAsync(playerId, biome);
-        _feedbackSuccess = res.Success;
-        _feedbackMessage = res.Message;
-        await LoadOverviewAsync();
+        _busyActionLabel = "Suppression du biome...";
+        StateHasChanged();
+        try
+        {
+            var playerId = await ResolvePlayerIdAsync();
+            var res = await ShowcaseService.DeleteBiomeAsync(playerId, biome);
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+            await LoadOverviewAsync();
+        }
+        finally
+        {
+            _busyActionLabel = null;
+        }
     }
 
     private async Task OpenBiome3DAsync(BiomeType biome)
     {
-        var playerId = await ResolvePlayerIdAsync();
-        var view = await ShowcaseService.GetPlayerShowcaseAsync(playerId, biome);
-        if (view is null) return;
-
-        bool wasOpen = _showcase is not null && _jsInitialized;
-        _selectedSlotIndex = 0;
-        _placementMode = false;
-        _showcase = view;
-
-        if (wasOpen)
+        _busyActionLabel = $"Ouverture de la scène 3D ({Showcase3DService.GetBiomeLabel(biome)})...";
+        StateHasChanged();
+        try
         {
-            await SyncSceneToJsAsync();
+            var playerId = await ResolvePlayerIdAsync();
+            var view = await ShowcaseService.GetPlayerShowcaseAsync(playerId, biome);
+            if (view is null) return;
+
+            bool wasOpen = _showcase is not null && _jsInitialized;
+            _selectedSlotIndex = 0;
+            _placementMode = false;
+            _showcase = view;
+
+            if (wasOpen)
+            {
+                await SyncSceneToJsAsync();
+            }
+            else
+            {
+                _needsJsInit = true;
+            }
         }
-        else
+        finally
         {
-            _needsJsInit = true;
+            _busyActionLabel = null;
         }
     }
 

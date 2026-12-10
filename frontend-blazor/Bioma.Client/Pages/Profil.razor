@@ -569,9 +569,15 @@ else
         Session.OnChange += HandleSessionChanged;
     }
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        await LoadProfileExtrasAsync();
+        // Rendu immédiat du profil en session puis chargement dynamique non-bloquant des extras
+        _ = InvokeAsync(async () =>
+        {
+            await LoadProfileExtrasAsync();
+            StateHasChanged();
+        });
+        return Task.CompletedTask;
     }
 
     private void HandleSessionChanged()

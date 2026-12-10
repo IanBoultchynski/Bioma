@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 env:
   REGISTRY: ghcr.io
@@ -72,10 +73,12 @@ jobs:
     if: ${{ vars.ENABLE_AZURE_DEPLOY == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Azure Login
+      - name: Azure Login (OIDC)
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy bioma-python
         run: |
@@ -106,3 +109,13 @@ jobs:
             --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-blazor:${{ github.sha }} \
             --cpu 0.5 --memory 1.0Gi \
             --min-replicas 0 --max-replicas 2
+
+      - name: Verify live Azure health endpoints
+        run: |
+          for url in \
+            "https://bioma-python.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health" \
+            "https://bioma-api.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health" \
+            "https://bioma-blazor.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health"; do
+            echo "=== $url ==="
+            curl -sS -w "\nHTTP %{http_code} in %{time_total}s\n" --max-time 60 "$url" || true
+          done

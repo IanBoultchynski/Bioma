@@ -1,0 +1,457 @@
+/* ============================================================================
+   BIOMA MOBILE APP LAYER (<= 768px UNIQUEMENT — ZERO IMPACT DESKTOP)
+   Normes UX jeu de collection / tirage mobile (TCG Pocket / iOS & Android HIG)
+   ============================================================================ */
+
+@media (max-width: 768px) {
+
+    /* ------------------------------------------------------------------------
+       1. FONDATION MOBILE : RESPIRATION, TYPOGRAPHIE & SAFE AREAS
+       ------------------------------------------------------------------------ */
+    html, body {
+        font-size: 15px;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior-y: none;
+    }
+
+    .bioma-container {
+        max-width: 100%;
+        padding: 0.75rem 0.75rem calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Barre supérieure type jeu mobile : translucide, 52px, épurée */
+    .bioma-navbar {
+        position: sticky;
+        top: 0;
+        z-index: 950;
+        height: 52px !important;
+        min-height: 52px !important;
+        padding: 0 0.85rem !important;
+        background: rgba(11, 24, 17, 0.88) !important;
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid rgba(222, 184, 97, 0.16) !important;
+    }
+
+    .bioma-brand {
+        font-size: 1.2rem !important;
+        letter-spacing: -0.01em;
+    }
+
+    .bioma-user-bar {
+        gap: 0.4rem !important;
+    }
+
+    .topbar-stat-pill {
+        height: 30px;
+        padding: 0 0.6rem !important;
+        border-radius: 999px !important;
+        font-size: 0.75rem !important;
+        font-weight: 700 !important;
+        background: rgba(20, 42, 29, 0.9) !important;
+        border: 1px solid rgba(222, 184, 97, 0.22) !important;
+    }
+
+    .bioma-avatar {
+        width: 32px !important;
+        height: 32px !important;
+        border: 1.5px solid var(--figma-gold) !important;
+    }
+
+    /* ------------------------------------------------------------------------
+       2. BOTTOM NAVIGATION BAR — STYLE JEU DE TIRAGE (BOUTON TIRAGES SURÉLEVÉ)
+       ------------------------------------------------------------------------ */
+    .mobile-bottom-nav {
+        position: fixed !important;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 960;
+        height: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 0.25rem 0.35rem env(safe-area-inset-bottom, 0px) !important;
+        background: rgba(10, 22, 15, 0.94) !important;
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid rgba(222, 184, 97, 0.2) !important;
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.42);
+        display: grid !important;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: center;
+    }
+
+    .mobile-nav-tab {
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.18rem;
+        height: 52px;
+        border-radius: 12px;
+        font-size: 0.65rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.02em;
+        color: rgba(245, 241, 230, 0.62) !important;
+        transition: color 0.15s ease, transform 0.12s ease;
+    }
+
+    .mobile-nav-tab:active {
+        transform: scale(0.94);
+    }
+
+    .mobile-nav-tab.active {
+        color: var(--figma-gold) !important;
+    }
+
+    /* Bouton central Tirages mis en valeur façon Pokémon TCG Pocket */
+    .mobile-nav-tab.tab-featured {
+        position: relative;
+        transform: translateY(-10px);
+        height: 56px;
+        border-radius: 16px;
+        background: linear-gradient(150deg, #E7C877, #B78A32) !important;
+        color: #0D1E14 !important;
+        font-weight: 800 !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(10, 22, 15, 0.92);
+    }
+
+    .mobile-nav-tab.tab-featured .tab-ico {
+        color: #0D1E14 !important;
+    }
+
+    .mobile-nav-tab.tab-featured.active {
+        color: #0D1E14 !important;
+        box-shadow: 0 8px 22px rgba(222, 184, 97, 0.32), 0 0 0 3px rgba(222, 184, 97, 0.5);
+    }
+
+    /* Menu "Plus" : bottom sheet natif épuré */
+    .mobile-more-backdrop {
+        background: rgba(5, 12, 8, 0.72) !important;
+        backdrop-filter: blur(4px);
+    }
+
+    .mobile-more-sheet {
+        background: #102318 !important;
+        border-top: 1px solid rgba(222, 184, 97, 0.28) !important;
+        border-radius: 20px 20px 0 0 !important;
+        padding: 0.85rem 1rem calc(1.35rem + env(safe-area-inset-bottom, 0px)) !important;
+        box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .mobile-more-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+    }
+
+    .mobile-more-item {
+        min-height: 52px;
+        padding: 0.75rem 0.8rem !important;
+        border-radius: 12px !important;
+        background: rgba(18, 39, 27, 0.85) !important;
+        border: 1px solid rgba(245, 241, 230, 0.08) !important;
+        font-size: 0.8rem !important;
+        font-weight: 600;
+        color: var(--figma-cream) !important;
+        display: flex !important;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .mobile-more-item:active {
+        background: rgba(222, 184, 97, 0.14) !important;
+        border-color: rgba(222, 184, 97, 0.4) !important;
+    }
+
+    /* ------------------------------------------------------------------------
+       3. EN-TÊTES & PANNEAUX ALLÉGÉS (FINI LES BOÎTES DANS DES BOÎTES)
+       ------------------------------------------------------------------------ */
+    .bioma-page-header {
+        margin-bottom: 0.85rem !important;
+        gap: 0.55rem !important;
+        align-items: center !important;
+    }
+
+    .bioma-title {
+        font-size: 1.32rem !important;
+        letter-spacing: -0.01em;
+    }
+
+    .bioma-subtitle {
+        display: none !important;
+    }
+
+    .bioma-stat-counter {
+        padding: 0.35rem 0.65rem !important;
+        border-radius: 10px !important;
+    }
+
+    .bioma-stat-number {
+        font-size: 1.15rem !important;
+    }
+
+    .bioma-panel {
+        padding: 0.95rem !important;
+        border-radius: 14px !important;
+        background: rgba(15, 31, 22, 0.78) !important;
+        border: 1px solid rgba(245, 241, 230, 0.08) !important;
+    }
+
+    .bioma-panel-dark {
+        border-radius: 12px !important;
+    }
+
+    .figma-section-title {
+        font-size: 1rem !important;
+    }
+
+    /* Boutons & champs tactiles conformes HIG (min 44px) */
+    .btn-sand,
+    .btn-outline {
+        min-height: 44px !important;
+        border-radius: 11px !important;
+        font-size: 0.84rem !important;
+    }
+
+    .bioma-input,
+    .bioma-select {
+        min-height: 44px !important;
+        border-radius: 10px !important;
+        font-size: 16px !important; /* Empêche le zoom auto iOS sur focus */
+    }
+
+    .pill-tab {
+        min-height: 36px !important;
+        padding: 0.35rem 0.78rem !important;
+        border-radius: 999px !important;
+        font-size: 0.75rem !important;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    /* ------------------------------------------------------------------------
+       4. TIRAGES (/tirage) — EXPÉRIENCE GACHA MOBILE ZÉRO-SCROLL
+       ------------------------------------------------------------------------ */
+    .tirage-mobile-layout {
+        gap: 0.85rem !important;
+        padding-bottom: 84px !important;
+    }
+
+    .tirage-stage-col {
+        order: -1 !important;
+        min-height: 330px !important;
+        padding: 1.1rem 0.85rem !important;
+        border-radius: 16px !important;
+        background:
+            radial-gradient(circle at 50% 38%, rgba(222, 184, 97, 0.14), transparent 62%),
+            rgba(12, 26, 18, 0.92) !important;
+        border: 1px solid rgba(222, 184, 97, 0.26) !important;
+    }
+
+    .tirage-stage-col .polaroid-reveal {
+        max-width: 245px !important;
+        margin-inline: auto;
+    }
+
+    .tirage-stage-col .gacha-empty p {
+        font-size: 0.82rem;
+        margin-top: 0.65rem;
+        color: var(--figma-text-soft);
+    }
+
+    .tirage-stage-col .rarity-spotlight-banner {
+        padding: 0.75rem !important;
+        margin-top: 0.75rem !important;
+        border-radius: 12px !important;
+    }
+
+    .tirage-stage-col .gacha-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+        margin-top: 0.85rem !important;
+    }
+
+    /* Évite la redondance visuelle : les gros boutons de tirage sont déjà dans le dock fixe au pouce */
+    .tirage-controls-col {
+        padding: 0.85rem !important;
+        gap: 0.75rem !important;
+    }
+
+    .tirage-controls-col .gacha-hero-card {
+        padding: 0.75rem !important;
+        border-radius: 12px !important;
+    }
+
+    .tirage-controls-col .gacha-btn-main,
+    .tirage-controls-col .gacha-paid-actions {
+        display: none !important;
+    }
+
+    /* Dock fixe de tirage juste au-dessus de la barre inférieure */
+    .tirage-mobile-dock {
+        position: fixed !important;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+        z-index: 955;
+        display: flex !important;
+        gap: 0.55rem;
+        padding: 0.5rem;
+        border-radius: 16px;
+        background: rgba(12, 26, 18, 0.95);
+        border: 1px solid rgba(222, 184, 97, 0.42);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+        backdrop-filter: blur(14px);
+    }
+
+    .tirage-mobile-dock .btn-sand,
+    .tirage-mobile-dock .btn-outline {
+        min-height: 46px !important;
+        font-weight: 700 !important;
+        border-radius: 12px !important;
+    }
+
+    /* ------------------------------------------------------------------------
+       5. REFUGE / ACCUEIL (/) — HUB JEU MOBILE AÉRÉ
+       ------------------------------------------------------------------------ */
+    .refuge-main-grid {
+        gap: 1.15rem !important;
+    }
+
+    .refuge-pack-layout {
+        align-items: center;
+        text-align: center;
+        gap: 1rem !important;
+    }
+
+    .refuge-pack-cover {
+        width: 155px !important;
+        transform: none !important;
+    }
+
+    .refuge-actions-bar {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+    }
+
+    .refuge-action-cell {
+        border: 1px solid rgba(245, 241, 230, 0.09) !important;
+        border-radius: 12px !important;
+        background: rgba(15, 31, 22, 0.82) !important;
+        padding: 0.9rem 0.75rem !important;
+    }
+
+    .refuge-action-title {
+        font-size: 1.02rem !important;
+    }
+
+    /* ------------------------------------------------------------------------
+       6. SCÈNES 3D IMMERSIVES (GLOBE 3D & VITRINE BLENDER) — PLEINE LARGEUR
+       ------------------------------------------------------------------------ */
+    .globe-stage {
+        height: clamp(300px, 46vh, 400px) !important;
+        min-height: 290px !important;
+        border-radius: 14px !important;
+        overflow: hidden;
+    }
+
+    .vitrine-3d-stage {
+        height: clamp(320px, 50vh, 440px) !important;
+        min-height: 300px !important;
+        border-radius: 14px !important;
+        overflow: hidden;
+    }
+
+    .hotspot-strip {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        gap: 0.6rem !important;
+        padding: 0.25rem 0 0.45rem !important;
+        scrollbar-width: none;
+    }
+
+    .hotspot-chip {
+        flex: 0 0 80% !important;
+        max-width: 270px;
+        scroll-snap-align: start;
+        border-radius: 12px !important;
+        padding: 0.75rem 0.85rem !important;
+    }
+
+    /* ------------------------------------------------------------------------
+       7. PROFIL, COLLECTION, ARÈNE, QUIZ, LABO, CAPTURE — FINITIONS MOBILE
+       ------------------------------------------------------------------------ */
+    .profil-hero {
+        padding: 1.1rem !important;
+        border-radius: 14px !important;
+    }
+
+    .profil-identity {
+        gap: 0.9rem !important;
+    }
+
+    .profil-avatar-img {
+        width: 68px !important;
+        height: 68px !important;
+    }
+
+    .profil-username {
+        font-size: 1.32rem !important;
+    }
+
+    .profil-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+    }
+
+    .profil-kpi-card {
+        padding: 0.8rem 0.85rem !important;
+        border-radius: 12px !important;
+    }
+
+    .profil-kpi-value {
+        font-size: 1.28rem !important;
+    }
+
+    .profil-deck-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+    }
+
+    .profil-emblem-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 0.55rem !important;
+    }
+
+    /* Quiz : réponses larges impossibles à rater sous chrono 12s */
+    .quiz-choice-btn,
+    .quiz-option-btn {
+        min-height: 52px !important;
+        padding: 0.75rem 0.95rem !important;
+        font-size: 0.88rem !important;
+        border-radius: 12px !important;
+    }
+
+    /* Laboratoire : 2 slots compacts côte à côte + gros bouton Fusionner */
+    .lab-slots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.6rem !important;
+    }
+
+    .lab-slot-box {
+        padding: 0.65rem !important;
+        border-radius: 12px !important;
+    }
+
+    /* Capture IRL : viseur caméra clair et actions en 1 ligne */
+    .camera-frame {
+        border-radius: 14px !important;
+        min-height: 240px !important;
+        max-height: 45vh !important;
+    }
+}

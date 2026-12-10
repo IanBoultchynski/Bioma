@@ -229,15 +229,28 @@ public class GachaService : IGachaService
         string text = $"{species.ScientificName} {species.CommonName} {species.Family}".ToLowerInvariant();
         return code switch
         {
-            "predateurs" => species.DangerScore >= 52 ||
+            "predateurs" => !IsMarinePinnipedOrCetacean(text) && (
                             text.Contains("panthera") || text.Contains("lynx") || text.Contains("felis") ||
                             text.Contains("acinonyx") || text.Contains("puma") || text.Contains("caracal") ||
+                            text.Contains("leopardus") || text.Contains("leptailurus") || text.Contains("neofelis") ||
+                            text.Contains("pardofelis") || text.Contains("prionailurus") || text.Contains("otocolobus") ||
                             text.Contains("canis") || text.Contains("vulpes") || text.Contains("lycaon") ||
-                            text.Contains("ursus") || text.Contains("aquila") || text.Contains("haliaeetus") ||
-                            text.Contains("falco") || text.Contains("bubo") || text.Contains("harpia") ||
-                            text.Contains("crocodylus") || text.Contains("varanus") || text.Contains("carcharodon") ||
-                            text.Contains("tigre") || text.Contains("lion") || text.Contains("loup") ||
-                            text.Contains("aigle") || text.Contains("faucon") || text.Contains("hibou"),
+                            text.Contains("cuon") || text.Contains("chrysocyon") || text.Contains("speothos") ||
+                            text.Contains("crocuta") || text.Contains("hyaena") ||
+                            text.Contains("ursus") || text.Contains("tremarctos") || text.Contains("gulo") || text.Contains("mellivora") ||
+                            text.Contains("aquila") || text.Contains("haliaeetus") || text.Contains("falco") ||
+                            text.Contains("bubo") || text.Contains("harpia") || text.Contains("tyto") ||
+                            text.Contains("strix") || text.Contains("accipiter") || text.Contains("buteo") ||
+                            text.Contains("crocodylus") || text.Contains("alligator") || text.Contains("varanus") ||
+                            text.Contains("vipera") || text.Contains("naja") || text.Contains("crotalus") ||
+                            text.Contains("python") || text.Contains("carcharodon") || text.Contains("sphyrna") ||
+                            text.Contains("tigre") || text.Contains("lion") || text.Contains("léopard") ||
+                            text.Contains("jaguar") || text.Contains("guépard") || text.Contains("panthère") ||
+                            text.Contains("ocelot") || text.Contains("serval") || text.Contains("loup") ||
+                            text.Contains("renard") || text.Contains("hyène") || text.Contains("coyote") ||
+                            text.Contains("ours") || text.Contains("aigle") || text.Contains("faucon") ||
+                            text.Contains("hibou") || text.Contains("chouette") || text.Contains("pygargue") ||
+                            text.Contains("crocodile") || text.Contains("varan") || text.Contains("requin")),
             "tropiques" => species.Biome == BiomeType.ForetTropicale ||
                            text.Contains("pongo") || text.Contains("gorilla") || text.Contains("lemur") ||
                            text.Contains("mandrillus") || text.Contains("ara ") || text.Contains("ramphastos") ||
@@ -245,11 +258,29 @@ public class GachaService : IGachaService
                            text.Contains("colibri") || text.Contains("perroquet") || text.Contains("toucan") ||
                            text.Contains("paresseux") || text.Contains("morpho"),
             "savane" => species.Biome is BiomeType.Savane or BiomeType.Desert,
-            "polaire" => species.Biome is BiomeType.Toundra or BiomeType.Taiga or BiomeType.Montagne,
-            "aquatique" => species.Biome is BiomeType.MilieuMarin or BiomeType.EauDouce or BiomeType.ZoneHumide,
+            "polaire" => !text.Contains("sciurus") && !text.Contains("écureuil") && !text.Contains("tamias") &&
+                         (species.Biome is BiomeType.Toundra or BiomeType.Montagne ||
+                          text.Contains("maritimus") || text.Contains("polaire") || text.Contains("arctique") ||
+                          text.Contains("uncia") || text.Contains("neige") || text.Contains("rangifer") ||
+                          text.Contains("renne") || text.Contains("caribou") || text.Contains("alces") ||
+                          text.Contains("orignal") || text.Contains("gulo") || text.Contains("glouton") ||
+                          text.Contains("rupicapra") || text.Contains("chamois") || text.Contains("ibex") ||
+                          text.Contains("bouquetin") || text.Contains("scandiacus") || text.Contains("harfang") ||
+                          text.Contains("aptenodytes") || text.Contains("manchot") || text.Contains("fratercula") ||
+                          text.Contains("macareux") || text.Contains("ovibos") || text.Contains("monodon") ||
+                          text.Contains("delphinapterus") || text.Contains("lynx") || text.Contains("canis lupus") ||
+                          text.Contains("ursus arctos") || text.Contains("budorcas") || text.Contains("takin")),
+            "aquatique" => species.Biome is BiomeType.MilieuMarin or BiomeType.EauDouce or BiomeType.ZoneHumide ||
+                           IsMarinePinnipedOrCetacean(text),
             _ => true
         };
     }
+
+    private static bool IsMarinePinnipedOrCetacean(string lowerText) =>
+        lowerText.Contains("otarie") || lowerText.Contains("phoque") || lowerText.Contains("morse") ||
+        lowerText.Contains("arctocephalus") || lowerText.Contains("zalophus") || lowerText.Contains("phoca") ||
+        lowerText.Contains("dauphin") || lowerText.Contains("baleine") || lowerText.Contains("orque") ||
+        lowerText.Contains("lamantin") || lowerText.Contains("dugong");
 
     public async Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default, string? packCode = null)
     {

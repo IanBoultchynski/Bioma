@@ -141,27 +141,6 @@
                 </div>
             </div>
         </div>
-
-        @if (_packs.Count > 1)
-        {
-            <div class="refuge-packs-shelf-wrap">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.2rem;">
-                    <span style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--figma-text-muted);">
-                        Packs thématiques (@_packs.Count)
-                    </span>
-                    <span style="font-size: 0.72rem; color: var(--figma-text-soft);">Cliquez un pack pour le sélectionner</span>
-                </div>
-                <div class="booster-shelf" aria-label="Liste des packs 3D">
-                    @foreach (var p in _packs)
-                    {
-                        <BoosterPackCard Pack="p"
-                                         Selected="@(p.Code == _selectedPackCode)"
-                                         Compact="true"
-                                         OnSelect="(code) => _selectedPackCode = code" />
-                    }
-                </div>
-            </div>
-        }
     </div>
 
     <!-- COLONNE DROITE : VOTRE BIOME ACTIF (MODÈLE 3D RÉEL) -->
@@ -212,6 +191,26 @@
         }
     </div>
 </section>
+
+@if (_packs.Count > 1)
+{
+    <section class="refuge-packs-shelf-wrap" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; flex-wrap: wrap; gap: 0.5rem;">
+            <span style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--figma-text-muted);">
+                Packs thématiques (@_packs.Count)
+            </span>
+            <span style="font-size: 0.74rem; color: var(--figma-text-soft);">Cliquez un pack pour le prévisualiser ou l'ouvrir</span>
+        </div>
+        <div class="booster-shelf" aria-label="Liste des packs 3D">
+            @foreach (var p in _packs)
+            {
+                <BoosterPackCard Pack="p"
+                                 Selected="@(p.Code == _selectedPackCode)"
+                                 OnSelect="(code) => _selectedPackCode = code" />
+            }
+        </div>
+    </section>
+}
 
 <!-- VOS DERNIÈRES CARTES -->
 <section class="refuge-recent-strip">

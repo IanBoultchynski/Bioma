@@ -27,36 +27,59 @@
 </section>
 
 <section class="refuge-main-grid">
-    <!-- COLONNE GAUCHE : PACK DE CARTES -->
+    <!-- COLONNE GAUCHE : PACKS DE CARTES SPÉCIALISÉS -->
     <div>
         <div class="refuge-section-head">
-            <h2 class="refuge-section-title">Pack de cartes</h2>
-            <a href="/tirage" class="refuge-section-tag">TIRAGES</a>
+            <h2 class="refuge-section-title">Packs de cartes</h2>
+            <a href="@SelectedPackUrl" class="refuge-section-tag">TIRAGES</a>
         </div>
 
+        @if (_packs.Count > 0)
+        {
+            <div class="refuge-pack-picker" role="tablist" aria-label="Choisir un pack">
+                @foreach (var p in _packs)
+                {
+                    bool active = p.Code == _selectedPackCode;
+                    <button type="button"
+                            class="refuge-pack-pill @p.ThemeCss @(active ? "selected" : "")"
+                            @onclick="() => _selectedPackCode = p.Code">
+                        <BiomaIcon Name="@p.IconName" Size="14" />
+                        <span>@p.Name</span>
+                    </button>
+                }
+            </div>
+        }
+
+        @{
+            var curPack = SelectedPack;
+            string packTheme = curPack?.ThemeCss ?? "pack-theme-all";
+            string packName = curPack?.Name ?? "Échos du vivant";
+            string packSub = curPack?.Subtitle ?? "Pack Classique · Toutes espèces";
+            string packDesc = curPack?.Description ?? "Débloquez des espèces réelles (Commune → Légendaire) pour nourrir votre Deck 1v1, votre Laboratoire CLIP et vos Vitrines 3D.";
+            string packIcon = curPack?.IconName ?? "leaf";
+            int packCount = curPack?.SpeciesCount ?? 0;
+        }
+
         <div class="refuge-pack-layout">
-            <a href="/tirage" class="refuge-pack-cover" title="Ouvrir un pack Échos du vivant">
+            <a href="@SelectedPackUrl" class="refuge-pack-cover @packTheme" title="Ouvrir le pack @packName">
                 <div>
                     <div class="refuge-pack-brand">bioma</div>
-                    <div class="refuge-pack-subbrand">COLLECTION BIODIVERSITÉ</div>
+                    <div class="refuge-pack-subbrand">@packSub.ToUpperInvariant()</div>
                 </div>
 
                 <div style="margin: 0.65rem auto; display: flex; align-items: center; justify-content: center;">
-                    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#EAE1CA" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                    </svg>
+                    <BiomaIcon Name="@packIcon" Size="52" />
                 </div>
 
                 <div>
-                    <div class="refuge-pack-name-cover">Échos<br />du vivant</div>
-                    <div class="refuge-pack-foot-cover">FAUNE &amp; FLORE · POLAROÏDS</div>
+                    <div class="refuge-pack-name-cover">@packName</div>
+                    <div class="refuge-pack-foot-cover">@(packCount > 0 ? $"{packCount} ESPÈCES · POLAROÏDS" : "FAUNE & FLORE · POLAROÏDS")</div>
                 </div>
             </a>
 
             <div class="refuge-pack-info">
-                <div class="refuge-pack-kicker">CŒUR DU JEU · TIRAGES POLAROÏD</div>
-                <h3 class="refuge-pack-heading">Échos du vivant</h3>
+                <div class="refuge-pack-kicker">@packSub.ToUpperInvariant()</div>
+                <h3 class="refuge-pack-heading">@packName</h3>
                 @if (_freePullsAvailable > 0)
                 {
                     <div class="refuge-free-pull-pill">
@@ -64,16 +87,16 @@
                     </div>
                 }
                 <p class="refuge-pack-desc">
-                    Débloquez des espèces réelles (Commune → Légendaire) pour nourrir votre Deck 1v1, votre Laboratoire CLIP et vos Vitrines 3D.
+                    @packDesc
                 </p>
 
                 <div class="refuge-pack-price">
                     <span class="refuge-pack-price-val">@(_freePullsAvailable > 0 ? "GRATUIT" : "100")</span>
-                    <span class="refuge-pack-price-unit">@(_freePullsAvailable > 0 ? "rechargeable / 10 min" : "crédits · pack ×10 dispo")</span>
+                    <span class="refuge-pack-price-unit">@(_freePullsAvailable > 0 ? "ouverture rapide · / 10 min" : "crédits · pack ×10 dispo")</span>
                 </div>
 
-                <a href="/tirage" class="btn-sand touch-btn" style="width: 100%; max-width: 260px;">
-                    <span>@(_freePullsAvailable > 0 ? $"Tirer gratuitement ({_freePullsAvailable})" : "Ouvrir les Tirages") →</span>
+                <a href="@SelectedPackUrl" class="btn-sand touch-btn" style="width: 100%; max-width: 260px;">
+                    <span>@(_freePullsAvailable > 0 ? $"Ouvrir ce pack ({_freePullsAvailable})" : "Ouvrir ce pack") →</span>
                 </a>
 
                 <div style="margin-top: 0.75rem;">
@@ -250,6 +273,14 @@
     private bool _needsJsInit;
     private int _freePullsAvailable;
     private int _maxFreePulls = 10;
+    private List<GachaPackInfoDto> _packs = new();
+    private string _selectedPackCode = "all";
+
+    private GachaPackInfoDto? SelectedPack =>
+        _packs.FirstOrDefault(p => p.Code == _selectedPackCode) ?? _packs.FirstOrDefault();
+
+    private string SelectedPackUrl =>
+        _selectedPackCode == "all" ? "/tirage" : $"/tirage?pack={_selectedPackCode}";
 
     private int SpeciesCount => Session.CurrentProfile?.Stats.UniqueSpeciesCount ?? 0;
     private int SpecimensCount => Session.CurrentProfile?.Stats.TotalCardsOwned ?? 0;
@@ -304,6 +335,7 @@
             var banner = await GachaService.GetBannerAsync(Session.PlayerId);
             _freePullsAvailable = banner.FreePullsAvailable;
             _maxFreePulls = banner.MaxFreePulls;
+            _packs = banner.Packs ?? new List<GachaPackInfoDto>();
         }
         catch { }
 

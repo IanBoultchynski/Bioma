@@ -93,9 +93,9 @@ public interface IQuizService
 /// </summary>
 public interface IGachaService
 {
-    Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default);
-    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null);
-    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null);
+    Task<GachaBannerDto> GetBannerAsync(Guid playerId, CancellationToken ct = default, string? packCode = null);
+    Task<GachaPullResultDto> PullAsync(Guid playerId, int count, CancellationToken ct = default, Guid? requestId = null, string? packCode = null);
+    Task<GachaPullResultDto> PullFreeAsync(Guid playerId, int count = 1, CancellationToken ct = default, Guid? requestId = null, string? packCode = null);
 }
 
 /// <summary>

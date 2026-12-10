@@ -10,19 +10,51 @@
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Tirage : Échos du vivant</h1>
+        <h1 class="bioma-title">Tirage : @(ActivePack?.Name ?? "Échos du vivant")</h1>
         <p class="bioma-subtitle">
-            Développez des Polaroïds d'espèces réelles grâce à vos tirages gratuits ou vos crédits d'exploration.
+            @(ActivePack?.Description ?? "Développez des Polaroïds d'espèces réelles grâce à vos tirages gratuits ou vos crédits d'exploration.")
         </p>
     </div>
 
-    <div class="bioma-stat-counter" style="border-color: rgba(104, 197, 135, 0.5);">
-        <span class="bioma-stat-number" style="color: var(--figma-green-accent);">@_freePullsAvailable / @GachaService.MaxFreePullsStock</span>
-        <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
-            <div>tirages gratuits</div>
+    <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+        <button type="button"
+                class="pill-tab ico-inline @(_fastMode ? "active" : "")"
+                @onclick="() => _fastMode = !_fastMode"
+                title="Basculer entre ouverture rapide (~0,3s) et animation cinématique">
+            <BiomaIcon Name="fast-forward" Size="13" />
+            <span>@(_fastMode ? "Ouverture rapide" : "Animation longue")</span>
+        </button>
+
+        <div class="bioma-stat-counter" style="border-color: rgba(104, 197, 135, 0.5);">
+            <span class="bioma-stat-number" style="color: var(--figma-green-accent);">@_freePullsAvailable / @GachaService.MaxFreePullsStock</span>
+            <div style="text-align: left; font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.35;">
+                <div>tirages gratuits</div>
+            </div>
         </div>
     </div>
 </div>
+
+@if (_banner?.Packs is { Count: > 0 })
+{
+    <section class="pack-selector-strip" aria-label="Choisir un pack spécialisé">
+        @foreach (var pack in _banner.Packs)
+        {
+            bool isSelected = pack.Code.Equals(_selectedPackCode, StringComparison.OrdinalIgnoreCase);
+            <button type="button"
+                    class="pack-card-chip @pack.ThemeCss @(isSelected ? "selected" : "")"
+                    disabled="@_isBusy"
+                    @onclick="() => SelectPackAsync(pack.Code)">
+                <span class="pack-chip-icon">
+                    <BiomaIcon Name="@pack.IconName" Size="17" />
+                </span>
+                <span class="pack-chip-text">
+                    <span class="pack-chip-name">@pack.Name</span>
+                    <span class="pack-chip-meta">@pack.SpeciesCount espèces</span>
+                </span>
+            </button>
+        }
+    </section>
+}
 
 @if (_banner is null)
 {
@@ -184,6 +216,7 @@ else
 
                 <PolaroidReveal @key="_pullNumber" @ref="_reveal"
                                 Card="_featured"
+                                FastMode="_fastMode"
                                 OnRevealed="OnFeaturedRevealedAsync" />
 
                 @if (!_isFeaturedRevealed)
@@ -303,11 +336,19 @@ else
 
 @code {
 
+    [SupplyParameterFromQuery(Name = "pack")]
+    public string? InitialPackCode { get; set; }
+
     private UserProfileDto? _activeProfile;
     private UserProfileDto? _pendingUpdatedProfile;
     private GachaBannerDto? _banner;
+    private string _selectedPackCode = "all";
+    private bool _fastMode = true;
     private List<GachaDrawnCardDto> _drawn = new();
     private GachaDrawnCardDto? _featured;
+
+    private GachaPackInfoDto? ActivePack =>
+        _banner?.Packs?.FirstOrDefault(p => p.Code.Equals(_selectedPackCode, StringComparison.OrdinalIgnoreCase));
     private PolaroidReveal? _reveal;
     private int _pullNumber;
     private int _revealedCount;
@@ -351,9 +392,20 @@ else
     protected override async Task OnInitializedAsync()
     {
         _activeProfile = Session.CurrentProfile;
-        _banner = await Gacha.GetBannerAsync(ActivePlayerId);
+        _selectedPackCode = GachaService.NormalizePackCode(InitialPackCode);
+        _banner = await Gacha.GetBannerAsync(ActivePlayerId, packCode: _selectedPackCode);
         SyncFreePullStateFromBanner(_banner.FreePullsAvailable, _banner.SecondsUntilNextFreePull, _banner.FreePullsFullAtUtc);
         StartRegenTicker();
+    }
+
+    private async Task SelectPackAsync(string packCode)
+    {
+        var normalized = GachaService.NormalizePackCode(packCode);
+        if (normalized == _selectedPackCode || _isBusy) return;
+        _selectedPackCode = normalized;
+        _error = null;
+        _banner = await Gacha.GetBannerAsync(ActivePlayerId, packCode: _selectedPackCode);
+        SyncFreePullStateFromBanner(_banner.FreePullsAvailable, _banner.SecondsUntilNextFreePull, _banner.FreePullsFullAtUtc);
     }
 
     private void SyncFreePullStateFromBanner(int available, int secondsNext, DateTimeOffset? fullAtUtc)
@@ -431,12 +483,13 @@ else
         _ => ""
     };
 
-    private readonly Dictionary<(bool Free, int Count), Guid> _pendingDraws = new();
+    private readonly Dictionary<(bool Free, int Count, string Pack), Guid> _pendingDraws = new();
 
     private Guid DrawId(bool free, int count)
     {
-        if (!_pendingDraws.TryGetValue((free, count), out var id))
-            _pendingDraws[(free, count)] = id = Guid.NewGuid();
+        var key = (free, count, _selectedPackCode);
+        if (!_pendingDraws.TryGetValue(key, out var id))
+            _pendingDraws[key] = id = Guid.NewGuid();
         return id;
     }
 
@@ -448,7 +501,7 @@ else
 
         try
         {
-            var result = await Gacha.PullFreeAsync(ActivePlayerId, count, requestId: DrawId(true, count));
+            var result = await Gacha.PullFreeAsync(ActivePlayerId, count, requestId: DrawId(true, count), packCode: _selectedPackCode);
             if (!result.Success)
             {
                 _error = result.Message;
@@ -458,7 +511,7 @@ else
 
             SyncFreePullStateFromBanner(result.RemainingFreePulls, result.SecondsUntilNextFreePull, result.FreePullsFullAtUtc);
             await PrepareRevealFromResultAsync(result);
-            _pendingDraws.Remove((true, count));
+            _pendingDraws.Remove((true, count, _selectedPackCode));
         }
         catch (Exception ex)
         {
@@ -475,7 +528,7 @@ else
 
         try
         {
-            var result = await Gacha.PullAsync(ActivePlayerId, count, requestId: DrawId(false, count));
+            var result = await Gacha.PullAsync(ActivePlayerId, count, requestId: DrawId(false, count), packCode: _selectedPackCode);
             if (!result.Success)
             {
                 _error = result.Message;
@@ -484,7 +537,7 @@ else
             }
 
             await PrepareRevealFromResultAsync(result);
-            _pendingDraws.Remove((false, count));
+            _pendingDraws.Remove((false, count, _selectedPackCode));
         }
         catch (Exception ex)
         {

@@ -9,7 +9,7 @@
     Mettre @key sur ce composant pour qu'il redémarre à chaque tirage.
 *@
 
-<div class="polaroid-reveal">
+<div class="polaroid-reveal" @onclick="SkipToEndAsync" style="cursor: pointer;" title="Cliquer pour révéler immédiatement">
     @if (_skipped)
     {
         @* Animation passée : on affiche directement la dernière image *@
@@ -44,6 +44,10 @@
     [Parameter]
     public string PosterSrc { get; set; } = "media/polaroid-tirage-fin.png";
 
+    /// <summary>Mode rapide (défaut) : révèle la carte en ~0,35 s au lieu de la vidéo longue de 3,4 s.</summary>
+    [Parameter]
+    public bool FastMode { get; set; } = true;
+
     /// <summary>Durée du développement, doit correspondre à la transition CSS (2.2s).</summary>
     [Parameter]
     public int DevelopDurationMs { get; set; } = 2200;
@@ -64,8 +68,30 @@
     {
         if (firstRender)
         {
-            _ = FallbackAsync();
+            if (FastMode)
+            {
+                _ = FastRevealAsync();
+            }
+            else
+            {
+                _ = FallbackAsync();
+            }
         }
+    }
+
+    private async Task FastRevealAsync()
+    {
+        if (_printVisible) return;
+        _skipped = true;
+        _printVisible = true;
+        StateHasChanged();
+
+        await Task.Delay(35);
+        _developed = true;
+        StateHasChanged();
+
+        await Task.Delay(Card.Rarity == CardRarity.Legendaire ? 450 : 280);
+        await FinishAsync();
     }
 
     private async Task FallbackAsync()

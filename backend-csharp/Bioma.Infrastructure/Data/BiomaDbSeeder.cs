@@ -129,17 +129,39 @@ public static class BiomaDbSeeder
         "Orcinus orca",
         "Megaptera novaeangliae",
         "Tursiops truncatus",
+        "Monodon monoceros",
+        "Delphinapterus leucas",
         "Chelonia mydas",
         "Carcharodon carcharias",
         "Rhincodon typus",
         "Mobula birostris",
         "Octopus vulgaris",
-        "Danaus plexippus"
+        "Danaus plexippus",
+        // Espèces originales & insolites (pour dépasser 1 000 espèces uniques)
+        "Setonix brachyurus",
+        "Daubentonia madagascariensis",
+        "Priodontes maximus",
+        "Tapirus terrestris",
+        "Casuarius casuarius",
+        "Balaeniceps rex",
+        "Strigops habroptila",
+        "Fratercula arctica",
+        "Furcifer pardalis",
+        "Moloch horridus",
+        "Tachyglossus aculeatus",
+        "Nasua narica",
+        "Saiga tatarica",
+        "Budorcas taxicolor",
+        "Hymenopus coronatus",
+        "Morpho menelaus",
+        "Dynastes hercules",
+        "Hippocampus kuda"
     ];
 
     /// <summary>
-    /// Requêtes batch sur l'API publique iNaturalist (/v1/taxa) fortement orientées vers la faune terrestre
-    /// (mammifères, félins, canidés, primates, ongulés, marsupiaux, oiseaux, rapaces, perroquets, reptiles, amphibiens)
+    /// Requêtes batch sur l'API publique iNaturalist (/v1/taxa) fortement orientées vers la faune terrestre et originale
+    /// (mammifères, félins, canidés, primates, ongulés, marsupiaux, rongeurs, chauves-souris, paresseux/tatous, cétacés,
+    /// oiseaux, rapaces, perroquets, colibris, manchots, caméléons, varans, dendrobates, papillons, mantes)
     /// avec un quota maîtrisé et dédupliqué par genre pour les poissons/requins afin d'éviter toute répétition.
     /// </summary>
     private static readonly (string Label, int TaxonId, int PerPage, bool ThreatenedOnly, int MaxPerGenus, int MaxItems)[] InaturalistBatchQueries =
@@ -153,20 +175,36 @@ public static class BiomaDbSeeder
         ("Mammalia-ongules",       152870,  90, false, 2,  80),
         ("Mammalia-carnivores",     41573,  90, false, 2,  80),
         ("Mammalia-marsupiaux",     42591,  45, false, 2,  40),
-        // Oiseaux terrestres & rapaces
+        ("Mammalia-rongeurs",       43698,  70, false, 1,  45),
+        ("Mammalia-chiropteres",    40268,  40, false, 1,  25),
+        ("Mammalia-xenarthra",      47075,  30, false, 2,  22),
+        ("Mammalia-cetaces",       152871,  40, false, 1,  22),
+        // Oiseaux terrestres, rapaces & oiseaux originaux
         ("Aves-populaires",             3, 100, false, 2,  95),
         ("Aves-menacees",               3,  80, true,  2,  75),
         ("Aves-rapaces",            71261,  45, false, 2,  40),
         ("Aves-chouettes",          19350,  35, false, 2,  30),
         ("Aves-perroquets",         18874,  45, false, 2,  40),
-        // Reptiles & Amphibiens terrestres
+        ("Aves-colibris",            5562,  50, false, 1,  28),
+        ("Aves-coraciiformes",       2114,  40, false, 1,  24),
+        ("Aves-piciformes",         17550,  40, false, 1,  25),
+        ("Aves-pelicans-herons",    67561,  35, false, 1,  22),
+        ("Aves-manchots",            3807,  20, false, 2,  16),
+        // Reptiles & Amphibiens terrestres et exotiques
         ("Reptilia-populaires",     26036,  80, false, 2,  75),
         ("Reptilia-menacees",       26036,  60, true,  2,  55),
         ("Reptilia-tortues",        39532,  35, false, 2,  30),
+        ("Reptilia-cameleons",      32828,  35, false, 2,  22),
+        ("Reptilia-geckos",         54266,  35, false, 1,  22),
+        ("Reptilia-varans",         79440,  25, false, 2,  15),
         ("Amphibia-populaires",     20978,  70, false, 2,  65),
         ("Amphibia-menacees",       20978,  50, true,  2,  45),
-        // Insectes & Arachnides terrestres
+        ("Amphibia-dendrobates",    20979,  40, false, 2,  24),
+        // Insectes & Arachnides originaux
         ("Insecta-iconiques",       47158,  50, false, 1,  45),
+        ("Insecta-papillons",       47223,  45, false, 1,  28),
+        ("Insecta-libellules",      47792,  35, false, 1,  22),
+        ("Insecta-mantes",          48112,  30, false, 1,  18),
         ("Arachnida-iconiques",     47119,  25, false, 1,  20),
         // Faune aquatique sélectionnée (1 seule espèce par genre + quota strict pour éviter les doublons visuels)
         ("Actinopterygii-selection", 47178, 40, false, 1,  15),

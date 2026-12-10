@@ -831,3 +831,151 @@
         transform: rotate(-14deg) scale(1);
     }
 }
+
+
+/* ============================================================================
+   PACKS THÉMATIQUES SPÉCIALISÉS (6 COULEURS / DESIGNS POUR TIRAGE & REFUGE)
+   ============================================================================ */
+
+.pack-selector-strip {
+    display: flex;
+    gap: 0.6rem;
+    overflow-x: auto;
+    padding: 0.15rem 0 0.75rem;
+    margin-bottom: 0.85rem;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.pack-selector-strip::-webkit-scrollbar,
+.refuge-pack-picker::-webkit-scrollbar {
+    display: none;
+}
+
+.pack-card-chip {
+    flex: 0 0 auto;
+    min-width: 172px;
+    scroll-snap-align: start;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.62rem 0.85rem;
+    border-radius: 12px;
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    color: #F5F1E6;
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pack-card-chip:hover {
+    transform: translateY(-2px);
+}
+
+.pack-card-chip.selected {
+    border-color: var(--pack-accent, #DEB861);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--pack-accent, #DEB861);
+}
+
+.pack-chip-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: var(--pack-accent, #DEB861);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pack-chip-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.pack-chip-name {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #F5F1E6;
+    white-space: nowrap;
+}
+
+.pack-chip-meta {
+    font-size: 0.69rem;
+    color: rgba(245, 241, 230, 0.72);
+}
+
+/* Sélecteur compact dans Refuge */
+.refuge-pack-picker {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.35rem;
+    scrollbar-width: none;
+}
+
+.refuge-pack-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #F5F1E6;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.refuge-pack-pill.selected {
+    border-color: var(--pack-accent, #DEB861);
+    box-shadow: 0 0 0 1px var(--pack-accent, #DEB861);
+}
+
+/* Palettes distinctes pour chaque pack (couverture booster + chips) */
+.pack-theme-all {
+    --pack-accent: #DEB861;
+    background: linear-gradient(155deg, #193B27 0%, #0D2015 100%) !important;
+}
+
+.pack-theme-predateurs {
+    --pack-accent: #F59E0B;
+    background: linear-gradient(155deg, #4A1922 0%, #1E0A0E 100%) !important;
+}
+
+.pack-theme-tropiques {
+    --pack-accent: #34D399;
+    background: linear-gradient(155deg, #0E4534 0%, #07221A 100%) !important;
+}
+
+.pack-theme-savane {
+    --pack-accent: #FBBF24;
+    background: linear-gradient(155deg, #523214 0%, #241508 100%) !important;
+}
+
+.pack-theme-polaire {
+    --pack-accent: #7DD3FC;
+    background: linear-gradient(155deg, #163B57 0%, #0A1B2A 100%) !important;
+}
+
+.pack-theme-aquatique {
+    --pack-accent: #38BDF8;
+    background: linear-gradient(155deg, #0E374A 0%, #071924 100%) !important;
+}
+
+.refuge-pack-cover.pack-theme-predateurs,
+.refuge-pack-cover.pack-theme-tropiques,
+.refuge-pack-cover.pack-theme-savane,
+.refuge-pack-cover.pack-theme-polaire,
+.refuge-pack-cover.pack-theme-aquatique {
+    border-color: var(--pack-accent) !important;
+    color: var(--pack-accent);
+}

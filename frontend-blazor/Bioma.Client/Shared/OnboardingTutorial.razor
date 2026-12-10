@@ -234,7 +234,7 @@
             "Vitrine 3D & Plus",
             "8. Vitrine 3D, Marché & Capture IRL",
             "/vitrine",
-            ".bioma-page-header",
+            ".vitrine-3d-stage, .bioma-panel",
             "Créez vos biomes 3D Blender et exposez vos plus belles prises sur 5 socles visibles par vos amis. Profitez aussi du Marché aux enchères, des échanges Social et de la Capture IRL par caméra !",
             [
                 new("Vitrine 3D", "5 socles par biome + mode visiteur"),
@@ -251,6 +251,7 @@
     private int _cardsCountAtTourStart;
     private bool _pulledCardDuringTour;
     private bool _autoAdvancing;
+    private bool _navigatingInternally;
 
     protected override void OnInitialized()
     {
@@ -287,10 +288,13 @@
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        if (!_visible) return;
+        if (!_visible || _navigatingInternally) return;
         _ = InvokeAsync(async () =>
         {
             var path = NormalizePath(e.Location);
+            var expectedRoute = Steps[_currentIndex].Route;
+
+            // Autorise le passage naturel de Refuge (étape 1) vers Tirage (étape 2)
             if (_currentIndex == 0 && path.Equals("/tirage", StringComparison.OrdinalIgnoreCase))
             {
                 _currentIndex = 1;
@@ -299,11 +303,20 @@
                 await HighlightOnlyAsync(Steps[1]);
                 return;
             }
-            if (path.Equals(Steps[_currentIndex].Route, StringComparison.OrdinalIgnoreCase))
+
+            // Bloque toute sortie vers une autre page tant que le tutoriel est actif
+            if (!path.Equals(expectedRoute, StringComparison.OrdinalIgnoreCase))
             {
-                await Task.Delay(220);
+                _navigatingInternally = true;
+                Navigation.NavigateTo(expectedRoute, replace: true);
+                await Task.Delay(240);
+                _navigatingInternally = false;
                 await HighlightOnlyAsync(Steps[_currentIndex]);
+                return;
             }
+
+            await Task.Delay(220);
+            await HighlightOnlyAsync(Steps[_currentIndex]);
         });
     }
 
@@ -419,8 +432,10 @@
             var currentPath = NormalizePath(Navigation.Uri);
             if (!string.Equals(currentPath, step.Route, StringComparison.OrdinalIgnoreCase))
             {
+                _navigatingInternally = true;
                 Navigation.NavigateTo(step.Route);
-                await Task.Delay(300);
+                await Task.Delay(320);
+                _navigatingInternally = false;
             }
             else
             {
@@ -428,7 +443,10 @@
             }
             await HighlightOnlyAsync(step);
         }
-        catch { }
+        catch
+        {
+            _navigatingInternally = false;
+        }
     }
 
     private async Task HighlightOnlyAsync(TutorialStep step)

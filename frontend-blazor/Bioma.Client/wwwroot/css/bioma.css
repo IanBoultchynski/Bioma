@@ -5289,6 +5289,15 @@ html, body {
    TUTORIEL INTERACTIF GUIDÉ (SPOTLIGHT DOM + PANNEAU COACH + MINI-TESTS)
    ============================================================================ */
 
+/* Verrouillage de la barre de navigation pendant le tutoriel guidé */
+body.bioma-tour-active .bioma-navbar,
+body.bioma-tour-active .mobile-bottom-nav,
+body.bioma-tour-active .mobile-more-backdrop {
+    pointer-events: none !important;
+    opacity: 0.45;
+    filter: grayscale(0.25);
+}
+
 .bioma-tour-shield {
     position: fixed;
     z-index: 1185;

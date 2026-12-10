@@ -36,22 +36,14 @@
 
 @if (_banner?.Packs is { Count: > 0 })
 {
-    <section class="pack-selector-strip" aria-label="Choisir un pack spécialisé">
+    <section class="booster-shelf" aria-label="Choisir un pack 3D">
         @foreach (var pack in _banner.Packs)
         {
             bool isSelected = pack.Code.Equals(_selectedPackCode, StringComparison.OrdinalIgnoreCase);
-            <button type="button"
-                    class="pack-card-chip @pack.ThemeCss @(isSelected ? "selected" : "")"
-                    disabled="@_isBusy"
-                    @onclick="() => SelectPackAsync(pack.Code)">
-                <span class="pack-chip-icon">
-                    <BiomaIcon Name="@pack.IconName" Size="17" />
-                </span>
-                <span class="pack-chip-text">
-                    <span class="pack-chip-name">@pack.Name</span>
-                    <span class="pack-chip-meta">@pack.SpeciesCount espèces</span>
-                </span>
-            </button>
+            <BoosterPackCard Pack="pack"
+                             Selected="isSelected"
+                             Compact="true"
+                             OnSelect="SelectPackAsync" />
         }
     </section>
 }

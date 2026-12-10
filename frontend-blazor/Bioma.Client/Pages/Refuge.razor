@@ -27,36 +27,19 @@
 </section>
 
 <section class="refuge-main-grid">
-    <!-- COLONNE GAUCHE : PACKS DE CARTES SPÉCIALISÉS -->
+    <!-- COLONNE GAUCHE : PACK DE CARTES (ALIGNEMENT ORIGINAL PRÉSERVÉ) -->
     <div>
         <div class="refuge-section-head">
-            <h2 class="refuge-section-title">Packs de cartes</h2>
+            <h2 class="refuge-section-title">Pack de cartes</h2>
             <a href="@SelectedPackUrl" class="refuge-section-tag">TIRAGES</a>
         </div>
-
-        @if (_packs.Count > 0)
-        {
-            <div class="refuge-pack-picker" role="tablist" aria-label="Choisir un pack">
-                @foreach (var p in _packs)
-                {
-                    bool active = p.Code == _selectedPackCode;
-                    <button type="button"
-                            class="refuge-pack-pill @p.ThemeCss @(active ? "selected" : "")"
-                            @onclick="() => _selectedPackCode = p.Code">
-                        <BiomaIcon Name="@p.IconName" Size="14" />
-                        <span>@p.Name</span>
-                    </button>
-                }
-            </div>
-        }
 
         @{
             var curPack = SelectedPack;
             string packTheme = curPack?.ThemeCss ?? "pack-theme-all";
             string packName = curPack?.Name ?? "Échos du vivant";
-            string packSub = curPack?.Subtitle ?? "Pack Classique · Toutes espèces";
+            string packSub = curPack?.Subtitle ?? "Collection Biodiversité";
             string packDesc = curPack?.Description ?? "Débloquez des espèces réelles (Commune → Légendaire) pour nourrir votre Deck 1v1, votre Laboratoire CLIP et vos Vitrines 3D.";
-            string packIcon = curPack?.IconName ?? "leaf";
             int packCount = curPack?.SpeciesCount ?? 0;
         }
 
@@ -67,8 +50,41 @@
                     <div class="refuge-pack-subbrand">@packSub.ToUpperInvariant()</div>
                 </div>
 
-                <div style="margin: 0.65rem auto; display: flex; align-items: center; justify-content: center;">
-                    <BiomaIcon Name="@packIcon" Size="52" />
+                <div style="margin: 0.65rem auto; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; color: var(--pack-accent, #EAE1CA);">
+                    @switch (_selectedPackCode)
+                    {
+                        case "predateurs":
+                            <svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M16 14 L22 48" /><path d="M27 10 L32 52" /><path d="M38 12 L42 50" /><path d="M48 18 L50 44" />
+                            </svg>
+                            break;
+                        case "tropiques":
+                            <svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M32 54 V24" /><path d="M32 10 C18 14 11 26 14 38 C20 36 24 38 26 44 C30 46 34 46 38 44 C40 38 44 36 50 38 C53 26 46 14 32 10 Z" /><path d="M32 24 L20 22" /><path d="M32 30 L17 31" /><path d="M32 24 L44 22" /><path d="M32 30 L47 31" />
+                            </svg>
+                            break;
+                        case "savane":
+                            <svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="32" cy="24" r="10" /><path d="M12 46 H52" /><path d="M32 46 V32" /><path d="M18 32 C24 28 40 28 46 32" /><path d="M23 32 L32 37 L41 32" />
+                            </svg>
+                            break;
+                        case "polaire":
+                            <svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M8 48 L24 20 L34 36 L42 24 L56 48 Z" /><path d="M19 29 L24 32 L29 28" /><path d="M38 30 L42 33 L46 30" /><circle cx="46" cy="15" r="3" />
+                            </svg>
+                            break;
+                        case "aquatique":
+                            <svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M10 30 C16 22 24 22 30 30 C36 38 44 38 54 30" /><path d="M10 42 C16 34 24 34 30 42 C36 50 44 50 54 42" /><path d="M20 20 C26 14 38 14 44 20" opacity="0.6" />
+                            </svg>
+                            break;
+                        default:
+                            <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#EAE1CA" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                                <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                            </svg>
+                            break;
+                    }
                 </div>
 
                 <div>
@@ -125,6 +141,27 @@
                 </div>
             </div>
         </div>
+
+        @if (_packs.Count > 1)
+        {
+            <div class="refuge-packs-shelf-wrap">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.2rem;">
+                    <span style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--figma-text-muted);">
+                        Packs thématiques (@_packs.Count)
+                    </span>
+                    <span style="font-size: 0.72rem; color: var(--figma-text-soft);">Cliquez un pack pour le sélectionner</span>
+                </div>
+                <div class="booster-shelf" aria-label="Liste des packs 3D">
+                    @foreach (var p in _packs)
+                    {
+                        <BoosterPackCard Pack="p"
+                                         Selected="@(p.Code == _selectedPackCode)"
+                                         Compact="true"
+                                         OnSelect="(code) => _selectedPackCode = code" />
+                    }
+                </div>
+            </div>
+        }
     </div>
 
     <!-- COLONNE DROITE : VOTRE BIOME ACTIF (MODÈLE 3D RÉEL) -->

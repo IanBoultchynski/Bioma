@@ -44,9 +44,9 @@
     [Parameter]
     public string PosterSrc { get; set; } = "media/polaroid-tirage-fin.png";
 
-    /// <summary>Mode rapide (défaut) : révèle la carte en ~0,35 s au lieu de la vidéo longue de 3,4 s.</summary>
+    /// <summary>Mode rapide (optionnel) : révèle la carte en ~0,35 s au lieu de la vidéo longue de 3,4 s.</summary>
     [Parameter]
-    public bool FastMode { get; set; } = true;
+    public bool FastMode { get; set; } = false;
 
     /// <summary>Durée du développement, doit correspondre à la transition CSS (2.2s).</summary>
     [Parameter]

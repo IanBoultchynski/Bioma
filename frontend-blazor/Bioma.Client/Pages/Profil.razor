@@ -547,6 +547,140 @@
                         </div>
                     </div>
 
+                    <!-- Réinitialisation du mot de passe (même flux que Mot de passe oublié) -->
+                    <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.65rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <div>
+                                <div style="font-size: 0.83rem; font-weight: 700; color: var(--figma-text);">
+                                    Mot de passe
+                                </div>
+                                <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.12rem;">
+                                    Recevez un code à 6 chiffres par e-mail pour définir un nouveau mot de passe.
+                                </div>
+                            </div>
+                            @if (!_showPasswordReset)
+                            {
+                                <button type="button"
+                                        class="btn-outline ico-inline"
+                                        style="width: auto; padding: 0.42rem 0.8rem; font-size: 0.74rem; white-space: nowrap;"
+                                        @onclick="OpenPasswordResetPanel">
+                                    <BiomaIcon Name="mail" Size="13" />
+                                    <span>Réinitialiser</span>
+                                </button>
+                            }
+                        </div>
+
+                        @if (_showPasswordReset)
+                        {
+                            <div style="display: flex; flex-direction: column; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--figma-border);">
+                                @if (!string.IsNullOrWhiteSpace(_pwdResetFeedback))
+                                {
+                                    <div style="padding: 0.5rem 0.7rem; border-radius: 7px; font-size: 0.75rem; background: @(_pwdResetFeedbackSuccess ? "rgba(34, 197, 94, 0.14)" : "rgba(239, 68, 68, 0.14)"); border: 1px solid @(_pwdResetFeedbackSuccess ? "rgba(34, 197, 94, 0.4)" : "rgba(239, 68, 68, 0.4)"); color: @(_pwdResetFeedbackSuccess ? "#86EFAC" : "#FCA5A5");">
+                                        @_pwdResetFeedback
+                                    </div>
+                                }
+
+                                @if (_pwdResetStep == 1)
+                                {
+                                    <div style="font-size: 0.74rem; color: var(--figma-text-soft); line-height: 1.45;">
+                                        Un code de validation à 6 chiffres ainsi qu'un lien de réinitialisation seront envoyés à <strong style="color: var(--figma-cream);">@profile.Email</strong>.
+                                    </div>
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                        <button type="button"
+                                                class="btn-sand ico-inline"
+                                                style="flex: 1; justify-content: center; padding: 0.48rem 0.9rem; font-size: 0.76rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="SendAccountPasswordResetCodeAsync">
+                                            <BiomaIcon Name="mail" Size="13" />
+                                            <span>@(_isPwdResetBusy ? "Envoi..." : "Envoyer le code par e-mail")</span>
+                                        </button>
+                                        <button type="button"
+                                                class="btn-outline"
+                                                style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.76rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="ClosePasswordResetPanel">
+                                            <span>Annuler</span>
+                                        </button>
+                                    </div>
+                                }
+                                else if (_pwdResetStep == 2)
+                                {
+                                    <div style="font-size: 0.74rem; color: var(--figma-text-soft);">
+                                        Saisissez le code à 6 chiffres reçu sur <strong style="color: var(--figma-cream);">@profile.Email</strong> :
+                                    </div>
+                                    <input type="text"
+                                           inputmode="numeric"
+                                           maxlength="6"
+                                           class="bioma-input"
+                                           style="letter-spacing: 0.25em; font-weight: 700; text-align: center;"
+                                           @bind="_pwdResetCode"
+                                           @bind:event="oninput"
+                                           autocomplete="one-time-code"
+                                           placeholder="000000"
+                                           disabled="@_isPwdResetBusy" />
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                        <button type="button"
+                                                class="btn-sand"
+                                                style="flex: 1; padding: 0.48rem 0.9rem; font-size: 0.76rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="VerifyAccountPasswordResetCodeAsync">
+                                            <span>@(_isPwdResetBusy ? "Vérification..." : "Valider le code")</span>
+                                        </button>
+                                        <button type="button"
+                                                class="btn-outline"
+                                                style="width: auto; padding: 0.45rem 0.8rem; font-size: 0.74rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="SendAccountPasswordResetCodeAsync">
+                                            <span>Renvoyer</span>
+                                        </button>
+                                        <button type="button"
+                                                class="btn-outline"
+                                                style="width: auto; padding: 0.45rem 0.8rem; font-size: 0.74rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="ClosePasswordResetPanel">
+                                            <span>Annuler</span>
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div style="font-size: 0.74rem; color: var(--figma-text-soft);">
+                                        Code validé. Choisissez votre nouveau mot de passe (8 caractères minimum) :
+                                    </div>
+                                    <input type="password"
+                                           class="bioma-input"
+                                           @bind="_pwdNewPassword"
+                                           autocomplete="new-password"
+                                           placeholder="Nouveau mot de passe"
+                                           disabled="@_isPwdResetBusy" />
+                                    <input type="password"
+                                           class="bioma-input"
+                                           @bind="_pwdConfirmPassword"
+                                           autocomplete="new-password"
+                                           placeholder="Confirmer le nouveau mot de passe"
+                                           disabled="@_isPwdResetBusy" />
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                        <button type="button"
+                                                class="btn-sand ico-inline"
+                                                style="flex: 1; justify-content: center; padding: 0.48rem 0.9rem; font-size: 0.76rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="CompleteAccountPasswordResetAsync">
+                                            <BiomaIcon Name="lock" Size="13" />
+                                            <span>@(_isPwdResetBusy ? "Mise à jour..." : "Enregistrer le mot de passe")</span>
+                                        </button>
+                                        <button type="button"
+                                                class="btn-outline"
+                                                style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.74rem;"
+                                                disabled="@_isPwdResetBusy"
+                                                @onclick="ClosePasswordResetPanel">
+                                            <span>Annuler</span>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
                     <!-- Suppression définitive du compte -->
                     <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.65rem; border-color: rgba(248, 113, 113, 0.28);">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
@@ -631,6 +765,15 @@ else
     private bool _showDeleteConfirm;
     private bool _isDeletingAccount;
     private string _deletePassword = string.Empty;
+
+    private bool _showPasswordReset;
+    private int _pwdResetStep = 1;
+    private bool _isPwdResetBusy;
+    private string _pwdResetCode = string.Empty;
+    private string _pwdNewPassword = string.Empty;
+    private string _pwdConfirmPassword = string.Empty;
+    private string? _pwdResetFeedback;
+    private bool _pwdResetFeedbackSuccess;
 
     private int _catalogTotalSpecies;
     private int _showcaseBiomesCreated;
@@ -805,6 +948,110 @@ else
         Session.ClearSession();
         await LocalStorage.DeleteAsync("bioma_session");
         Navigation.NavigateTo("/connexion", replace: true);
+    }
+
+    private void OpenPasswordResetPanel()
+    {
+        _showPasswordReset = true;
+        _pwdResetStep = 1;
+        _pwdResetCode = string.Empty;
+        _pwdNewPassword = string.Empty;
+        _pwdConfirmPassword = string.Empty;
+        _pwdResetFeedback = null;
+    }
+
+    private void ClosePasswordResetPanel()
+    {
+        _showPasswordReset = false;
+        _pwdResetStep = 1;
+        _pwdResetCode = string.Empty;
+        _pwdNewPassword = string.Empty;
+        _pwdConfirmPassword = string.Empty;
+        _pwdResetFeedback = null;
+    }
+
+    private async Task SendAccountPasswordResetCodeAsync()
+    {
+        if (Session.CurrentProfile is null || _isPwdResetBusy) return;
+        _isPwdResetBusy = true;
+        _pwdResetFeedback = null;
+        try
+        {
+            var res = await UserService.RequestPasswordResetAsync(
+                new ForgotPasswordRequestDto(Session.CurrentProfile.Email, Navigation.BaseUri));
+            _pwdResetFeedbackSuccess = res.Success;
+            _pwdResetFeedback = res.Message;
+            if (res.Success || res.RetryAfterSeconds > 0)
+            {
+                _pwdResetStep = 2;
+            }
+        }
+        catch (Exception ex)
+        {
+            _pwdResetFeedbackSuccess = false;
+            _pwdResetFeedback = $"Impossible d'envoyer l'e-mail : {ex.Message}";
+        }
+        finally
+        {
+            _isPwdResetBusy = false;
+        }
+    }
+
+    private async Task VerifyAccountPasswordResetCodeAsync()
+    {
+        if (Session.CurrentProfile is null || _isPwdResetBusy) return;
+        _isPwdResetBusy = true;
+        _pwdResetFeedback = null;
+        try
+        {
+            var res = await UserService.VerifyPasswordResetAsync(
+                new VerifyPasswordResetRequestDto(Session.CurrentProfile.Email, _pwdResetCode, null));
+            _pwdResetFeedbackSuccess = res.Success;
+            _pwdResetFeedback = res.Message;
+            if (res.Success)
+            {
+                _pwdResetStep = 3;
+            }
+        }
+        catch (Exception ex)
+        {
+            _pwdResetFeedbackSuccess = false;
+            _pwdResetFeedback = $"Erreur de vérification : {ex.Message}";
+        }
+        finally
+        {
+            _isPwdResetBusy = false;
+        }
+    }
+
+    private async Task CompleteAccountPasswordResetAsync()
+    {
+        if (Session.CurrentProfile is null || _isPwdResetBusy) return;
+        _isPwdResetBusy = true;
+        _pwdResetFeedback = null;
+        try
+        {
+            var res = await UserService.ResetPasswordAsync(
+                new ResetPasswordRequestDto(Session.CurrentProfile.Email, _pwdResetCode, null, _pwdNewPassword, _pwdConfirmPassword));
+            if (res.Success)
+            {
+                ClosePasswordResetPanel();
+                _feedbackSuccess = true;
+                _feedbackMessage = "Mot de passe mis à jour avec succès.";
+                return;
+            }
+            _pwdResetFeedbackSuccess = false;
+            _pwdResetFeedback = res.Message;
+        }
+        catch (Exception ex)
+        {
+            _pwdResetFeedbackSuccess = false;
+            _pwdResetFeedback = $"Erreur lors de la mise à jour : {ex.Message}";
+        }
+        finally
+        {
+            _isPwdResetBusy = false;
+        }
     }
 
     private async Task ConfirmDeleteAccountAsync()

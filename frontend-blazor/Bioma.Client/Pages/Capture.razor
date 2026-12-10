@@ -6,6 +6,8 @@
 @inject ICheatTestService CheatService
 @inject UserSessionState Session
 @inject IJSRuntime JS
+@inject IHttpClientFactory HttpClientFactory
+@inject IConfiguration Configuration
 
 <div class="bioma-page-header">
     <div>
@@ -168,6 +170,25 @@
     private DotNetObjectReference<Capture>? _selfRef;
 
     private sealed record QueuedCapture(string clientRequestId, string imageBase64, double? latitude, double? longitude, string? hint);
+
+    protected override void OnInitialized()
+    {
+        // Réveille bioma-python en arrière-plan dès l'ouverture de la page Capture (avant la prise de photo)
+        var pythonBaseUrl = (Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/');
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var client = HttpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(25);
+                using var _ = await client.GetAsync($"{pythonBaseUrl}/health");
+            }
+            catch
+            {
+                // Ignoré si hors-ligne ou en cours de démarrage
+            }
+        });
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

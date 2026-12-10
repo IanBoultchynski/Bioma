@@ -39,6 +39,7 @@ from .taxonomy_catalog import (
 HERE = pathlib.Path(__file__).parent
 NAMES_FILE = HERE / "animal_names.txt"
 DEFAULT_JOBLIB = pathlib.Path(os.getenv("BIOMA_CLASSIFIER_WEIGHTS", str(HERE / "animal_classifier.joblib")))
+TEXT_CACHE_FILE = pathlib.Path(os.getenv("BIOMA_CLIP_TEXT_CACHE", str(HERE / "clip_text_embeds.npz")))
 
 # Paramètres configurables par variables d'environnement
 CONFIDENCE_MIN = float(os.getenv("BIOMA_CONFIDENCE_MIN", "0.40"))
@@ -253,11 +254,20 @@ class BiomaAnimalClassifier:
 
             # Chargement réel d'OpenAI CLIP (openai/clip-vit-base-patch32, identique à TukeCS/animal_id.py)
             try:
+                import time
                 import torch
                 from transformers import CLIPModel, CLIPProcessor
 
+                t0 = time.perf_counter()
                 local_only = os.getenv("BIOMA_CLIP_LOCAL_ONLY", "0").lower() in ("1", "true", "yes")
                 self._device = "cuda" if torch.cuda.is_available() else "cpu"
+                if self._device == "cpu":
+                    cpu_threads = int(os.getenv("BIOMA_TORCH_THREADS", str(min(4, max(1, os.cpu_count() or 2)))))
+                    try:
+                        torch.set_num_threads(cpu_threads)
+                    except Exception:
+                        pass
+
                 self._vision_model = CLIPModel.from_pretrained(
                     ZERO_SHOT_MODEL, local_files_only=local_only
                 ).to(self._device).eval()
@@ -265,8 +275,16 @@ class BiomaAnimalClassifier:
                     ZERO_SHOT_MODEL, local_files_only=local_only
                 )
                 self._build_clip_text_cache()
+                # Préchauffe une passe vision 224x224 pour initialiser les kernels CPU/MKLDNN au démarrage
+                with torch.inference_mode():
+                    dummy = torch.zeros((1, 3, 224, 224), device=self._device, dtype=torch.float32)
+                    self.encode_image_tensor(dummy)
                 self._backend_mode = f"clip-zero-shot ({ZERO_SHOT_MODEL})"
-                print(f"[Bioma Classifier] OpenAI CLIP chargé sur {self._device} ({len(self._clip_labels)} espèces).")
+                elapsed = time.perf_counter() - t0
+                print(
+                    f"[Bioma Classifier] OpenAI CLIP chargé sur {self._device} "
+                    f"({len(self._clip_labels)} espèces) en {elapsed:.2f}s."
+                )
                 return True
             except Exception as exc:
                 print(f"[Bioma Classifier] OpenAI CLIP indisponible ({exc}) -> repli heuristique.")
@@ -298,20 +316,57 @@ class BiomaAnimalClassifier:
         return self.encode_image_tensor(img_in["pixel_values"])
 
     def _build_clip_text_cache(self) -> None:
-        """Pré-calcule et met en cache les embeddings texte CLIP pour toutes les espèces TukeCS + prompts négatifs."""
+        """
+        Charge le cache pré-calculé d'embeddings texte CLIP (clip_text_embeds.npz) si présent et à jour,
+        sinon calcule et met en cache les embeddings texte pour toutes les espèces + prompts négatifs.
+        """
         import torch
 
         # Combine catalogue Bioma + 106 classes cœur TukeCS (dédoublonnées) pour éviter la dilution excessive du softmax
         core_labels = list(dict.fromkeys(list(TAXONOMY_CATALOG.keys()) + list(TUKE_CORE_ANIMALS)))
         self._clip_labels = core_labels
+        neg_list = list(self._NEGATIVE_PROMPTS)
 
-        all_prompts = [animal_prompt(lbl) for lbl in core_labels] + list(self._NEGATIVE_PROMPTS)
+        if TEXT_CACHE_FILE.exists():
+            try:
+                with np.load(TEXT_CACHE_FILE, allow_pickle=False) as cached:
+                    cached_model = str(cached["model_name"].item())
+                    cached_labels = cached["labels"].tolist()
+                    cached_negs = cached["neg_prompts"].tolist()
+                    if (
+                        cached_model == ZERO_SHOT_MODEL
+                        and cached_labels == core_labels
+                        and cached_negs == neg_list
+                    ):
+                        embeds_np = np.asarray(cached["embeddings"], dtype=np.float32)
+                        self._text_embeds_cache = torch.from_numpy(embeds_np).to(self._device)
+                        print(
+                            f"[Bioma Classifier] Cache texte CLIP chargé depuis {TEXT_CACHE_FILE.name} "
+                            f"({embeds_np.shape[0]} prompts)."
+                        )
+                        return
+            except Exception as exc:
+                print(f"[Bioma Classifier] Cache texte CLIP invalide ({exc}) -> recalcul.")
+
+        all_prompts = [animal_prompt(lbl) for lbl in core_labels] + neg_list
         batch_size = 64
         chunks = []
-        with torch.no_grad():
+        with torch.inference_mode():
             for i in range(0, len(all_prompts), batch_size):
                 chunks.append(self.encode_text(all_prompts[i : i + batch_size]))
         self._text_embeds_cache = torch.cat(chunks, dim=0)
+
+        try:
+            np.savez_compressed(
+                TEXT_CACHE_FILE,
+                model_name=np.array(ZERO_SHOT_MODEL),
+                labels=np.array(core_labels),
+                neg_prompts=np.array(neg_list),
+                embeddings=self._text_embeds_cache.detach().cpu().numpy().astype(np.float32),
+            )
+            print(f"[Bioma Classifier] Cache texte CLIP sauvegardé dans {TEXT_CACHE_FILE.name}.")
+        except Exception:
+            pass
 
     def _predict_with_clip(self, image: Image.Image) -> List[Tuple[str, float]]:
         import torch
@@ -319,8 +374,15 @@ class BiomaAnimalClassifier:
         if self._text_embeds_cache is None or not self._clip_labels:
             self._build_clip_text_cache()
 
-        with torch.no_grad():
-            img_feat = self.encode_image(image)
+        # CLIP redimensionne en 224x224 : réduire les photos haute résolution en amont accélère le prétraitement CPU
+        if max(image.size) > 384:
+            clip_img = image.copy()
+            clip_img.thumbnail((384, 384), Image.Resampling.BILINEAR)
+        else:
+            clip_img = image
+
+        with torch.inference_mode():
+            img_feat = self.encode_image(clip_img)
             logit_scale = self._vision_model.logit_scale.exp().clamp(max=100.0)
             logits = (logit_scale * (img_feat @ self._text_embeds_cache.T))[0]
             probs = logits.softmax(dim=-1).cpu().numpy()

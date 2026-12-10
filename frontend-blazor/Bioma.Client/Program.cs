@@ -41,6 +41,7 @@ builder.Services.AddHttpClient<SpeciesScienceEnricher>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaSpeciesScience/1.0 (projet etudiant BUT Informatique)");
 });
 builder.Services.AddHostedService<SpeciesScienceBackgroundService>();
+builder.Services.AddHostedService<PythonAiStartupWakeService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
@@ -78,6 +79,12 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
+
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "healthy",
+    service = "Bioma.Client (Frontend Blazor)"
+}));
 
 app.MapGet("/css/{file}", async (string file, IWebHostEnvironment env) =>
 {
@@ -256,5 +263,32 @@ file static class ShowcaseImageCache
             Cache.Clear();
         }
         Cache[url] = (bytes, contentType);
+    }
+}
+
+file sealed class PythonAiStartupWakeService : BackgroundService
+{
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly string _pythonBaseUrl;
+
+    public PythonAiStartupWakeService(IHttpClientFactory httpFactory, IConfiguration config)
+    {
+        _httpFactory = httpFactory;
+        _pythonBaseUrl = (config["PythonAiService:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/');
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // Réveil unique au démarrage de Blazor (sans boucle infinie -> laisse Azure repasser en veille à 0 crédit)
+        try
+        {
+            using var client = _httpFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(25);
+            using var _ = await client.GetAsync($"{_pythonBaseUrl}/health", stoppingToken);
+        }
+        catch
+        {
+            // Ignoré en local hors-ligne ou pendant un redémarrage
+        }
     }
 }

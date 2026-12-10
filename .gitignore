@@ -19,6 +19,7 @@ data/cloud_backups/
 ## Python & AI
 __pycache__/
 *.py[cod]
+backend-python/app/clip_text_embeds.npz
 *$py.class
 *.so
 .Python

@@ -82,7 +82,10 @@ jobs:
           az containerapp update \
             --name bioma-python \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-python:${{ github.sha }}
+            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-python:${{ github.sha }} \
+            --cpu 1.0 --memory 2.0Gi \
+            --min-replicas 0 --max-replicas 2 \
+            --set-env-vars BIOMA_CLIP_LOCAL_ONLY=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 BIOMA_EAGER_LOAD=1
 
       - name: Deploy bioma-api
         run: |
@@ -90,7 +93,9 @@ jobs:
             --name bioma-api \
             --set-env-vars ConnectionStrings__Postgres=secretref:bioma-postgres BIOMA_SIGNING_KEY=secretref:bioma-signing-key \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-api:${{ github.sha }}
+            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-api:${{ github.sha }} \
+            --cpu 0.5 --memory 1.0Gi \
+            --min-replicas 0 --max-replicas 2
 
       - name: Deploy bioma-blazor
         run: |
@@ -98,4 +103,6 @@ jobs:
             --name bioma-blazor \
             --set-env-vars ConnectionStrings__Postgres=secretref:bioma-postgres BIOMA_SIGNING_KEY=secretref:bioma-signing-key \
             --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
-            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-blazor:${{ github.sha }}
+            --image ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.owner }}/bioma-blazor:${{ github.sha }} \
+            --cpu 0.5 --memory 1.0Gi \
+            --min-replicas 0 --max-replicas 2

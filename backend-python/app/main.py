@@ -9,6 +9,8 @@ BIOMA - Backend Python FastAPI (v3.0) :
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager
+import os
 from typing import List, Optional
 
 import httpx
@@ -27,7 +29,15 @@ from .clip_lab_service import (
 )
 from .taxonomy_catalog import TAXONOMY_CATALOG, deduce_biome_from_coords
 
-app = FastAPI(title="Bioma AI, Vision & Biodiversity API", version="3.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Pré-charge OpenAI CLIP + cache texte au démarrage du conteneur (évite la latence à la 1re photo)
+    if os.getenv("BIOMA_EAGER_LOAD", "1").lower() not in ("0", "false", "no", "off"):
+        await asyncio.to_thread(CLASSIFIER_INSTANCE.try_initialize_models)
+    yield
+
+
+app = FastAPI(title="Bioma AI, Vision & Biodiversity API", version="3.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -131,6 +141,7 @@ async def health():
     return {
         "status": "healthy",
         "service": "Bioma Python AI (TukeCS/animal-classifier + CLIP + DBSCAN)",
+        "model_ready": CLASSIFIER_INSTANCE._vision_model is not None,
         "classifier_backend": CLASSIFIER_INSTANCE.backend_mode,
         "supported_species_count": CLASSIFIER_INSTANCE.supported_species_count,
         "catalog_species_count": len(TAXONOMY_CATALOG),

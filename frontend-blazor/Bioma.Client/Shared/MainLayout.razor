@@ -94,14 +94,13 @@ else
     </header>
 
     <main class="bioma-container">
+        <OnboardingTutorial />
         <div @key="CheatUi.RenderVersion">
             @Body
         </div>
     </main>
 
     <CheatTestPanel />
-
-    <OnboardingTutorial />
 
     <!-- TIROIR MENU MOBILE (PLUS D'OPTIONS) -->
     @if (_mobileMenuOpen)

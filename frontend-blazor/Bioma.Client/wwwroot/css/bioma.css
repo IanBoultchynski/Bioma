@@ -5129,3 +5129,157 @@ html, body {
         gap: 1rem !important;
     }
 }
+
+
+/* ============================================================================
+   TUTORIEL GUIDÉ POUR NOUVEAUX COMPTES (SKIPPABLE + RELANÇABLE DEPUIS PROFIL)
+   ============================================================================ */
+
+.onboarding-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(6, 14, 10, 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.onboarding-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: #102318;
+    border: 1px solid rgba(222, 184, 97, 0.4);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+    padding: 1.5rem 1.6rem 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.onboarding-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.onboarding-step-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--figma-gold);
+}
+
+.onboarding-skip-btn {
+    background: none;
+    border: none;
+    color: var(--figma-text-soft);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    border-radius: 6px;
+}
+
+.onboarding-skip-btn:hover {
+    color: var(--figma-cream);
+    background: rgba(245, 241, 230, 0.06);
+}
+
+.onboarding-progress {
+    display: flex;
+    gap: 5px;
+}
+
+.onboarding-progress-seg {
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(245, 241, 230, 0.12);
+    transition: background 0.2s ease;
+}
+
+.onboarding-progress-seg.done {
+    background: var(--figma-gold);
+}
+
+.onboarding-hero-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.onboarding-icon-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: rgba(222, 184, 97, 0.12);
+    border: 1px solid rgba(222, 184, 97, 0.35);
+    color: var(--figma-gold);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.onboarding-title {
+    font-family: var(--font-serif);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.onboarding-desc {
+    font-size: 0.86rem;
+    color: var(--figma-text-soft);
+    line-height: 1.5;
+    margin: 0;
+}
+
+.onboarding-rules-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.onboarding-rule-card {
+    padding: 0.75rem 0.85rem;
+    border-radius: 10px;
+    background: rgba(11, 24, 17, 0.78);
+    border: 1px solid var(--figma-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.onboarding-rule-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--figma-cream);
+}
+
+.onboarding-rule-text {
+    font-size: 0.73rem;
+    color: var(--figma-text-soft);
+    line-height: 1.38;
+}
+
+.onboarding-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--figma-border);
+    flex-wrap: wrap;
+}

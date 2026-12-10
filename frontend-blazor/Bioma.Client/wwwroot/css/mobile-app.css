@@ -455,3 +455,78 @@
         max-height: 45vh !important;
     }
 }
+
+
+/* ============================================================================
+   ADAPTATION MOBILE DES PACKS 3D TEXTURÉS & DU TUTORIEL GUIDÉ
+   ============================================================================ */
+@media (max-width: 768px) {
+    .booster-shelf {
+        gap: 0.75rem !important;
+        padding: 0.65rem 0.25rem 0.9rem !important;
+        margin-bottom: 0.65rem !important;
+    }
+
+    .booster-3d-pack,
+    .booster-3d-pack.is-compact {
+        flex: 0 0 106px !important;
+        height: 156px !important;
+        padding: 8px 6px !important;
+        transform: rotateY(-3deg) rotateZ(-0.6deg) !important;
+    }
+
+    .booster-3d-pack.is-selected {
+        transform: translateY(-5px) rotateY(0deg) rotateZ(0deg) scale(1.03) !important;
+    }
+
+    .booster-3d-emblem,
+    .booster-3d-pack.is-compact .booster-3d-emblem {
+        width: 36px !important;
+        height: 36px !important;
+    }
+
+    .booster-3d-brand {
+        font-size: 0.82rem !important;
+    }
+
+    .booster-3d-subbrand {
+        font-size: 0.42rem !important;
+    }
+
+    .booster-3d-name {
+        font-size: 0.72rem !important;
+    }
+
+    .booster-3d-count {
+        font-size: 0.52rem !important;
+    }
+
+    .refuge-packs-shelf-wrap {
+        margin-top: 0.85rem !important;
+        margin-bottom: 1rem !important;
+        padding-top: 0.85rem !important;
+    }
+
+    /* Tutoriel guidé en bottom-sheet plein confort sur téléphone */
+    .onboarding-backdrop {
+        align-items: flex-end !important;
+        padding: 0 !important;
+    }
+
+    .onboarding-modal {
+        max-width: 100% !important;
+        width: 100% !important;
+        border-radius: 20px 20px 0 0 !important;
+        padding: 1.15rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+        max-height: 88vh !important;
+    }
+
+    .onboarding-title {
+        font-size: 1.25rem !important;
+    }
+
+    .onboarding-rules-grid {
+        grid-template-columns: 1fr !important;
+        gap: 0.5rem !important;
+    }
+}

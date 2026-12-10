@@ -18,6 +18,9 @@ public class UserSessionState
     public bool IsAuthenticated => CurrentProfile is not null;
 
     public event Action? OnChange;
+    public event Action? OnRequestTutorial;
+
+    public void RequestTutorial() => OnRequestTutorial?.Invoke();
 
     public void SetSession(UserProfileDto profile, string? token = null)
     {

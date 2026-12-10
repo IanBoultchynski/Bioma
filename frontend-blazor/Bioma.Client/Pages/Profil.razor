@@ -509,6 +509,25 @@
                         </a>
                     </div>
 
+                    <!-- Raccourci Tutoriel guidé -->
+                    <div class="profil-setting-row">
+                        <div>
+                            <div style="font-size: 0.83rem; font-weight: 700; color: var(--figma-text);">
+                                Guide &amp; règles du jeu
+                            </div>
+                            <div style="font-size: 0.73rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
+                                Revoir le tutoriel complet (Tirages, Decks, Arène 1v1, Globe 3D, Labo).
+                            </div>
+                        </div>
+                        <button type="button"
+                                class="btn-outline ico-inline"
+                                style="width: auto; padding: 0.42rem 0.8rem; font-size: 0.74rem; white-space: nowrap;"
+                                @onclick="() => Session.RequestTutorial()">
+                            <BiomaIcon Name="book" Size="13" />
+                            <span>Revoir</span>
+                        </button>
+                    </div>
+
                     <!-- Informations compte & sécurité (US-01, US-02) -->
                     <div class="profil-setting-row" style="flex-direction: column; align-items: stretch; gap: 0.5rem;">
                         <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">

@@ -149,15 +149,15 @@
             "Tirages",
             "2. Tirez votre première carte gratuite",
             "/tirage",
-            ".gacha-btn-free-active, .tirage-mobile-dock, .gacha-hero-card",
-            "Choisissez l'un des 6 packs 3D (Échos du vivant, Félins & Prédateurs, Canopée, Savane, Grand Froid, Abysses) puis lancez un tirage gratuit.",
+            ".gacha-hero-card, .tirage-mobile-dock",
+            "Lancez votre premier tirage gratuit dans la zone encadrée pour débloquer votre première espèce !",
             [
                 new("10 gratuits", "+1 toutes les 10 min"),
-                new("Pack ×10", "Rare ou Légendaire garantie")
+                new("6 packs 3D", "Spécialisés par thème")
             ],
             GoalType: TourGoalType.FirstPull,
             RequiresAction: true,
-            Instruction: "Cliquez sur « Tirer 1 carte gratuite » ci-dessous pour débloquer votre première espèce !",
+            Instruction: "Cliquez sur « Tirer 1 carte gratuite » dans la zone encadrée pour continuer.",
             DoneMessage: "Première espèce obtenue ! Direction votre Collection pour composer votre premier deck."
         ),
         new(
@@ -435,7 +435,8 @@
     {
         try
         {
-            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector);
+            bool shouldLock = step.RequiresAction && !IsGoalCompleted(step.GoalType) && !IsFallbackUnlocked(step.GoalType);
+            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector, shouldLock);
         }
         catch { }
     }

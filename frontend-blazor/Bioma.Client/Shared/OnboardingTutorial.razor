@@ -1,9 +1,10 @@
-@implements IDisposable
+@implements IAsyncDisposable
 @using Bioma.Infrastructure.Data
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 @if (_visible)
 {
@@ -11,175 +12,291 @@
     bool isFirst = _currentIndex == 0;
     bool isLast = _currentIndex == Steps.Length - 1;
 
-    <div class="onboarding-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-step-title">
-        <div class="onboarding-modal">
-            <div class="onboarding-top">
-                <span class="onboarding-step-kicker">
-                    Guide Bioma · Étape @(_currentIndex + 1) / @Steps.Length
-                </span>
-                <button type="button" class="onboarding-skip-btn" @onclick="SkipTutorialAsync">
-                    Passer le tutoriel
-                </button>
-            </div>
+    <aside class="tour-coach-panel" role="dialog" aria-modal="false" aria-labelledby="onboarding-step-title">
+        <div class="onboarding-top">
+            <span class="onboarding-step-kicker">
+                Visite Guidée · Étape @(_currentIndex + 1) / @Steps.Length
+            </span>
+            <button type="button" class="onboarding-skip-btn" @onclick="SkipTutorialAsync">
+                Passer le tutoriel
+            </button>
+        </div>
 
-            <div class="onboarding-progress" aria-hidden="true">
-                @for (int i = 0; i < Steps.Length; i++)
+        <div class="onboarding-progress" aria-hidden="true">
+            @for (int i = 0; i < Steps.Length; i++)
+            {
+                <div class="onboarding-progress-seg @(i <= _currentIndex ? "done" : "")"></div>
+            }
+        </div>
+
+        <div class="onboarding-hero-row">
+            <span class="onboarding-icon-badge">
+                <BiomaIcon Name="@step.IconName" Size="22" />
+            </span>
+            <div>
+                <h2 id="onboarding-step-title" class="onboarding-title" style="font-size: 1.2rem;">@step.Title</h2>
+                <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.1rem;">@step.SectionLabel</div>
+            </div>
+        </div>
+
+        <p class="onboarding-desc" style="font-size: 0.81rem;">@step.Description</p>
+
+        @if (step.Rules.Length > 0)
+        {
+            <div class="onboarding-rules-grid">
+                @foreach (var rule in step.Rules)
                 {
-                    <div class="onboarding-progress-seg @(i <= _currentIndex ? "done" : "")"></div>
+                    <div class="onboarding-rule-card">
+                        <div class="onboarding-rule-title">@rule.Heading</div>
+                        <div class="onboarding-rule-text">@rule.Body</div>
+                    </div>
                 }
             </div>
+        }
 
-            <div class="onboarding-hero-row">
-                <span class="onboarding-icon-badge">
-                    <BiomaIcon Name="@step.IconName" Size="24" />
-                </span>
-                <div>
-                    <h2 id="onboarding-step-title" class="onboarding-title">@step.Title</h2>
+        @* DÉFI D'ACTION EN DIRECT (ex: ouvrir un pack sur /tirage) *@
+        @if (step.LivePullChallenge)
+        {
+            <div class="tour-challenge-box">
+                <div class="tour-challenge-kicker">
+                    <BiomaIcon Name="cards" Size="13" />
+                    <span>Essai en direct</span>
                 </div>
-            </div>
-
-            <p class="onboarding-desc">@step.Description</p>
-
-            @if (step.Rules.Length > 0)
-            {
-                <div class="onboarding-rules-grid">
-                    @foreach (var rule in step.Rules)
-                    {
-                        <div class="onboarding-rule-card">
-                            <div class="onboarding-rule-title">@rule.Heading</div>
-                            <div class="onboarding-rule-text">@rule.Body</div>
-                        </div>
-                    }
-                </div>
-            }
-
-            <div class="onboarding-footer">
-                <div style="display: flex; gap: 0.5rem;">
-                    @if (!isFirst)
-                    {
-                        <button type="button" class="btn-outline" style="width: auto; padding: 0.5rem 0.95rem;" @onclick="PrevStep">
-                            <span>Précédent</span>
-                        </button>
-                    }
-                    @if (!string.IsNullOrEmpty(step.TargetRoute) && !isLast)
-                    {
-                        <button type="button" class="btn-outline" style="width: auto; padding: 0.5rem 0.9rem; font-size: 0.78rem;" @onclick="() => VisitStepRoute(step.TargetRoute!)">
-                            <span>Voir cette page</span>
-                        </button>
-                    }
-                </div>
-
-                @if (isLast)
+                @if (_pulledCardDuringTour)
                 {
-                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                        <button type="button" class="btn-outline" style="width: auto; padding: 0.5rem 0.95rem;" @onclick="FinishTutorialAsync">
-                            <span>Terminer</span>
-                        </button>
-                        <button type="button" class="btn-sand" style="width: auto; padding: 0.5rem 1.15rem;" @onclick="FinishAndOpenTirageAsync">
-                            <span>Ouvrir mon premier pack →</span>
-                        </button>
+                    <div class="tour-challenge-done">
+                        <BiomaIcon Name="check" Size="15" />
+                        <span>Bravo ! Vous avez tiré une nouvelle carte en direct.</span>
                     </div>
                 }
                 else
                 {
-                    <button type="button" class="btn-sand" style="width: auto; padding: 0.5rem 1.2rem;" @onclick="NextStep">
-                        <span>Suivant →</span>
-                    </button>
+                    <div style="font-size: 0.76rem; color: var(--figma-cream); line-height: 1.4;">
+                        Cliquez sur un pack 3D encadré puis appuyez sur <strong>Tirer 1 carte gratuite</strong> pour tester l'ouverture rapide (ou passez à l'étape suivante).
+                    </div>
                 }
             </div>
+        }
+
+        @* MINI-TEST INTERACTIF DE COMPRÉHENSION DES RÈGLES *@
+        @if (step.Quiz is not null)
+        {
+            var quiz = step.Quiz;
+            _quizAnswers.TryGetValue(_currentIndex, out int? pickedIdx);
+
+            <div class="tour-challenge-box">
+                <div class="tour-challenge-kicker">
+                    <BiomaIcon Name="swords" Size="13" />
+                    <span>Mini-test des règles</span>
+                </div>
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--figma-cream); line-height: 1.38;">
+                    @quiz.Question
+                </div>
+                <div class="tour-quiz-options">
+                    @for (int optIdx = 0; optIdx < quiz.Options.Length; optIdx++)
+                    {
+                        int localIdx = optIdx;
+                        string btnCss = string.Empty;
+                        if (pickedIdx.HasValue)
+                        {
+                            if (localIdx == quiz.CorrectIndex) btnCss = "correct";
+                            else if (localIdx == pickedIdx.Value) btnCss = "wrong";
+                        }
+
+                        <button type="button"
+                                class="tour-quiz-btn @btnCss"
+                                @onclick="() => AnswerQuiz(_currentIndex, localIdx)">
+                            @quiz.Options[localIdx]
+                        </button>
+                    }
+                </div>
+
+                @if (pickedIdx.HasValue)
+                {
+                    bool isRight = pickedIdx.Value == quiz.CorrectIndex;
+                    <div style="font-size: 0.74rem; line-height: 1.4; color: @(isRight ? "#86EFAC" : "#FDE68A");">
+                        <strong>@(isRight ? "Exact !" : "Presque !")</strong> @quiz.Explanation
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="onboarding-footer">
+            <div style="display: flex; gap: 0.45rem;">
+                @if (!isFirst)
+                {
+                    <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.78rem;" @onclick="PrevStepAsync">
+                        <span>← Précédent</span>
+                    </button>
+                }
+                <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.75rem; font-size: 0.74rem;" @onclick="RehighlightCurrentAsync" title="Recentrer sur l'élément mis en avant">
+                    <span>Montrer</span>
+                </button>
+            </div>
+
+            @if (isLast)
+            {
+                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                    <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.78rem;" @onclick="FinishTutorialAsync">
+                        <span>Terminer</span>
+                    </button>
+                    <button type="button" class="btn-sand" style="width: auto; padding: 0.45rem 1.05rem; font-size: 0.8rem;" @onclick="FinishAndOpenTirageAsync">
+                        <span>Ouvrir un pack →</span>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="btn-sand" style="width: auto; padding: 0.45rem 1.1rem; font-size: 0.8rem;" @onclick="NextStepAsync">
+                    <span>Suivant →</span>
+                </button>
+            }
         </div>
-    </div>
+    </aside>
 }
 
 @code {
     private sealed record TutorialRule(string Heading, string Body);
+    private sealed record TutorialQuiz(string Question, string[] Options, int CorrectIndex, string Explanation);
     private sealed record TutorialStep(
         string IconName,
         string Title,
+        string SectionLabel,
+        string Route,
+        string HighlightSelector,
         string Description,
         TutorialRule[] Rules,
-        string? TargetRoute = null
+        bool LivePullChallenge = false,
+        TutorialQuiz? Quiz = null
     );
 
     private static readonly TutorialStep[] Steps =
     [
         new(
-            "leaf",
-            "Bienvenue dans Bioma",
-            "Bioma est un jeu de collection scientifique : débloquez plus de 1 000 espèces animales réelles au format Polaroïd, enrichies par de vraies données biologiques (poids, habitat, dangerosité et rareté naturelle).",
+            "home",
+            "Bienvenue dans votre Refuge",
+            "Page d'accueil · Vue d'ensemble",
+            "/",
+            ".refuge-packs-shelf-wrap, .refuge-pack-cover",
+            "Voici votre quartier général. Les 6 packs 3D ci-contre vous permettent de cibler des espèces réelles (plus de 1 000 animaux vérifiés iNaturalist / GBIF), et votre Vitrine 3D active s'affiche en direct à droite.",
             [
-                new("Rareté réelle", "Plus un animal est rare dans la nature (iNaturalist / GBIF), plus sa carte est rare : Commune, Peu commune, Rare ou Légendaire."),
-                new("Sauvegarde Cloud", "Votre profil, vos cartes, vos decks et votre classement Elo sont sauvegardés automatiquement.")
-            ],
-            "/"
+                new("Rareté scientifique", "Commune (≥ 100 000 obs.), Peu commune (20k–100k), Rare (3,5k–20k) et Légendaire (< 3 500 obs. dans la nature)."),
+                new("Sauvegarde Cloud", "Toutes vos cartes, évolutions, 8 decks et scores Elo sont synchronisés automatiquement.")
+            ]
         ),
         new(
             "cards",
             "Tirages & 6 Packs Spécialisés",
-            "Ouvrez des packs thématiques en relief pour cibler les espèces qui vous intéressent. L'ouverture rapide est activée par défaut pour enchaîner vos tirages sans attente.",
+            "Page Tirage · Ouverture rapide",
+            "/tirage",
+            ".booster-shelf",
+            "Choisissez l'un des 6 packs thématiques encadrés (Échos du vivant, Félins & Prédateurs, Canopée, Savane & Désert, Sommets & Grand Froid, Abysses & Rivières). Chaque pack filtre réellement les espèces tirées.",
             [
-                new("10 tirages gratuits", "Votre jauge se recharge automatiquement (+1 tirage gratuit toutes les 10 minutes, jusqu'à 10 en stock)."),
-                new("Packs spécialisés", "Échos du vivant, Félins & Prédateurs, Canopée, Savane & Désert, Sommets & Grand Froid, Abysses & Rivières.")
+                new("10 tirages gratuits", "Votre jauge se recharge automatiquement (+1 tirage gratuit toutes les 10 minutes, max 10)."),
+                new("Pack ×10 = Rare garantie", "Un tirage ×10 (900 crédits, -10%) garantit au moins une espèce Rare ou Légendaire.")
             ],
-            "/tirage"
+            LivePullChallenge: true
         ),
         new(
             "book",
             "Collection, 8 Decks & Évolution",
-            "Organisez vos cartes dans jusqu'à 8 decks tactiques et faites-les progresser grâce aux soins quotidiens, aux quiz et aux expéditions.",
+            "Page Collection · Gestion & Soins",
+            "/collection",
+            ".bioma-panel",
+            "Créez jusqu'à 8 decks nommés (8 emplacements par deck) pour préparer différentes stratégies par biome. Prenez soin de vos animaux chaque jour pour les faire monter de niveau.",
             [
-                new("Juvénile → Adulte", "En accumulant de l'XP, une carte évolue au stade Adulte : ses stats de combat augmentent et son cadre Polaroïd s'améliore."),
-                new("Soins quotidiens", "Chaque jour, prenez soin de vos animaux dans votre Collection pour leur offrir un bonus d'XP gratuit.")
+                new("Évolution Juvénile → Adulte", "En gagnant de l'XP (soins, quiz, expéditions, duels), vos cartes évoluent en Adulte : stats augmentées et cadre Polaroïd amélioré."),
+                new("Condition Laboratoire", "Seules les cartes au stade Adulte (disponibles) peuvent être fusionnées en hybride.")
             ],
-            "/collection"
+            Quiz: new TutorialQuiz(
+                "Quelle est l'utilité principale de faire évoluer une carte au stade Adulte ?",
+                [
+                    "Booster ses stats de combat, améliorer son cadre Polaroïd et la rendre éligible au Laboratoire",
+                    "La vendre automatiquement à la banque contre 10 crédits",
+                    "Changer aléatoirement son espèce animale"
+                ],
+                0,
+                "Une carte Adulte devient nettement plus forte en Arène 1v1, gagne une finition Polaroïd supérieure et débloque la fusion hybride au Laboratoire CLIP."
+            )
         ),
         new(
             "swords",
-            "Règles de l'Arène 1v1 Scientifique",
-            "Affrontez d'autres joueurs ou Ranger Darwin (IA) dans des duels tour par tour où la biologie réelle fait la différence.",
+            "Règles détaillées de l'Arène 1v1",
+            "Page Arène · Combat scientifique tour par tour",
+            "/bataille",
+            ".bioma-split-grid, .bioma-panel",
+            "Les duels 1v1 (contre un joueur ou Ranger Darwin IA) opposent jusqu'à 8 cartes en combat PV tour par tour (max 30 tours). Trois vraies données biologiques décident de l'issue :",
             [
-                new("Poids & Charge lourde", "Un animal nettement plus lourd que son adversaire inflige un bonus de dégâts à l'impact."),
-                new("Dangerosité & Critiques", "Plus la dangerosité réelle de l'espèce est élevée, plus ses chances de coup critique augmentent."),
-                new("Affinité de Biome", "Combattre dans le biome naturel de votre animal lui octroie un bonus tactique de terrain."),
-                new("Classement Elo", "Chaque victoire augmente votre score Elo, rapporte des crédits et fait gagner de l'XP à votre deck.")
+                new("1. Poids réel → Charge lourde", "Si votre animal pèse ≥ 1,5× le poids de l'adversaire, ses frappes infligent +12 % de dégâts."),
+                new("2. Dangerosité → Coups critiques", "Plus l'indice de dangerosité (/100) est élevé, plus les chances d'Assaut critique (×1,35 dégâts) grimpent."),
+                new("3. Biome d'arène → Affinité terrain", "Un animal combattant dans son biome naturel reçoit un bonus de puissance ; un biome inadapté réduit son efficacité."),
+                new("4. Classement Elo & Récompenses", "Chaque match ajuste votre Elo (facteur K=32), rapporte des crédits et donne de l'XP aux cartes engagées.")
             ],
-            "/bataille"
+            Quiz: new TutorialQuiz(
+                "En Arène Savane, un Lion d'Afrique (190 kg, Dangerosité 88, Savane) affronte un Renard roux (7,5 kg, Dangerosité 25, Taïga). De quels avantages profite le Lion ?",
+                [
+                    "Uniquement d'un bonus de vitesse",
+                    "Charge lourde (+12 % dégâts), forte chance de critique (×1,35) ET bonus de biome Savane",
+                    "Aucun, les combats sont purement aléatoires"
+                ],
+                1,
+                "Le Lion cumule les 3 mécaniques scientifiques : poids > 1,5× (Charge lourde +12 %), dangerosité 88/100 (critiques fréquents ×1,35) et terrain Savane natif !"
+            )
         ),
         new(
             "globe",
-            "Capture IRL & Expéditions Globe 3D",
-            "Explorez la biodiversité dans le monde réel ou sur le Globe 3D interactif pour enrichir votre collection.",
+            "Expéditions sur le Globe 3D",
+            "Page Expéditions · Hotspots & Saisons",
+            "/expeditions",
+            ".globe-stage",
+            "Faites tourner la planète 3D au doigt ou à la souris. Chaque hotspot lumineux représente une vraie zone de biodiversité ouverte uniquement pendant sa saison naturelle.",
             [
-                new("Instantané (IA Vision)", "Photographiez un animal réel : l'IA l'identifie, lie votre position au biome réel et débloque sa carte (mode hors-ligne inclus)."),
-                new("Expéditions saisonnières", "Envoyez vos cartes sur les hotspots ouverts selon la vraie saison d'apparition pour gagner crédits, XP et nouvelles espèces.")
-            ],
-            "/expeditions"
+                new("Saisons & Biome natif", "Envoyer un animal dans son biome d'origine augmente fortement le taux de réussite et offre une carte native en récompense."),
+                new("Annulation sans risque", "Besoin d'une carte pour combattre ? Vous pouvez annuler une expédition en cours et récupérer votre animal intact.")
+            ]
         ),
         new(
             "dna",
-            "Laboratoire CLIP, Vitrine 3D & Marché",
-            "Poussez votre collection encore plus loin avec des hybrides uniques, votre musée 3D personnel et les échanges entre joueurs.",
+            "Laboratoire CLIP & Hybrides",
+            "Page Laboratoire · Fusion de 2 Adultes",
+            "/laboratoire",
+            ".lab-slots-grid",
+            "Placez 2 cartes Adultes distinctes pour créer une créature hybride unique. Le modèle CLIP évalue leur synergie sémantique et influence les statistiques de l'hybride.",
             [
-                new("Laboratoire CLIP", "Croisez 2 cartes Adultes distinctes pour créer un hybride unique (avec Boost +10% optionnel)."),
-                new("Vitrine 3D & Social", "Aménagez vos biomes 3D, exposez vos meilleures cartes sur socles, échangez avec vos amis ou enchérissez au Marché.")
+                new("Boost Catalyseur (+10%)", "Ajoutez le Boost avant fusion pour garantir +10 % de stats et une finition Holographique."),
+                new("Repos & Sécurité surcharge", "Les 2 parents sont mis au repos après fusion ; en cas de surcharge technique, toutes vos ressources sont remboursées automatiquement.")
             ],
-            "/laboratoire"
+            Quiz: new TutorialQuiz(
+                "Que se passe-t-il si le Laboratoire CLIP subit une surcharge pendant votre fusion ?",
+                [
+                    "Vos crédits, votre énergie et vos 2 cartes parentes sont intégralement remboursés/restaurés",
+                    "Vos 2 cartes parentes sont définitivement perdues",
+                    "Vous recevez un œuf vide"
+                ],
+                0,
+                "La fusion s'exécute dans une transaction atomique avec rollback garanti : en cas d'erreur ou surcharge, rien n'est débité ni consommé."
+            )
         ),
         new(
-            "sparkles",
-            "Vous êtes prêt à explorer !",
-            "Vous pouvez relancer ce guide à tout moment depuis votre page Profil. Commencez dès maintenant en ouvrant votre premier pack gratuit !",
+            "cube",
+            "Vitrine 3D, Capture, Quiz & Marché",
+            "Page Vitrine 3D · Fin de la visite",
+            "/vitrine",
+            ".bioma-page-header, .vitrine-3d-stage",
+            "Aménagez vos biomes 3D Blender, exposez vos plus belles prises sur 5 socles libres et visitez les vitrines de vos amis. Gagnez aussi des crédits au Quiz chronométré (12 s), au Marché aux enchères et en Capture IRL !",
             [
-                new("Conseil de départ", "Ouvrez vos tirages gratuits, composez un deck varié par biome, puis testez-le en Arène ou au Quiz chronométré."),
-                new("Astuce Mobile", "Utilisez le bouton central Tirages en bas d'écran et le menu Plus pour accéder à tous les modules en un geste.")
-            ],
-            "/tirage"
+                new("Vitrine 3D publique", "Définissez votre biome favori comme vitrine active pour l'afficher en direct sur votre Refuge."),
+                new("Relancer le guide", "Vous pourrez revoir cette visite guidée à tout moment depuis votre page Profil.")
+            ]
         )
     ];
 
     private bool _visible;
     private int _currentIndex;
     private Guid? _checkedForPlayerId;
+    private int _cardsCountAtTourStart;
+    private bool _pulledCardDuringTour;
+    private readonly Dictionary<int, int?> _quizAnswers = new();
 
     protected override void OnInitialized()
     {
@@ -203,8 +320,15 @@
             {
                 _visible = false;
                 _checkedForPlayerId = null;
+                await ClearSpotlightAsync();
                 StateHasChanged();
                 return;
+            }
+
+            if (_visible && Session.CurrentProfile.Stats.TotalCardsOwned > _cardsCountAtTourStart)
+            {
+                _pulledCardDuringTour = true;
+                StateHasChanged();
             }
 
             if (_checkedForPlayerId != Session.CurrentProfile.Id)
@@ -216,11 +340,15 @@
 
     private void HandleManualRequest()
     {
-        _ = InvokeAsync(() =>
+        _ = InvokeAsync(async () =>
         {
+            _cardsCountAtTourStart = Session.CurrentProfile?.Stats.TotalCardsOwned ?? 0;
+            _pulledCardDuringTour = false;
+            _quizAnswers.Clear();
             _currentIndex = 0;
             _visible = true;
             StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[0]);
         });
     }
 
@@ -228,13 +356,11 @@
     {
         _checkedForPlayerId = profile.Id;
 
-        // Ne déclenche pas automatiquement sur les comptes démo déjà avancés
         if (BiomaDbSeeder.IsDemoPlayer(profile.Id))
         {
             return;
         }
 
-        // Considéré comme "nouveau compte" : créé récemment (< 24h) ou encore au tout début (<= 5 cartes)
         bool isNewAccount = (DateTimeOffset.UtcNow - profile.CreatedAt) <= TimeSpan.FromHours(24)
                             || profile.Stats.TotalCardsOwned <= 5;
         if (!isNewAccount)
@@ -251,54 +377,93 @@
                 return;
             }
         }
-        catch
-        {
-            // Ignore les erreurs de stockage navigateur et affiche le guide
-        }
+        catch { }
 
+        _cardsCountAtTourStart = profile.Stats.TotalCardsOwned;
+        _pulledCardDuringTour = false;
+        _quizAnswers.Clear();
         _currentIndex = 0;
         _visible = true;
         StateHasChanged();
+        await NavigateAndHighlightAsync(Steps[0]);
     }
 
-    private void NextStep()
+    private async Task NavigateAndHighlightAsync(TutorialStep step)
+    {
+        try
+        {
+            var currentPath = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].Trim('/');
+            if (currentPath == "//") currentPath = "/";
+            if (!string.Equals(currentPath, step.Route, StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo(step.Route);
+                await Task.Delay(320);
+            }
+            else
+            {
+                await Task.Delay(80);
+            }
+            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector);
+        }
+        catch { }
+    }
+
+    private Task RehighlightCurrentAsync() => NavigateAndHighlightAsync(Steps[_currentIndex]);
+
+    private async Task NextStepAsync()
     {
         if (_currentIndex < Steps.Length - 1)
         {
             _currentIndex++;
+            StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[_currentIndex]);
         }
     }
 
-    private void PrevStep()
+    private async Task PrevStepAsync()
     {
         if (_currentIndex > 0)
         {
             _currentIndex--;
+            StateHasChanged();
+            await NavigateAndHighlightAsync(Steps[_currentIndex]);
         }
     }
 
-    private void VisitStepRoute(string route)
+    private void AnswerQuiz(int stepIdx, int optionIdx)
     {
-        Navigation.NavigateTo(route);
+        _quizAnswers[stepIdx] = optionIdx;
     }
 
     private async Task SkipTutorialAsync()
     {
         await MarkCompletedAsync();
+        await ClearSpotlightAsync();
         _visible = false;
     }
 
     private async Task FinishTutorialAsync()
     {
         await MarkCompletedAsync();
+        await ClearSpotlightAsync();
         _visible = false;
     }
 
     private async Task FinishAndOpenTirageAsync()
     {
         await MarkCompletedAsync();
+        await ClearSpotlightAsync();
         _visible = false;
         Navigation.NavigateTo("/tirage");
+    }
+
+    private async Task ClearSpotlightAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("BiomaTour.clear");
+        }
+        catch { }
     }
 
     private async Task MarkCompletedAsync()
@@ -312,9 +477,10 @@
         catch { }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Session.OnChange -= HandleSessionChange;
         Session.OnRequestTutorial -= HandleManualRequest;
+        await ClearSpotlightAsync();
     }
 }

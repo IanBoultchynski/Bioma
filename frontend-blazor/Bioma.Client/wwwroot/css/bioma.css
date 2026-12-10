@@ -5283,3 +5283,115 @@ html, body {
     border-top: 1px solid var(--figma-border);
     flex-wrap: wrap;
 }
+
+
+/* ============================================================================
+   TUTORIEL INTERACTIF GUIDÉ (SPOTLIGHT DOM + PANNEAU COACH + MINI-TESTS)
+   ============================================================================ */
+
+.bioma-tour-spotlight {
+    position: fixed;
+    z-index: 1180;
+    pointer-events: none;
+    border-radius: 14px;
+    border: 2px solid var(--figma-gold);
+    box-shadow:
+        0 0 0 9999px rgba(5, 13, 8, 0.72),
+        0 0 0 4px rgba(222, 184, 97, 0.25);
+    transition: top 0.28s ease, left 0.28s ease, width 0.28s ease, height 0.28s ease, opacity 0.22s ease;
+}
+
+.tour-coach-panel {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 1210;
+    width: min(460px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2.5rem);
+    overflow-y: auto;
+    border-radius: 16px;
+    background: rgba(15, 33, 23, 0.97);
+    border: 1.5px solid rgba(222, 184, 97, 0.52);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+    padding: 1.25rem 1.35rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    backdrop-filter: blur(12px);
+}
+
+.tour-challenge-box {
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(222, 184, 97, 0.08);
+    border: 1px solid rgba(222, 184, 97, 0.34);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.tour-challenge-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--figma-gold);
+}
+
+.tour-quiz-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+
+.tour-quiz-btn {
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--figma-border-strong);
+    background: rgba(10, 22, 15, 0.82);
+    color: var(--figma-cream);
+    font-size: 0.77rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tour-quiz-btn:hover {
+    border-color: var(--figma-gold);
+}
+
+.tour-quiz-btn.correct {
+    border-color: #68C587;
+    background: rgba(46, 158, 91, 0.22);
+    color: #E6FFFA;
+}
+
+.tour-quiz-btn.wrong {
+    border-color: rgba(248, 113, 113, 0.75);
+    background: rgba(220, 38, 38, 0.2);
+    color: #FECACA;
+}
+
+.tour-challenge-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #86EFAC;
+}
+
+@media (max-width: 768px) {
+    .tour-coach-panel {
+        left: 0.5rem;
+        right: 0.5rem;
+        bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+        width: auto;
+        max-height: 54vh;
+        padding: 1rem 1rem 0.95rem;
+        border-radius: 16px;
+    }
+}

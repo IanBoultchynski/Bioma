@@ -1,5 +1,6 @@
 @implements IAsyncDisposable
 @using Bioma.Infrastructure.Data
+@using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
@@ -9,18 +10,23 @@
 @if (_visible)
 {
     var step = Steps[_currentIndex];
-    bool isFirst = _currentIndex == 0;
     bool isLast = _currentIndex == Steps.Length - 1;
     bool goalDone = IsGoalCompleted(step.GoalType);
+    bool canAdvance = !step.RequiresAction || goalDone || IsFallbackUnlocked(step.GoalType);
 
-    <aside class="tour-coach-panel" role="dialog" aria-modal="false" aria-labelledby="onboarding-step-title">
+    <aside class="tour-coach-panel @(_minimized ? "is-minimized" : "")" role="dialog" aria-modal="false" aria-labelledby="onboarding-step-title">
         <div class="onboarding-top">
             <span class="onboarding-step-kicker">
-                Histoire guidée · Chapitre @(_currentIndex + 1) / @Steps.Length
+                Guide · Étape @(_currentIndex + 1) / @Steps.Length — @step.ShortTag
             </span>
-            <button type="button" class="onboarding-skip-btn" @onclick="SkipTutorialAsync">
-                Passer le tutoriel
-            </button>
+            <div style="display: flex; align-items: center; gap: 0.35rem;">
+                <button type="button" class="onboarding-skip-btn" @onclick="() => _minimized = !_minimized" title="@(_minimized ? "Déplier le guide" : "Réduire le guide")">
+                    @(_minimized ? "Déplier" : "Réduire")
+                </button>
+                <button type="button" class="onboarding-skip-btn" @onclick="SkipTutorialAsync">
+                    Passer
+                </button>
+            </div>
         </div>
 
         <div class="onboarding-progress" aria-hidden="true">
@@ -30,216 +36,194 @@
             }
         </div>
 
-        <div class="onboarding-hero-row">
-            <span class="onboarding-icon-badge">
-                <BiomaIcon Name="@step.IconName" Size="22" />
-            </span>
-            <div>
-                <h2 id="onboarding-step-title" class="onboarding-title" style="font-size: 1.18rem;">@step.Title</h2>
-                <div style="font-size: 0.72rem; color: var(--figma-text-soft); margin-top: 0.1rem;">@step.ChapterLabel</div>
-            </div>
-        </div>
-
-        <p class="onboarding-desc" style="font-size: 0.81rem;">@step.StoryText</p>
-
-        @if (step.Rules.Length > 0)
+        @if (_minimized)
         {
-            <div class="onboarding-rules-grid">
-                @foreach (var rule in step.Rules)
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.78rem; color: var(--figma-cream);">
+                <span><strong>@step.Title</strong></span>
+                @if (canAdvance && !isLast)
                 {
-                    <div class="onboarding-rule-card">
-                        <div class="onboarding-rule-title">@rule.Heading</div>
-                        <div class="onboarding-rule-text">@rule.Body</div>
-                    </div>
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 32px; padding: 0.25rem 0.7rem; font-size: 0.74rem;" @onclick="NextStepAsync">
+                        <span>Suivant →</span>
+                    </button>
                 }
             </div>
         }
-
-        @if (!string.IsNullOrWhiteSpace(step.ActionPrompt))
+        else
         {
-            <div class="tour-challenge-box">
-                <div class="tour-challenge-kicker">
-                    <BiomaIcon Name="@(goalDone ? "check" : step.IconName)" Size="13" />
-                    <span>@(goalDone ? "Objectif accompli" : "À vous de jouer")</span>
+            <div style="display: flex; align-items: center; gap: 0.7rem;">
+                <span class="onboarding-icon-badge" style="width: 38px; height: 38px; border-radius: 10px;">
+                    <BiomaIcon Name="@step.IconName" Size="19" />
+                </span>
+                <div style="min-width: 0; flex: 1;">
+                    <h2 id="onboarding-step-title" class="onboarding-title" style="font-size: 1.08rem;">@step.Title</h2>
+                    <p class="onboarding-desc" style="font-size: 0.78rem; margin-top: 0.15rem;">@step.Summary</p>
                 </div>
-                @if (goalDone)
+            </div>
+
+            @if (step.KeyPoints.Length > 0)
+            {
+                <div class="tour-rules-inline">
+                    @foreach (var pt in step.KeyPoints)
+                    {
+                        <span class="tour-rule-tag"><strong>@pt.Label :</strong> @pt.Detail</span>
+                    }
+                </div>
+            }
+
+            <div class="tour-action-pill @(goalDone ? "done" : "")">
+                <BiomaIcon Name="@(goalDone ? "check" : step.IconName)" Size="16" />
+                <span>@(goalDone ? step.DoneMessage : step.Instruction)</span>
+            </div>
+
+            <div class="onboarding-footer" style="padding-top: 0.5rem;">
+                <button type="button" class="btn-outline" style="width: auto; min-height: 36px; padding: 0.32rem 0.75rem; font-size: 0.74rem;" @onclick="RehighlightCurrentAsync">
+                    <span>Montrer l'élément</span>
+                </button>
+
+                @if (isLast)
                 {
-                    <div class="tour-challenge-done">
-                        <BiomaIcon Name="check" Size="15" />
-                        <span>@step.GoalCompletedMessage</span>
-                    </div>
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 38px; padding: 0.35rem 1.05rem; font-size: 0.78rem;" @onclick="FinishTutorialAsync">
+                        <span>Terminer le guide</span>
+                    </button>
+                }
+                else if (canAdvance)
+                {
+                    <button type="button" class="btn-sand" style="width: auto; min-height: 38px; padding: 0.35rem 1.05rem; font-size: 0.78rem;" @onclick="NextStepAsync">
+                        <span>Étape suivante →</span>
+                    </button>
                 }
                 else
                 {
-                    <div style="font-size: 0.76rem; color: var(--figma-cream); line-height: 1.4;">
-                        @step.ActionPrompt
-                    </div>
+                    <span style="font-size: 0.73rem; color: var(--figma-gold); font-weight: 600;">
+                        Faites l'action ci-dessus pour continuer
+                    </span>
                 }
             </div>
         }
-
-        <div class="onboarding-footer">
-            <div style="display: flex; gap: 0.45rem;">
-                @if (!isFirst)
-                {
-                    <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.78rem;" @onclick="PrevStepAsync">
-                        <span>← Précédent</span>
-                    </button>
-                }
-                <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.75rem; font-size: 0.74rem;" @onclick="RehighlightCurrentAsync" title="Recentrer sur l'élément mis en avant">
-                    <span>Montrer</span>
-                </button>
-            </div>
-
-            @if (isLast)
-            {
-                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-                    <button type="button" class="btn-outline" style="width: auto; padding: 0.45rem 0.85rem; font-size: 0.78rem;" @onclick="FinishTutorialAsync">
-                        <span>Terminer</span>
-                    </button>
-                    <button type="button" class="btn-sand" style="width: auto; padding: 0.45rem 1.05rem; font-size: 0.8rem;" @onclick="FinishAndOpenTirageAsync">
-                        <span>Ouvrir un pack →</span>
-                    </button>
-                </div>
-            }
-            else
-            {
-                <button type="button" class="btn-sand" style="width: auto; padding: 0.45rem 1.1rem; font-size: 0.8rem;" @onclick="NextStepAsync">
-                    <span>@(goalDone ? "Continuer →" : "Étape suivante →")</span>
-                </button>
-            }
-        </div>
     </aside>
 }
 
 @code {
-    private enum TourGoalType { None, FirstPull, FirstDeck, FirstBattle }
+    private enum TourGoalType { GoToTirage, FirstPull, FirstDeck, FirstBattle, FreeFinish }
 
-    private sealed record TutorialRule(string Heading, string Body);
+    private sealed record KeyPoint(string Label, string Detail);
     private sealed record TutorialStep(
         string IconName,
+        string ShortTag,
         string Title,
-        string ChapterLabel,
         string Route,
         string HighlightSelector,
-        string StoryText,
-        TutorialRule[] Rules,
-        TourGoalType GoalType = TourGoalType.None,
-        string? ActionPrompt = null,
-        string? GoalCompletedMessage = null
+        string Summary,
+        KeyPoint[] KeyPoints,
+        TourGoalType GoalType,
+        bool RequiresAction,
+        string Instruction,
+        string DoneMessage
     );
 
     private static readonly TutorialStep[] Steps =
     [
         new(
             "home",
-            "1. Votre Refuge de naturaliste",
-            "Début de l'aventure · Accueil",
+            "Refuge",
+            "1. Ouvrons votre premier pack",
             "/",
-            ".refuge-packs-shelf-wrap, .refuge-pack-cover",
-            "Bienvenue dans Bioma ! Ici commence votre collection de plus de 1 000 espèces animales réelles au format Polaroïd. Pour démarrer votre aventure, allons d'abord ouvrir votre premier pack de cartes.",
+            ".refuge-pack-info .btn-sand, .refuge-pack-cover",
+            "Votre Refuge regroupe vos 6 packs thématiques 3D et votre Vitrine 3D. Commençons par aller chercher vos premières espèces !",
             [
-                new("Rareté naturelle", "Plus une espèce est rare dans la vraie nature (iNaturalist / GBIF), plus sa carte est rare : Commune, Peu commune, Rare ou Légendaire."),
-                new("Cloud automatique", "Votre collection, vos 8 decks et votre classement Elo sont sauvegardés automatiquement.")
-            ]
+                new("1 006 espèces", "Vraies données iNaturalist"),
+                new("Rareté réelle", "Commune → Légendaire")
+            ],
+            TourGoalType.GoToTirage,
+            RequiresAction: true,
+            Instruction: "Cliquez sur le bouton « Ouvrir ce pack » (encadré en doré) pour accéder aux Tirages.",
+            DoneMessage: "Parfait ! Vous êtes dans les Tirages."
         ),
         new(
             "cards",
-            "2. Ouvrir votre premier pack",
-            "Chapitre Tirages · Premières espèces",
+            "Tirages",
+            "2. Tirez votre première carte gratuite",
             "/tirage",
-            ".booster-shelf",
-            "Choisissez l'un des 6 packs 3D spécialisés (Échos du vivant, Félins & Prédateurs, Canopée, Savane & Désert, Sommets & Grand Froid, Abysses & Rivières) et tirez votre première espèce !",
+            ".gacha-btn-free-active, .tirage-mobile-dock, .gacha-hero-card",
+            "Choisissez un pack 3D si vous voulez (ex. Félins & Prédateurs ou Échos du vivant) puis lancez un tirage gratuit.",
             [
-                new("10 tirages gratuits", "Votre stock se recharge automatiquement (+1 tirage gratuit toutes les 10 minutes)."),
-                new("Pack ×10 = Rare garantie", "En crédits, le pack ×10 garantit au moins une espèce Rare ou Légendaire.")
+                new("10 gratuits", "+1 toutes les 10 min"),
+                new("Pack ×10", "Rare ou Légendaire garantie")
             ],
-            GoalType: TourGoalType.FirstPull,
-            ActionPrompt: "Cliquez sur un pack 3D encadré puis appuyez sur « Tirer 1 carte gratuite » pour obtenir votre première carte !",
-            GoalCompletedMessage: "Superbe prise ! Maintenant que vous avez vos premières cartes, allons composer votre premier deck."
+            TourGoalType.FirstPull,
+            RequiresAction: true,
+            Instruction: "Cliquez sur « Tirer 1 carte gratuite » pour obtenir votre première espèce !",
+            DoneMessage: "Première espèce obtenue ! Passons à votre Collection pour créer votre deck."
         ),
         new(
             "book",
-            "3. Composer votre premier Deck",
-            "Chapitre Collection · 8 Decks & Évolution",
+            "Collection & Decks",
+            "3. Créez votre premier Deck de combat",
             "/collection",
-            ".bioma-panel",
-            "Maintenant que vos premières espèces sont dans votre inventaire, placez-les dans votre Deck actif (jusqu'à 8 cartes). Vous pouvez aussi leur donner un soin quotidien pour les faire évoluer de Juvénile à Adulte.",
+            ".deck-builder-panel",
+            "Votre deck actif (jusqu'à 8 cartes) sert en Arène. Vous pouvez aussi cliquer sur une carte pour lui donner un soin quotidien (+XP) afin qu'elle évolue en Adulte.",
             [
-                new("8 decks nommables", "Préparez plusieurs équipes adaptées à différents biomes pour vos duels."),
-                new("Évolution en Adulte", "En gagnant de l'XP (soins, combats, quiz, expéditions), vos cartes gagnent des stats et un cadre Polaroïd amélioré.")
+                new("8 Decks", "Personnalisables par biome"),
+                new("Évolution", "Juvénile → Adulte (stats + Labo)")
             ],
-            GoalType: TourGoalType.FirstDeck,
-            ActionPrompt: "Ajoutez au moins une carte à votre Deck actif sur cette page (ou cliquez sur Étape suivante si votre deck est déjà prêt).",
-            GoalCompletedMessage: "Votre deck est prêt ! Partons le tester sur le terrain dans l'Arène 1v1."
+            TourGoalType.FirstDeck,
+            RequiresAction: true,
+            Instruction: "Ajoutez au moins 1 carte à votre Deck actif (ou utilisez le bouton « Remplir automatiquement » dans le panneau encadré).",
+            DoneMessage: "Votre deck est prêt ! Allons l'essayer en Arène 3 Biomes."
         ),
         new(
             "swords",
-            "4. Votre premier duel en Arène 1v1",
-            "Chapitre Arène · Règles scientifiques",
+            "Arène 3 Biomes",
+            "4. Disputez votre premier duel tactique",
             "/bataille",
-            ".bioma-split-grid, .bioma-panel",
-            "Votre deck est prêt pour le combat ! Affrontez Ranger Darwin (IA) ou un autre joueur dans un duel PV tour par tour (jusqu'à 8 cartes, 30 tours max) où la biologie réelle fait la différence :",
+            ".bioma-split-grid .bioma-panel:last-child, .snap-hud-panel",
+            "L'Arène se joue en 5 tours (de 1 à 5 Énergies) sur 3 Biomes simultanés. Posez vos cartes en main sur un biome puis validez votre tour : gagnez au moins 2 Biomes sur 3 !",
             [
-                new("Poids ≥ 1,5× → Charge lourde", "Un animal nettement plus lourd que son adversaire inflige +12 % de dégâts à l'impact."),
-                new("Dangerosité → Critiques", "Plus la dangerosité (/100) est élevée, plus les chances de coup critique (×1,35 dégâts) augmentent."),
-                new("Biome de l'arène", "Combattre dans son biome naturel octroie un bonus de terrain ; un milieu inadapté réduit la puissance."),
-                new("Elo & XP du deck", "Chaque duel ajuste votre Elo (K=32), rapporte des crédits et fait progresser l'XP de vos cartes engagées.")
+                new("5 Tours", "1 à 5 Énergies par tour"),
+                new("3 Biomes", "Gagner 2 Biomes sur 3"),
+                new("Effets & Biome", "Bonus terrain + combos"),
+                new("Elo & XP", "Fait évoluer votre deck")
             ],
-            GoalType: TourGoalType.FirstBattle,
-            ActionPrompt: "Lancez un premier duel d'entraînement contre Ranger Darwin pour voir vos cartes en action !",
-            GoalCompletedMessage: "Premier duel disputé ! Découvrons maintenant comment envoyer vos cartes explorer le monde."
-        ),
-        new(
-            "globe",
-            "5. Partir en Expédition sur le Globe 3D",
-            "Chapitre Expéditions · Hotspots & Saisons",
-            "/expeditions",
-            ".globe-stage",
-            "Entre deux combats, faites tourner le Globe 3D et envoyez vos cartes disponibles sur les hotspots lumineux ouverts pendant la saison actuelle pour ramener crédits, XP et espèces natives.",
-            [
-                new("Saisons & Biome natif", "Envoyer une espèce dans son biome naturel augmente la réussite et offre une carte native en cas de succès."),
-                new("Annulation libre", "Besoin de votre animal pour un duel ? Vous pouvez annuler l'expédition à tout moment sans le perdre.")
-            ]
-        ),
-        new(
-            "dna",
-            "6. Créer un hybride au Laboratoire CLIP",
-            "Chapitre Laboratoire · Fusion d'Adultes",
-            "/laboratoire",
-            ".lab-slots-grid",
-            "Dès que 2 de vos cartes auront atteint le stade Adulte grâce aux soins, combats et expéditions, revenez ici les croiser : le modèle CLIP évalue leur synergie et génère une créature hybride unique.",
-            [
-                new("Boost Catalyseur (+10%)", "Ajoutez le Boost avant la fusion pour garantir +10 % de stats et une finition Holographique."),
-                new("Repos & Sécurité", "Les 2 parents se reposent après la fusion ; en cas de surcharge technique, toutes vos ressources sont remboursées.")
-            ]
+            TourGoalType.FirstBattle,
+            RequiresAction: true,
+            Instruction: "Lancez un duel contre Ranger Darwin (IA) et terminez les 5 tours pour valider cette étape !",
+            DoneMessage: "Premier duel terminé ! Dernière étape : votre Vitrine 3D."
         ),
         new(
             "cube",
-            "7. Exposer vos prises dans la Vitrine 3D",
-            "Chapitre final · Terrarium, Quiz & Marché",
+            "Vitrine 3D & Suite",
+            "5. Exposez vos prises & explorez Bioma",
             "/vitrine",
-            ".bioma-page-header, .vitrine-3d-stage",
-            "Dernière étape : créez votre premier biome 3D Blender et exposez vos plus belles cartes sur vos 5 socles pour les admirer depuis votre Refuge et les partager avec vos amis. N'oubliez pas non plus le Quiz (12 s), la Capture IRL et le Marché aux enchères !",
+            ".bioma-page-header .btn-sand, .vitrine-3d-stage",
+            "Créez un biome 3D Blender pour exposer vos plus belles cartes sur 5 socles. Découvrez aussi les Expéditions Globe 3D (selon les saisons), le Quiz 12 s, la Capture IRL et le Laboratoire CLIP (fusion de 2 Adultes) !",
             [
-                new("Vitrine publique", "Votre biome actif s'affiche en direct sur votre Refuge et peut être visité par vos amis."),
-                new("Revoir ce guide", "Vous pouvez relancer cette visite guidée à tout moment depuis votre page Profil.")
-            ]
+                new("Vitrine 3D", "5 socles par biome"),
+                new("Labo CLIP", "2 Adultes → 1 Hybride"),
+                new("Globe 3D", "Expéditions saisonnières")
+            ],
+            TourGoalType.FreeFinish,
+            RequiresAction: false,
+            Instruction: "Vous maîtrisez les bases de Bioma ! Cliquez sur « Terminer le guide » quand vous êtes prêt.",
+            DoneMessage: "Vous êtes prêt à jouer !"
         )
     ];
 
     private bool _visible;
+    private bool _minimized;
     private int _currentIndex;
     private Guid? _checkedForPlayerId;
     private int _cardsCountAtTourStart;
     private int _matchesCountAtTourStart;
+    private bool _reachedTirage;
     private bool _pulledCardDuringTour;
     private bool _foughtBattleDuringTour;
+    private bool _autoAdvancing;
 
     protected override void OnInitialized()
     {
         Session.OnChange += HandleSessionChange;
         Session.OnRequestTutorial += HandleManualRequest;
+        Navigation.LocationChanged += HandleLocationChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -252,11 +236,52 @@
 
     private bool IsGoalCompleted(TourGoalType goalType) => goalType switch
     {
+        TourGoalType.GoToTirage  => _reachedTirage,
         TourGoalType.FirstPull   => _pulledCardDuringTour,
         TourGoalType.FirstDeck   => (Session.CurrentProfile?.ActiveDeck.Count ?? 0) > 0,
         TourGoalType.FirstBattle => _foughtBattleDuringTour,
-        _                        => false
+        TourGoalType.FreeFinish  => true,
+        _                        => true
     };
+
+    private bool IsFallbackUnlocked(TourGoalType goalType)
+    {
+        var profile = Session.CurrentProfile;
+        if (profile is null) return true;
+
+        return goalType switch
+        {
+            TourGoalType.FirstDeck   => profile.Inventory.Count == 0,
+            TourGoalType.FirstBattle => profile.ActiveDeck.Count == 0,
+            _                        => false
+        };
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!_visible) return;
+        _ = InvokeAsync(async () =>
+        {
+            var path = NormalizePath(e.Location);
+            if (_currentIndex == 0 && path.Equals("/tirage", StringComparison.OrdinalIgnoreCase))
+            {
+                _reachedTirage = true;
+                _currentIndex = 1;
+                _minimized = false;
+                StateHasChanged();
+                await Task.Delay(320);
+                await HighlightOnlyAsync(Steps[1]);
+                return;
+            }
+
+            // Si le joueur revient sur la page attendue, recaler le spotlight
+            if (path.Equals(Steps[_currentIndex].Route, StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(250);
+                await HighlightOnlyAsync(Steps[_currentIndex]);
+            }
+        });
+    }
 
     private void HandleSessionChange()
     {
@@ -274,15 +299,35 @@
             if (_visible)
             {
                 var stats = Session.CurrentProfile.Stats;
-                if (stats.TotalCardsOwned > _cardsCountAtTourStart)
+                bool justCompletedStep = false;
+
+                if (_currentIndex == 1 && !_pulledCardDuringTour && stats.TotalCardsOwned > _cardsCountAtTourStart)
                 {
                     _pulledCardDuringTour = true;
+                    justCompletedStep = true;
                 }
-                if ((stats.TotalVictories + stats.TotalDefeats) > _matchesCountAtTourStart)
+                else if (_currentIndex == 2 && Session.CurrentProfile.ActiveDeck.Count > 0)
+                {
+                    justCompletedStep = true;
+                }
+                else if (_currentIndex == 3 && !_foughtBattleDuringTour && (stats.TotalVictories + stats.TotalDefeats) > _matchesCountAtTourStart)
                 {
                     _foughtBattleDuringTour = true;
+                    justCompletedStep = true;
                 }
+
                 StateHasChanged();
+
+                if (justCompletedStep && !_autoAdvancing && _currentIndex < Steps.Length - 1)
+                {
+                    _autoAdvancing = true;
+                    await Task.Delay(1400);
+                    _autoAdvancing = false;
+                    if (_visible && _currentIndex < Steps.Length - 1)
+                    {
+                        await NextStepAsync();
+                    }
+                }
             }
 
             if (_checkedForPlayerId != Session.CurrentProfile.Id)
@@ -296,13 +341,7 @@
     {
         _ = InvokeAsync(async () =>
         {
-            var stats = Session.CurrentProfile?.Stats;
-            _cardsCountAtTourStart = stats?.TotalCardsOwned ?? 0;
-            _matchesCountAtTourStart = (stats?.TotalVictories ?? 0) + (stats?.TotalDefeats ?? 0);
-            _pulledCardDuringTour = false;
-            _foughtBattleDuringTour = false;
-            _currentIndex = 0;
-            _visible = true;
+            StartTourForProfile(Session.CurrentProfile);
             StateHasChanged();
             await NavigateAndHighlightAsync(Steps[0]);
         });
@@ -335,31 +374,54 @@
         }
         catch { }
 
-        _cardsCountAtTourStart = profile.Stats.TotalCardsOwned;
-        _matchesCountAtTourStart = profile.Stats.TotalVictories + profile.Stats.TotalDefeats;
-        _pulledCardDuringTour = false;
-        _foughtBattleDuringTour = false;
-        _currentIndex = 0;
-        _visible = true;
+        StartTourForProfile(profile);
         StateHasChanged();
         await NavigateAndHighlightAsync(Steps[0]);
+    }
+
+    private void StartTourForProfile(UserProfileDto? profile)
+    {
+        var stats = profile?.Stats;
+        _cardsCountAtTourStart = stats?.TotalCardsOwned ?? 0;
+        _matchesCountAtTourStart = (stats?.TotalVictories ?? 0) + (stats?.TotalDefeats ?? 0);
+        _reachedTirage = false;
+        _pulledCardDuringTour = false;
+        _foughtBattleDuringTour = false;
+        _autoAdvancing = false;
+        _minimized = false;
+        _currentIndex = 0;
+        _visible = true;
+    }
+
+    private string NormalizePath(string uri)
+    {
+        var rel = Navigation.ToBaseRelativePath(uri).Split('?')[0].Trim('/');
+        return string.IsNullOrEmpty(rel) ? "/" : "/" + rel;
     }
 
     private async Task NavigateAndHighlightAsync(TutorialStep step)
     {
         try
         {
-            var currentPath = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].Trim('/');
-            if (currentPath == "//") currentPath = "/";
+            var currentPath = NormalizePath(Navigation.Uri);
             if (!string.Equals(currentPath, step.Route, StringComparison.OrdinalIgnoreCase))
             {
                 Navigation.NavigateTo(step.Route);
-                await Task.Delay(320);
+                await Task.Delay(350);
             }
             else
             {
-                await Task.Delay(80);
+                await Task.Delay(100);
             }
+            await HighlightOnlyAsync(step);
+        }
+        catch { }
+    }
+
+    private async Task HighlightOnlyAsync(TutorialStep step)
+    {
+        try
+        {
             await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector);
         }
         catch { }
@@ -372,16 +434,7 @@
         if (_currentIndex < Steps.Length - 1)
         {
             _currentIndex++;
-            StateHasChanged();
-            await NavigateAndHighlightAsync(Steps[_currentIndex]);
-        }
-    }
-
-    private async Task PrevStepAsync()
-    {
-        if (_currentIndex > 0)
-        {
-            _currentIndex--;
+            _minimized = false;
             StateHasChanged();
             await NavigateAndHighlightAsync(Steps[_currentIndex]);
         }
@@ -399,14 +452,6 @@
         await MarkCompletedAsync();
         await ClearSpotlightAsync();
         _visible = false;
-    }
-
-    private async Task FinishAndOpenTirageAsync()
-    {
-        await MarkCompletedAsync();
-        await ClearSpotlightAsync();
-        _visible = false;
-        Navigation.NavigateTo("/tirage");
     }
 
     private async Task ClearSpotlightAsync()
@@ -433,6 +478,7 @@
     {
         Session.OnChange -= HandleSessionChange;
         Session.OnRequestTutorial -= HandleManualRequest;
+        Navigation.LocationChanged -= HandleLocationChanged;
         await ClearSpotlightAsync();
     }
 }

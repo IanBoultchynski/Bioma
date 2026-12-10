@@ -154,13 +154,26 @@ public class QuizService : IQuizService
                 return null;
             }
 
-            var previousQuestions = status.RecentAttempts.Where(a => a.AnsweredAt.UtcDateTime.Date == _clock.GetUtcNow().UtcDateTime.Date)
-                .Select(a => a.QuestionText).ToList();
-            var remaining = catalogue.Where(c => !previousQuestions.Any(q => q.Contains(c.ScientificName) || q.Contains(c.CommonName))).ToList();
+            var previousQuestions = status.RecentAttempts
+                .Where(a => a.AnsweredAt.UtcDateTime.Date == _clock.GetUtcNow().UtcDateTime.Date)
+                .Select(a => a.QuestionText)
+                .ToList();
+            var remaining = catalogue.Where(c => !previousQuestions.Any(q =>
+            {
+                if (q.Contains(c.ScientificName, StringComparison.OrdinalIgnoreCase)
+                    || q.Contains(c.CommonName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                var meta = ScientificSpeciesCatalog.Find(c.ScientificName);
+                return !string.IsNullOrWhiteSpace(meta?.BiologicalDescription)
+                       && q.Contains(meta.BiologicalDescription, StringComparison.OrdinalIgnoreCase);
+            })).ToList();
             var candidates = remaining.Count > 0 ? remaining : catalogue;
             var target = candidates[_rng.Next(candidates.Count)];
 
-            var (category, questionEntity, choices) = BuildRandomQuestionFromCatalogue(target, catalogue);
+            var (category, questionEntity, choices) = BuildRandomQuestionFromCatalogue(target, catalogue, previousQuestions);
 
             var sessionToken = Guid.NewGuid();
             var view = new QuizQuestionViewDto(
@@ -331,12 +344,9 @@ public class QuizService : IQuizService
 
     private (string Category, BiologyQuizQuestion QuestionEntity, List<string> Choices) BuildRandomQuestionFromCatalogue(
         SpeciesCard target,
-        List<SpeciesCard> catalogue)
+        List<SpeciesCard> catalogue,
+        IReadOnlyList<string> previousQuestions)
     {
-        long targetOccurrences = target.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(target.ScientificName, target.Rarity);
-        string rarityLabel = GachaService.RarityLabel(target.Rarity);
-        double dropRate = GachaService.DropRateForRarity(target.Rarity);
-
         var (rewardCurrency, rewardXp) = target.Rarity switch
         {
             CardRarity.Legendaire => (150, 80),
@@ -345,50 +355,79 @@ public class QuizService : IQuizService
             _                     => (60, 30)
         };
 
-        var distractors = catalogue
-            .Where(c => !c.ScientificName.Equals(target.ScientificName, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(_ => _rng.Next())
-            .Take(3)
+        var curatedPool = AnimalQuizBank.GetCuratedPrompts(target.ScientificName)
+            .Where(p => !previousQuestions.Contains(p.QuestionText, StringComparer.OrdinalIgnoreCase))
             .ToList();
 
-        // Choisit aléatoirement le type de question parmi 3 variantes basées sur les cartes du catalogue
-        int mode = _rng.Next(3);
-        if (mode == 1 && distractors.Select(c => c.CommonName).Append(target.CommonName).Distinct(StringComparer.OrdinalIgnoreCase).Count() < 4)
-            mode = 0;
+        var dynamicPool = AnimalQuizBank.BuildDynamicAnimalPrompts(target, catalogue)
+            .Where(p => !previousQuestions.Contains(p.QuestionText, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        // Privilégie les questions de biologie/éthologie propres à l'animal (~65% quand disponibles)
+        // tout en alternant avec habitat, famille zoologique, gabarit réel, identification et taxonomie.
+        AnimalQuizPrompt? selectedPrompt = null;
+        if (curatedPool.Count > 0 && (dynamicPool.Count == 0 || _rng.NextDouble() < 0.65))
+        {
+            selectedPrompt = curatedPool[_rng.Next(curatedPool.Count)];
+        }
+        else if (dynamicPool.Count > 0)
+        {
+            selectedPrompt = dynamicPool[_rng.Next(dynamicPool.Count)];
+        }
+        else if (curatedPool.Count > 0)
+        {
+            selectedPrompt = curatedPool[_rng.Next(curatedPool.Count)];
+        }
 
         string category;
         string questionText;
         string correctText;
+        string explanation;
         List<string> options;
 
-        if (mode == 0)
+        if (selectedPrompt is not null)
         {
-            category = "Taxonomie & Nom Scientifique";
-            questionText = $"Quel est le nom scientifique exact de l'espèce « {target.CommonName} » présente dans le catalogue Bioma ?";
-            correctText = target.ScientificName;
+            category = selectedPrompt.Category;
+            questionText = selectedPrompt.QuestionText;
+            correctText = selectedPrompt.CorrectAnswer;
+            explanation = selectedPrompt.ScientificExplanation;
             options = new List<string> { correctText };
-            options.AddRange(distractors.Select(d => d.ScientificName));
-            if (options.Count < 4)
-                options = options.Concat(["Vulpes vulpes", "Lutra lutra", "Anas platyrhynchos", "Panthera leo"])
-                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList();
-        }
-        else if (mode == 1)
-        {
-            category = "Identification Visuelle du Catalogue";
-            questionText = $"Quelle espèce du catalogue Bioma correspond à cette photographie et au taxon « {target.ScientificName} » ?";
-            correctText = target.CommonName;
-            options = new List<string> { correctText };
-            options.AddRange(distractors.Select(d => d.CommonName));
+            options.AddRange(selectedPrompt.Distractors
+                .Where(d => !d.Equals(correctText, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(_ => _rng.Next())
+                .Take(3));
         }
         else
         {
-            category = "Biologie & Rareté dans la Nature";
-            questionText = $"Avec environ {targetOccurrences:N0} observations ({target.ObservationSource ?? "Estimation"}), quel est le niveau de rareté de « {target.CommonName} » ({target.ScientificName}) dans Bioma ?";
-            correctText = rarityLabel;
-            options = new List<string> { "Commune", "Peu commune", "Rare", "Légendaire" };
+            // Repli sûr si le catalogue contient très peu d'espèces
+            var meta = ScientificSpeciesCatalog.Find(target.ScientificName);
+            string bioHint = !string.IsNullOrWhiteSpace(target.BiologicalDescription)
+                ? target.BiologicalDescription
+                : (meta?.BiologicalDescription ?? $"Habitat : {Showcase3DService.GetBiomeLabel(target.Biome)}.");
+
+            category = "Taxonomie Animale";
+            questionText = $"Quel est le nom scientifique exact de l'animal « {target.CommonName} » ?";
+            correctText = target.ScientificName;
+            explanation = $"{target.CommonName} ({target.ScientificName}) appartient à la famille des {target.Family} et vit dans le biome {Showcase3DService.GetBiomeLabel(target.Biome)}. {bioHint}";
+            options = new List<string> { correctText };
+            options.AddRange(catalogue
+                .Where(c => !c.ScientificName.Equals(correctText, StringComparison.OrdinalIgnoreCase))
+                .Select(c => c.ScientificName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(_ => _rng.Next())
+                .Take(3));
         }
 
-        // Mélange aléatoire des 4 choix (sauf pour l'ordre des raretés où l'on peut aussi mélanger ou garder les 4 choix distincts)
+        if (options.Count < 4)
+        {
+            options = options
+                .Concat(["Vulpes vulpes", "Lutra lutra", "Anas platyrhynchos", "Panthera leo"])
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(4)
+                .ToList();
+        }
+
         var shuffled = options
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(_ => _rng.Next())
@@ -400,10 +439,6 @@ public class QuizService : IQuizService
             shuffled[0] = correctText;
             correctIndex = 0;
         }
-
-        string explanation = $"{target.CommonName} ({target.ScientificName}) appartient au groupe {target.Family}. " +
-                             $"Dans la nature, cette espèce compte environ {targetOccurrences:N0} observations ({target.ObservationSource ?? "Estimation"}), " +
-                             $"ce qui la classe au rang « {rarityLabel} » ({dropRate} % au tirage) avec ATK {target.BaseAttack} / DEF {target.BaseDefense} / SPD {target.BaseSpeed}.";
 
         var questionEntity = new BiologyQuizQuestion
         {

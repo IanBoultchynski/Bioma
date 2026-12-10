@@ -5301,9 +5301,9 @@ body.bioma-tour-active .mobile-more-backdrop {
 .bioma-tour-shield {
     position: fixed;
     z-index: 1185;
-    background: rgba(5, 13, 8, 0.58);
+    background: rgba(4, 11, 7, 0.64);
     pointer-events: auto;
-    cursor: not-allowed;
+    cursor: default;
 }
 
 .bioma-tour-spotlight {

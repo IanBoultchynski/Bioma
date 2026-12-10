@@ -173,7 +173,7 @@
             ],
             GoalType: TourGoalType.FirstDeck,
             RequiresAction: true,
-            Instruction: "Ajoutez au moins 1 carte à votre Deck actif (ou cliquez sur « Remplir automatiquement »).",
+            Instruction: "Cliquez sur « Remplir automatiquement » dans le panneau encadré pour créer votre premier deck !",
             DoneMessage: "Deck prêt ! Découvrons maintenant les règles de l'Arène et des autres modes."
         ),
         new(
@@ -453,8 +453,7 @@
     {
         try
         {
-            bool shouldLock = step.RequiresAction && !IsGoalCompleted(step.GoalType) && !IsFallbackUnlocked(step.GoalType);
-            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector, shouldLock);
+            await JS.InvokeAsync<bool>("BiomaTour.highlight", step.HighlightSelector, true);
         }
         catch { }
     }

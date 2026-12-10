@@ -27,49 +27,83 @@ public static class BiomaDbSeeder
 
     private static readonly string[] TargetSpeciesScientificNames =
     [
-        // Mammifères iconiques & menacés
+        // Grands félins & carnivores terrestres
         "Vulpes vulpes",
+        "Vulpes zerda",
+        "Vulpes lagopus",
         "Panthera leo",
         "Panthera tigris",
         "Panthera uncia",
         "Panthera onca",
         "Panthera pardus",
+        "Neofelis nebulosa",
         "Acinonyx jubatus",
+        "Puma concolor",
+        "Leopardus pardalis",
+        "Caracal caracal",
+        "Leptailurus serval",
         "Lynx lynx",
         "Lynx pardinus",
         "Canis lupus",
         "Lycaon pictus",
+        "Chrysocyon brachyurus",
+        "Crocuta crocuta",
         "Ursus arctos",
         "Ursus maritimus",
+        "Ursus americanus",
+        "Tremarctos ornatus",
         "Ailuropoda melanoleuca",
         "Ailurus fulgens",
         "Gulo gulo",
+        "Mellivora capensis",
+        "Suricata suricatta",
+        "Procyon lotor",
+        "Meles meles",
+        "Lutra lutra",
+        // Primates & grands mammifères terrestres
         "Pongo abelii",
         "Gorilla beringei",
+        "Pan troglodytes",
+        "Lemur catta",
+        "Mandrillus sphinx",
         "Loxodonta africana",
         "Elephas maximus",
         "Diceros bicornis",
+        "Ceratotherium simum",
         "Giraffa camelopardalis",
+        "Okapia johnstoni",
+        "Equus quagga",
         "Hippopotamus amphibius",
-        "Orcinus orca",
-        "Megaptera novaeangliae",
-        "Tursiops truncatus",
-        "Sciurus vulgaris",
-        "Erinaceus europaeus",
+        "Bison bison",
+        "Alces alces",
+        "Rangifer tarandus",
         "Capreolus capreolus",
         "Cervus elaphus",
-        "Meles meles",
-        "Castor fiber",
-        "Lutra lutra",
         "Rupicapra rupicapra",
         "Capra ibex",
+        "Camelus dromedarius",
+        "Lama glama",
+        "Vicugna vicugna",
+        "Hydrochoerus hydrochaeris",
+        "Myrmecophaga tridactyla",
+        "Bradypus tridactylus",
+        "Castor fiber",
+        "Sciurus vulgaris",
+        "Erinaceus europaeus",
+        // Marsupiaux & monotrèmes
+        "Osphranter rufus",
         "Phascolarctos cinereus",
+        "Vombatus ursinus",
+        "Sarcophilus harrisii",
         "Ornithorhynchus anatinus",
-        // Oiseaux iconiques
+        // Oiseaux terrestres & rapaces
         "Haliaeetus leucocephalus",
         "Aquila chrysaetos",
+        "Harpia harpyja",
+        "Sagittarius serpentarius",
         "Bubo bubo",
         "Bubo scandiacus",
+        "Tyto alba",
         "Falco peregrinus",
         "Alcedo atthis",
         "Erithacus rubecula",
@@ -78,41 +112,66 @@ public static class BiomaDbSeeder
         "Phoenicopterus roseus",
         "Ara macao",
         "Ramphastos toco",
-        // Reptiles, Amphibiens & Faune marine
+        "Pavo cristatus",
+        "Struthio camelus",
+        // Reptiles & Amphibiens terrestres
         "Salamandra salamandra",
         "Dendrobates tinctorius",
-        "Chelonia mydas",
+        "Ambystoma mexicanum",
+        "Agalychnis callidryas",
         "Crocodylus niloticus",
         "Varanus komodoensis",
         "Chamaeleo calyptratus",
+        "Iguana iguana",
+        "Testudo hermanni",
+        "Chelonoidis niger",
+        // Faune marine sélectionnée (sans répétition) & insectes emblématiques
+        "Orcinus orca",
+        "Megaptera novaeangliae",
+        "Tursiops truncatus",
+        "Chelonia mydas",
         "Carcharodon carcharias",
         "Rhincodon typus",
-        "Manta birostris",
+        "Mobula birostris",
         "Octopus vulgaris",
         "Danaus plexippus"
     ];
 
     /// <summary>
-    /// Requêtes batch sur l'API publique iNaturalist (/v1/taxa) couvrant toutes les grandes classes animales
-    /// (mammifères, oiseaux, reptiles, amphibiens, poissons, requins/raies, mollusques, insectes, arachnides)
-    /// y compris les espèces menacées afin d'alimenter le catalogue avec 500+ espèces vérifiées,
-    /// dotées de vraies photos taxonomiques, de noms français et d'un équilibre de rareté réel.
+    /// Requêtes batch sur l'API publique iNaturalist (/v1/taxa) fortement orientées vers la faune terrestre
+    /// (mammifères, félins, canidés, primates, ongulés, marsupiaux, oiseaux, rapaces, perroquets, reptiles, amphibiens)
+    /// avec un quota maîtrisé et dédupliqué par genre pour les poissons/requins afin d'éviter toute répétition.
     /// </summary>
-    private static readonly (string Label, int TaxonId, int PerPage, bool ThreatenedOnly)[] InaturalistBatchQueries =
+    private static readonly (string Label, int TaxonId, int PerPage, bool ThreatenedOnly, int MaxPerGenus, int MaxItems)[] InaturalistBatchQueries =
     [
-        ("Mammalia-populaires",     40151, 100, false),
-        ("Mammalia-menacees",       40151,  80, true),
-        ("Aves-populaires",             3, 100, false),
-        ("Aves-menacees",               3,  80, true),
-        ("Reptilia-populaires",     26036,  80, false),
-        ("Reptilia-menacees",       26036,  50, true),
-        ("Amphibia-populaires",     20978,  60, false),
-        ("Amphibia-menacees",       20978,  40, true),
-        ("Actinopterygii-marins",   47178,  60, false),
-        ("Chondrichthyes-requins",  47273,  40, false),
-        ("Mollusca-marins",         47115,  40, false),
-        ("Insecta-iconiques",       47158,  80, false),
-        ("Arachnida-iconiques",     47119,  35, false)
+        // Mammifères terrestres (priorité maximale)
+        ("Mammalia-populaires",     40151, 100, false, 2, 100),
+        ("Mammalia-menacees",       40151, 100, true,  2, 100),
+        ("Mammalia-felides",        41944,  40, false, 3,  40),
+        ("Mammalia-canides",        42043,  35, false, 3,  35),
+        ("Mammalia-primates",       43367,  70, false, 2,  65),
+        ("Mammalia-ongules",       152870,  90, false, 2,  80),
+        ("Mammalia-carnivores",     41573,  90, false, 2,  80),
+        ("Mammalia-marsupiaux",     42591,  45, false, 2,  40),
+        // Oiseaux terrestres & rapaces
+        ("Aves-populaires",             3, 100, false, 2,  95),
+        ("Aves-menacees",               3,  80, true,  2,  75),
+        ("Aves-rapaces",            71261,  45, false, 2,  40),
+        ("Aves-chouettes",          19350,  35, false, 2,  30),
+        ("Aves-perroquets",         18874,  45, false, 2,  40),
+        // Reptiles & Amphibiens terrestres
+        ("Reptilia-populaires",     26036,  80, false, 2,  75),
+        ("Reptilia-menacees",       26036,  60, true,  2,  55),
+        ("Reptilia-tortues",        39532,  35, false, 2,  30),
+        ("Amphibia-populaires",     20978,  70, false, 2,  65),
+        ("Amphibia-menacees",       20978,  50, true,  2,  45),
+        // Insectes & Arachnides terrestres
+        ("Insecta-iconiques",       47158,  50, false, 1,  45),
+        ("Arachnida-iconiques",     47119,  25, false, 1,  20),
+        // Faune aquatique sélectionnée (1 seule espèce par genre + quota strict pour éviter les doublons visuels)
+        ("Actinopterygii-selection", 47178, 40, false, 1,  15),
+        ("Chondrichthyes-selection", 47273, 30, false, 1,  10),
+        ("Mollusca-selection",       47115, 25, false, 1,  12)
     ];
 
     public static async Task SeedAsync(BiomaDbContext db, bool demo = false, bool syncCatalogue = true)
@@ -564,8 +623,15 @@ public static class BiomaDbSeeder
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
         var syncedSciNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var genusCountsByClass = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Chargement massif par lots taxonomiques iNaturalist (jusqu'à ~600-750 espèces vérifiées)
+        // 1. Nettoyage sûr des poissons/requins répétitifs non possédés lors d'une resynchronisation complète
+        if (forceFullSync)
+        {
+            await PruneExcessFishCardsAsync(db, existingCards, cardsBySciName, ct);
+        }
+
+        // 2. Chargement massif par lots taxonomiques iNaturalist (priorité faune terrestre + déduplication par genre)
         foreach (var batch in InaturalistBatchQueries)
         {
             if (ct.IsCancellationRequested) break;
@@ -584,12 +650,29 @@ public static class BiomaDbSeeder
                     continue;
 
                 string batchClassHint = batch.Label.Split('-')[0];
+                int addedInBatch = 0;
                 foreach (var taxon in results.EnumerateArray())
                 {
+                    if (addedInBatch >= batch.MaxItems) break;
+
+                    string? candidateSci = taxon.TryGetProperty("name", out var cnProp) ? cnProp.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(candidateSci) || !candidateSci.Contains(' ')) continue;
+
+                    string genusKey = $"{batchClassHint}:{candidateSci.Split(' ')[0]}";
+                    genusCountsByClass.TryGetValue(genusKey, out int currentGenusCount);
+                    if (currentGenusCount >= batch.MaxPerGenus && !syncedSciNames.Contains(candidateSci))
+                    {
+                        continue;
+                    }
+
                     var sci = UpsertTaxonFromJson(db, taxon, cardsBySciName, existingCards, requireFrenchCommonName: true, taxonClassHint: batchClassHint);
                     if (sci is not null)
                     {
-                        syncedSciNames.Add(sci);
+                        if (syncedSciNames.Add(sci))
+                        {
+                            genusCountsByClass[genusKey] = currentGenusCount + 1;
+                            addedInBatch++;
+                        }
                     }
                 }
             }
@@ -641,6 +724,84 @@ public static class BiomaDbSeeder
 
         await db.SaveChangesAsync(ct);
         return existingCards.Count;
+    }
+
+    /// <summary>
+    /// Supprime en toute sécurité les poissons/requins répétitifs (même genre ou au-delà du quota équilibré)
+    /// qui ne sont possédés par aucun joueur et ne sont référencés par aucune expédition, afin de mettre en avant la faune terrestre.
+    /// </summary>
+    private static async Task PruneExcessFishCardsAsync(
+        BiomaDbContext db,
+        List<SpeciesCard> existingCards,
+        Dictionary<string, List<SpeciesCard>> cardsBySciName,
+        CancellationToken ct)
+    {
+        var protectedSpeciesIds = new HashSet<Guid>(
+            await db.PlayerCards.Select(pc => pc.SpeciesCardId).Distinct().ToListAsync(ct));
+
+        var discoveredIds = await db.Expeditions
+            .Where(e => e.DiscoveredSpeciesCardId.HasValue)
+            .Select(e => e.DiscoveredSpeciesCardId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        foreach (var id in discoveredIds) protectedSpeciesIds.Add(id);
+
+        var targetSet = new HashSet<string>(TargetSpeciesScientificNames, StringComparer.OrdinalIgnoreCase);
+
+        var fishCards = existingCards
+            .Where(c => !c.IsHybrid &&
+                        (c.Family.Equals("Actinopterygii", StringComparison.OrdinalIgnoreCase) ||
+                         c.Family.Equals("Chondrichthyes", StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(c => targetSet.Contains(c.ScientificName))
+            .ThenByDescending(c => protectedSpeciesIds.Contains(c.Id))
+            .ThenByDescending(c => c.ObservationCount ?? 0)
+            .ToList();
+
+        var keptGenera = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int keptFish = 0;
+        int keptSharks = 0;
+        var toRemove = new List<SpeciesCard>();
+
+        foreach (var card in fishCards)
+        {
+            if (protectedSpeciesIds.Contains(card.Id) || targetSet.Contains(card.ScientificName))
+            {
+                var g = card.ScientificName.Split(' ')[0];
+                keptGenera.Add(g);
+                if (card.Family.Equals("Chondrichthyes", StringComparison.OrdinalIgnoreCase)) keptSharks++;
+                else keptFish++;
+                continue;
+            }
+
+            string genus = card.ScientificName.Split(' ')[0];
+            bool isShark = card.Family.Equals("Chondrichthyes", StringComparison.OrdinalIgnoreCase);
+            bool overQuota = isShark ? keptSharks >= 10 : keptFish >= 15;
+
+            if (overQuota || keptGenera.Contains(genus))
+            {
+                toRemove.Add(card);
+            }
+            else
+            {
+                keptGenera.Add(genus);
+                if (isShark) keptSharks++;
+                else keptFish++;
+            }
+        }
+
+        if (toRemove.Count == 0) return;
+
+        db.Cards.RemoveRange(toRemove);
+        foreach (var rem in toRemove)
+        {
+            existingCards.Remove(rem);
+            if (cardsBySciName.TryGetValue(rem.ScientificName, out var list))
+            {
+                list.Remove(rem);
+                if (list.Count == 0) cardsBySciName.Remove(rem.ScientificName);
+            }
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private static string? UpsertTaxonFromJson(

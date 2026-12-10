@@ -19,17 +19,38 @@ public interface IPythonAiClient
 }
 
 /// <summary>
+/// Service d'envoi d'e-mails transactionnels (ex. réinitialisation de mot de passe).
+/// </summary>
+public interface IEmailSender
+{
+    bool IsConfigured { get; }
+    Task<bool> SendPasswordResetEmailAsync(
+        string toEmail,
+        string username,
+        string verificationCode,
+        string resetUrl,
+        int expiresInMinutes,
+        CancellationToken ct = default);
+}
+
+/// <summary>
 /// Épique 1 : Utilisateurs &amp; Profil (US-01 à US-06) + Progression (US-32 à US-36) + Paramètres (US-66).
 /// </summary>
 public interface IUserProfileService
 {
     Task<AuthResponseDto> RegisterAsync(RegisterUserRequestDto request, CancellationToken ct = default);
     Task<AuthResponseDto> LoginAsync(LoginRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> RequestPasswordResetAsync(ForgotPasswordRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> VerifyPasswordResetAsync(VerifyPasswordResetRequestDto request, CancellationToken ct = default);
+    Task<PasswordResetActionResultDto> ResetPasswordAsync(ResetPasswordRequestDto request, CancellationToken ct = default);
     Task<List<UserProfileSummaryDto>> GetAllProfilesAsync(CancellationToken ct = default);
     Task<UserProfileDto?> GetProfileWithInventoryAsync(Guid playerId, CancellationToken ct = default);
     Task<PlayerGlobalStatsDto?> GetGlobalStatsAsync(Guid playerId, CancellationToken ct = default);
     Task<UserProfileDto?> UpdateAvatarAsync(Guid playerId, string newAvatarUrl, CancellationToken ct = default);
     Task<UserProfileDto?> ToggleCardInActiveDeckAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
+    Task<UserProfileDto?> SetActiveDeckAsync(Guid playerId, IReadOnlyList<Guid> playerCardIds, CancellationToken ct = default);
+    Task<PlayerDecksStateDto> GetPlayerDecksAsync(Guid playerId, CancellationToken ct = default);
+    Task<(PlayerDecksStateDto Decks, UserProfileDto? Profile)> SavePlayerDecksAsync(Guid playerId, int activeDeckIndex, List<PlayerDeckSlotDto> decks, CancellationToken ct = default);
     Task<UserProfileDto?> UpdatePushNotificationsAsync(Guid playerId, bool enabled, CancellationToken ct = default);
     Task<CardCareResultDto> GiveDailyCareAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
     Task<CardCareResultDto> WakeUpRestedCardAsync(Guid playerId, Guid playerCardId, CancellationToken ct = default);
@@ -99,6 +120,23 @@ public interface ILaboratoryService
 /// </summary>
 public interface IAuctionMarketService
 {
+    /// <summary>US-47 &amp; US-49 : annonces ouvertes, mes ventes, mes enchères et historique, avec prix et date de fin (clôture les ventes terminées au passage).</summary>
+    Task<AuctionMarketDto> GetMarketAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-48 : cartes que le joueur peut mettre en vente (doublons et hybrides disponibles).</summary>
+    Task<List<AuctionCardDto>> GetSellableCardsAsync(Guid playerId, CancellationToken ct = default);
+
+    /// <summary>US-48 : mettre une carte aux enchères avec un prix de départ et une durée.</summary>
+    Task<AuctionActionResultDto> CreateListingAsync(Guid playerId, Guid playerCardId, int startingPrice, int durationMinutes, CancellationToken ct = default);
+
+    /// <summary>US-48 : annuler sa vente tant que personne n'a enchéri.</summary>
+    Task<AuctionActionResultDto> CancelListingAsync(Guid playerId, Guid listingId, CancellationToken ct = default);
+
+    /// <summary>US-50 &amp; US-51 : surenchérir (crédits mis de côté) et rembourser immédiatement le précédent meilleur enchérisseur.</summary>
+    Task<AuctionActionResultDto> PlaceBidAsync(Guid playerId, Guid listingId, int amount, CancellationToken ct = default);
+
+    /// <summary>Clôture les ventes terminées : carte au gagnant et crédits au vendeur, ou retour de la carte au vendeur.</summary>
+    Task<int> SettleExpiredAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -120,13 +158,18 @@ public interface ISocialTradeService
 }
 
 /// <summary>
-/// Épique 10 : Batailles 1v1 Scientifiques (US-55 à US-60).
+/// Épique 10 : Batailles 1v1 Scientifiques PV tour par tour, présence en ligne, IA d'entraînement &amp; Classement Elo (US-55 à US-60).
 /// </summary>
 public interface IBattleService
 {
-    Task<BattleArenaOverviewDto> GetArenaOverviewAsync(Guid playerId, CancellationToken ct = default);
-    Task<BattleOpponentDto?> FindOpponentAsync(Guid playerId, CancellationToken ct = default);
-    Task<BattleMatchResultDto> StartAndResolveMatchAsync(StartBattleRequestDto request, CancellationToken ct = default);
+    Task HeartbeatOnlineAsync(Guid playerId, CancellationToken ct = default);
+    Task<BattleOverviewDto> GetOverviewAsync(Guid playerId, CancellationToken ct = default);
+    Task<List<BattleOpponentDto>> SearchOpponentsAsync(Guid playerId, string? query = null, int limit = 10, CancellationToken ct = default);
+    Task<BattleResultDto> StartBattleAsync(StartBattleRequestDto request, CancellationToken ct = default);
+    Task<BiomeDuelSetupDto> PrepareBiomeDuelAsync(Guid playerId, Guid? opponentId = null, CancellationToken ct = default);
+    Task<BattleResultDto> ResolveBiomeDuelAsync(ResolveBiomeDuelRequestDto request, CancellationToken ct = default);
+    Task<List<BattleHistoryItemDto>> GetMatchHistoryAsync(Guid playerId, int limit = 20, CancellationToken ct = default);
+    Task<List<BattleLeaderboardEntryDto>> GetLeaderboardAsync(Guid? currentPlayerId = null, int limit = 20, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -136,6 +179,7 @@ public interface IShowcase3DService
 {
     Task<PlayerBiomesOverviewDto> GetPlayerBiomesOverviewAsync(Guid playerId, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> CreateBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
+    Task<ShowcaseActionResultDto> SetActiveBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> DeleteBiomeAsync(Guid playerId, BiomeType biome, CancellationToken ct = default);
     Task<ShowcaseViewDto?> GetPlayerShowcaseAsync(Guid playerId, BiomeType? selectedBiome = null, CancellationToken ct = default);
     Task<ShowcaseActionResultDto> PlaceCardOnPedestalAsync(Guid playerId, BiomeType biome, int localSlotIndex, Guid playerCardId, CancellationToken ct = default);

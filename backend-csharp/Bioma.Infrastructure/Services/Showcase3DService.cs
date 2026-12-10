@@ -199,6 +199,7 @@ public class Showcase3DService : IShowcase3DService
         ["Bubo scandiacus"]          = BiomeType.Toundra,
         ["Ovibos moschatus"]         = BiomeType.Toundra,
         ["Odobenus rosmarus"]        = BiomeType.Toundra,
+        ["Aptenodytes forsteri"]     = BiomeType.Toundra,
 
         // Eau Douce & Rivières (BiomeType.EauDouce)
         ["Castor fiber"]             = BiomeType.EauDouce,
@@ -248,7 +249,8 @@ public class Showcase3DService : IShowcase3DService
     }
 
     public static string GetBiomeLabel(BiomeType biome) =>
-        AllBiomeDefinitions.FirstOrDefault(b => b.Biome == biome)?.Label ?? biome.ToString();
+        AllBiomeDefinitions.FirstOrDefault(b => b.Biome == biome)?.Label
+        ?? (biome == BiomeType.EauDouce ? "Eau douce" : biome.ToString());
 
     public static BiomeType ParseOrResolveBiome(string? biomeString, string? scientificName, string? commonName = null)
     {
@@ -408,12 +410,6 @@ public class Showcase3DService : IShowcase3DService
 
     public static string ResolveBiomesDirectory()
     {
-        var candidates = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "wwwroot", "models", "biomes"),
-            @"w:\bioma\frontend-blazor\Bioma.Client\wwwroot\models\biomes"
-        };
-
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Bioma.sln")))
         {
@@ -427,15 +423,7 @@ public class Showcase3DService : IShowcase3DService
             return slnCandidate;
         }
 
-        foreach (var c in candidates)
-        {
-            if (Directory.Exists(c))
-            {
-                return c;
-            }
-        }
-
-        var fallback = candidates[^1];
+        var fallback = Path.Combine(AppContext.BaseDirectory, "wwwroot", "models", "biomes");
         Directory.CreateDirectory(fallback);
         return fallback;
     }
@@ -559,8 +547,8 @@ public class Showcase3DService : IShowcase3DService
                 Arguments = $"-b \"{blendFilePath}\" --python-expr \"{pyExpr}\"",
                 CreateNoWindow = true,
                 UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardOutput = false,
+                RedirectStandardError = false
             };
 
             using var proc = Process.Start(psi);
@@ -598,7 +586,11 @@ public class Showcase3DService : IShowcase3DService
 
             var allInfos = BuildBiomeSlotInfos(availableModels, allPlayerPedestals);
 
-            var created = allInfos.Where(b => b.IsCreatedByPlayer).ToList();
+            var activePref = await GetPreferredActiveBiomeAsync(player.Id, ct);
+            var created = allInfos
+                .Where(b => b.IsCreatedByPlayer)
+                .OrderByDescending(b => activePref.HasValue && b.Biome == activePref.Value)
+                .ToList();
             var availableToCreate = allInfos.Where(b => b.IsAvailable && !b.IsCreatedByPlayer).ToList();
 
             return new PlayerBiomesOverviewDto(
@@ -669,6 +661,59 @@ public class Showcase3DService : IShowcase3DService
             return new ShowcaseActionResultDto(
                 true,
                 $"Biome « {GetBiomeLabel(biome)} » créé ! Vous pouvez maintenant y exposer vos cartes.",
+                view);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string ActiveShowcaseKey(Guid playerId) => $"active-showcase/{playerId}";
+
+    private async Task<BiomeType?> GetPreferredActiveBiomeAsync(Guid playerId, CancellationToken ct)
+    {
+        var op = await _db.PlayerOperations.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == ActiveShowcaseKey(playerId), ct);
+        return op is not null && Enum.TryParse<BiomeType>(op.Payload, ignoreCase: true, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    public async Task<ShowcaseActionResultDto> SetActiveBiomeAsync(
+        Guid playerId,
+        BiomeType biome,
+        CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var pedestals = await GetCreatedPedestalsForBiomeAsync(playerId, biome, ct);
+            if (pedestals.Count == 0)
+            {
+                return new ShowcaseActionResultDto(false, "Créez d'abord ce biome avant de le définir comme vitrine active.", null);
+            }
+
+            string key = ActiveShowcaseKey(playerId);
+            var existing = await _db.PlayerOperations.FirstOrDefaultAsync(x => x.Id == key, ct);
+            if (existing is null)
+            {
+                _db.PlayerOperations.Add(new PlayerOperation
+                {
+                    Id = key,
+                    Payload = biome.ToString()
+                });
+            }
+            else
+            {
+                existing.Payload = biome.ToString();
+            }
+
+            await _db.SaveChangesAsync(ct);
+            var view = await GetPlayerShowcaseCoreAsync(playerId, biome, ct);
+            return new ShowcaseActionResultDto(
+                true,
+                $"« {GetBiomeLabel(biome)} » est maintenant votre vitrine active (affichée sur le Refuge et pour vos visiteurs) !",
                 view);
         }
         finally
@@ -1095,9 +1140,7 @@ public class Showcase3DService : IShowcase3DService
         return new ShowcaseViewDto(
             player.Id,
             player.Username,
-            string.IsNullOrWhiteSpace(player.AvatarUrl)
-                ? UserProfileService.BuildDefaultAvatarSvg(player.Username)
-                : player.AvatarUrl,
+            UserProfileService.ResolveAvatarUrl(player.AvatarUrl, player.Username),
             activeBiome,
             GetBiomeLabel(activeBiome),
             activeModelInfo.GlbUrl,
@@ -1131,39 +1174,6 @@ public class Showcase3DService : IShowcase3DService
         return ResolveBiomeForSpecies(species.ScientificName, species.CommonName, species.Latitude);
     }
 
-    private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc)
-    {
-        var species = pc.SpeciesCard;
-        var rarityEnum = species?.Rarity ?? CardRarity.Commune;
-        string sciName = species?.ScientificName ?? "Species incognita";
-        var biomeEnum = ResolveCardBiome(species);
-
-        return new PlayerCardDto(
-            pc.Id,
-            pc.SpeciesCardId,
-            species?.CommonName ?? "Espèce inconnue",
-            sciName,
-            species?.Family ?? "Animalia",
-            rarityEnum.ToString(),
-            biomeEnum.ToString(),
-            species?.ImageUrl ?? string.Empty,
-            pc.CustomNickname,
-            pc.Level,
-            pc.ExperiencePoints,
-            pc.Stage.ToString(),
-            pc.State.ToString(),
-            pc.IsInActiveDeck,
-            pc.CurrentAttack,
-            pc.CurrentDefense,
-            pc.CurrentSpeed,
-            pc.WeightKg,
-            pc.PolaroidFinish,
-            pc.ObtainedVia,
-            pc.AcquiredAt,
-            GachaService.RarityLabel(rarityEnum),
-            GachaService.GetEstimatedNaturalOccurrences(sciName, rarityEnum),
-            GachaService.DropRateForRarity(rarityEnum),
-            GetBiomeLabel(biomeEnum)
-        );
-    }
+    private static PlayerCardDto MapToPlayerCardDto(PlayerCard pc) =>
+        CardMappingHelpers.MapToPlayerCardDto(pc);
 }

@@ -1,0 +1,212 @@
+@page "/reinitialiser-mot-de-passe"
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@inject IUserProfileService UserService
+@inject NavigationManager Navigation
+
+<PageTitle>Réinitialiser le mot de passe · Bioma</PageTitle>
+
+<div class="auth-card-wrapper">
+    <div class="auth-brand-header">
+        <div class="bioma-brand bioma-auth-brand-mark">
+            <span>bioma</span>
+            <span class="bioma-brand-leaf" aria-hidden="true">
+                <BiomaIcon Name="leaf" Size="18" />
+            </span>
+        </div>
+        <p class="auth-brand-tagline">Réinitialisation sécurisée</p>
+    </div>
+
+    <section class="bioma-panel auth-card" aria-labelledby="reset-heading">
+        @if (_isValidatingToken)
+        {
+            <div class="bioma-auth-loading" style="padding: 1.5rem 0;">
+                <div class="bioma-auth-spinner" role="status" aria-label="Vérification du lien"></div>
+                <p class="auth-subtitle">Vérification de votre lien de validation...</p>
+            </div>
+        }
+        else if (!_tokenValid)
+        {
+            <div class="auth-alert error" role="alert">
+                <span class="auth-alert-icon" aria-hidden="true">
+                    <BiomaIcon Name="alert" Size="16" />
+                </span>
+                <span>@(_validationError ?? "Ce lien de réinitialisation est invalide ou a expiré.")</span>
+            </div>
+
+            <div class="auth-header-block">
+                <h1 id="reset-heading" class="auth-title">Lien invalide ou expiré</h1>
+                <p class="auth-subtitle">
+                    Pour votre sécurité, les liens de réinitialisation expirent après 15 minutes et ne sont utilisables qu'une seule fois.
+                </p>
+            </div>
+
+            <a href="/mot-de-passe-oublie" class="btn-sand auth-submit-btn">
+                <span>Demander un nouveau lien</span>
+            </a>
+
+            <a href="/connexion" class="auth-back-link" style="align-self: center;">
+                <BiomaIcon Name="arrow-left" Size="15" />
+                <span>Retour à la connexion</span>
+            </a>
+        }
+        else
+        {
+            <a href="/connexion" class="auth-back-link">
+                <BiomaIcon Name="arrow-left" Size="15" />
+                <span>Retour à la connexion</span>
+            </a>
+
+            @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
+            {
+                <div class="auth-alert @(_feedbackSuccess ? "ok" : "error")" role="@(_feedbackSuccess ? "status" : "alert")" aria-live="polite">
+                    <span class="auth-alert-icon" aria-hidden="true">
+                        <BiomaIcon Name="@(_feedbackSuccess ? "check" : "alert")" Size="16" />
+                    </span>
+                    <span>@_feedbackMessage</span>
+                </div>
+            }
+
+            <div class="auth-header-block">
+                <h1 id="reset-heading" class="auth-title">Définir un nouveau mot de passe</h1>
+                <p class="auth-subtitle">
+                    Votre lien a été validé. Choisissez un nouveau mot de passe pour votre compte Bioma.
+                </p>
+            </div>
+
+            <form class="auth-form" @onsubmit="ExecuteResetAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="reset-new-password" class="auth-label">Nouveau mot de passe</label>
+                    <div class="auth-password-wrap">
+                        <input id="reset-new-password"
+                               type="@(_showNewPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_newPassword"
+                               @bind:event="oninput"
+                               autocomplete="new-password"
+                               placeholder="Minimum 8 caractères"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showNewPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showNewPassword"
+                                @onclick="() => _showNewPassword = !_showNewPassword">
+                            <BiomaIcon Name="@(_showNewPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+
+                    <ul class="auth-pwd-rules" aria-label="Critères du mot de passe">
+                        <li class="@(HasMinLength(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>8 caractères minimum</span></li>
+                        <li class="@(HasUpper(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre majuscule</span></li>
+                        <li class="@(HasLower(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre minuscule</span></li>
+                        <li class="@(HasDigitOrSymbol(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 chiffre ou symbole</span></li>
+                    </ul>
+                </div>
+
+                <div class="auth-field">
+                    <label for="reset-confirm-password" class="auth-label">Confirmer le mot de passe</label>
+                    <div class="auth-password-wrap">
+                        <input id="reset-confirm-password"
+                               type="@(_showConfirmPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_confirmPassword"
+                               @bind:event="oninput"
+                               autocomplete="new-password"
+                               placeholder="Ressaisissez le mot de passe"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showConfirmPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showConfirmPassword"
+                                @onclick="() => _showConfirmPassword = !_showConfirmPassword">
+                            <BiomaIcon Name="@(_showConfirmPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(_confirmPassword))
+                    {
+                        bool matches = string.Equals(_newPassword, _confirmPassword, StringComparison.Ordinal);
+                        <span class="auth-match-hint @(matches ? "ok" : "err")">
+                            <BiomaIcon Name="@(matches ? "check" : "alert")" Size="13" />
+                            <span>@(matches ? "Les mots de passe correspondent" : "Les mots de passe ne correspondent pas")</span>
+                        </span>
+                    }
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Enregistrement..." : "Réinitialiser mon mot de passe")</span>
+                </button>
+            </form>
+        }
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "token")]
+    public string? Token { get; set; }
+
+    private bool _isValidatingToken = true;
+    private bool _tokenValid;
+    private string? _validationError;
+
+    private string _newPassword = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _showNewPassword;
+    private bool _showConfirmPassword;
+
+    private bool _isSubmitting;
+    private string? _feedbackMessage;
+    private bool _feedbackSuccess = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isValidatingToken = true;
+        if (string.IsNullOrWhiteSpace(Token))
+        {
+            _tokenValid = false;
+            _validationError = "Aucun jeton de réinitialisation n'est présent dans ce lien.";
+            _isValidatingToken = false;
+            return;
+        }
+
+        var check = await UserService.VerifyPasswordResetAsync(
+            new VerifyPasswordResetRequestDto(null, null, Token));
+        _tokenValid = check.Success;
+        _validationError = check.Success ? null : check.Message;
+        _isValidatingToken = false;
+    }
+
+    private async Task ExecuteResetAsync()
+    {
+        if (_isSubmitting || string.IsNullOrWhiteSpace(Token)) return;
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.ResetPasswordAsync(
+                new ResetPasswordRequestDto(null, null, Token, _newPassword, _confirmPassword));
+            if (res.Success)
+            {
+                _newPassword = string.Empty;
+                _confirmPassword = string.Empty;
+                Navigation.NavigateTo("/connexion?reset=1", replace: true);
+                return;
+            }
+
+            _feedbackSuccess = false;
+            _feedbackMessage = res.Message;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private static bool HasMinLength(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Length >= 8;
+    private static bool HasUpper(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsUpper);
+    private static bool HasLower(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsLower);
+    private static bool HasDigitOrSymbol(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(ch => char.IsDigit(ch) || !char.IsLetterOrDigit(ch));
+}

@@ -22,7 +22,12 @@ public class BiomaGameService : IBiomaGameService
     private const string InaturalistTaxaUrl = "https://api.inaturalist.org/v1/taxa";
     private const string InaturalistObservationsUrl = "https://api.inaturalist.org/v1/observations";
 
-    private static readonly ConcurrentDictionary<string, ApiSearchResultDto> SearchResultCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(15);
+    private const int MaxCacheEntries = 150;
+
+    private sealed record CachedSearchEntry(ApiSearchResultDto Value, DateTimeOffset ExpiresAt);
+    private static readonly ConcurrentDictionary<string, CachedSearchEntry> SearchResultCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, int> GbifUsageKeyCache = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly BiomaDbContext _db;
     private readonly HttpClient _httpClient;
@@ -49,9 +54,10 @@ public class BiomaGameService : IBiomaGameService
         var cleanQuery = string.IsNullOrWhiteSpace(query) ? "Vulpes vulpes" : query.Trim();
         var cacheKey = $"{cleanQuery}:{limitPerSource}";
 
-        if (SearchResultCache.TryGetValue(cacheKey, out var cached))
+        var now = DateTimeOffset.UtcNow;
+        if (SearchResultCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAt > now)
         {
-            return cached;
+            return cached.Value;
         }
 
         var taxonInfo = await ResolveTaxonFromApiAsync(cleanQuery, ct);
@@ -88,7 +94,14 @@ public class BiomaGameService : IBiomaGameService
             combined
         );
 
-        SearchResultCache[cacheKey] = result;
+        if (gbifLive || inatLive)
+        {
+            if (SearchResultCache.Count >= MaxCacheEntries)
+            {
+                SearchResultCache.Clear();
+            }
+            SearchResultCache[cacheKey] = new CachedSearchEntry(result, now.Add(CacheTtl));
+        }
         return result;
     }
 
@@ -162,11 +175,46 @@ public class BiomaGameService : IBiomaGameService
         }
         catch
         {
-            // Continue en mode hors-ligne si pas de réseau
+            // Continue vers le fallback taxonomique GBIF si iNaturalist est indisponible ou limité (429)
         }
 
+        // Second résolveur unifié : GBIF /v1/species/match si iNaturalist n'a pas répondu
+        try
+        {
+            var matchUrl = $"{GbifSpeciesMatchUrl}?name={Uri.EscapeDataString(query.Trim())}&kingdom=Animalia";
+            using var gbifResp = await _httpClient.GetAsync(matchUrl, ct);
+            if (gbifResp.IsSuccessStatusCode)
+            {
+                using var doc = await JsonDocument.ParseAsync(await gbifResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                var root = doc.RootElement;
+                string? sci = GetString(root, "species") ?? GetString(root, "canonicalName");
+                if (!string.IsNullOrWhiteSpace(sci))
+                {
+                    if (root.TryGetProperty("usageKey", out var uk) && uk.ValueKind == JsonValueKind.Number)
+                    {
+                        GbifUsageKeyCache[sci] = uk.GetInt32();
+                    }
+                    string fam = GetString(root, "family") ?? "Animalia";
+                    var meta = ScientificSpeciesCatalog.Find(sci);
+                    long estObs = GachaService.GetEstimatedNaturalOccurrences(sci, CardRarity.Commune);
+                    return new ResolvedTaxonInfo(null, sci, meta?.CommonNameFr ?? sci, meta?.Family ?? fam, estObs, meta?.DefaultPhotoUrl, "GBIF");
+                }
+            }
+        }
+        catch
+        {
+            // Mode hors-ligne
+        }
+
+        var localMeta = ScientificSpeciesCatalog.Find(query.Trim());
         long fallbackCount = GachaService.GetEstimatedNaturalOccurrences(query, CardRarity.Commune);
-        return new ResolvedTaxonInfo(null, query.Trim(), query.Trim(), "Animalia", fallbackCount, null);
+        return new ResolvedTaxonInfo(
+            null,
+            query.Trim(),
+            localMeta?.CommonNameFr ?? query.Trim(),
+            localMeta?.Family ?? "Animalia",
+            fallbackCount,
+            localMeta?.DefaultPhotoUrl);
     }
 
     private async Task<(List<ExternalObservationDto> Items, bool IsLive)> FetchFromGbifInternalAsync(
@@ -177,17 +225,22 @@ public class BiomaGameService : IBiomaGameService
         var items = new List<ExternalObservationDto>();
         try
         {
-            // 1. Résolution de la clé d'espèce exacte GBIF (usageKey) pour éviter les résultats hors-sujet
-            int? usageKey = null;
-            var matchUrl = $"{GbifSpeciesMatchUrl}?name={Uri.EscapeDataString(taxon.ScientificName)}&kingdom=Animalia";
-            using (var matchResp = await _httpClient.GetAsync(matchUrl, ct))
+            // 1. Résolution de la clé d'espèce exacte GBIF (usageKey) avec cache mémoire borné
+            int? usageKey = GbifUsageKeyCache.TryGetValue(taxon.ScientificName, out var cachedKey)
+                ? cachedKey
+                : null;
+            if (!usageKey.HasValue)
             {
+                var matchUrl = $"{GbifSpeciesMatchUrl}?name={Uri.EscapeDataString(taxon.ScientificName)}&kingdom=Animalia";
+                using var matchResp = await _httpClient.GetAsync(matchUrl, ct);
                 if (matchResp.IsSuccessStatusCode)
                 {
                     using var matchDoc = await JsonDocument.ParseAsync(await matchResp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                     if (matchDoc.RootElement.TryGetProperty("usageKey", out var uk) && uk.ValueKind == JsonValueKind.Number)
                     {
                         usageKey = uk.GetInt32();
+                        if (GbifUsageKeyCache.Count > 200) GbifUsageKeyCache.Clear();
+                        GbifUsageKeyCache[taxon.ScientificName] = usageKey.Value;
                     }
                 }
             }
@@ -436,22 +489,8 @@ public class BiomaGameService : IBiomaGameService
 
             if (targetPlayer is not null)
             {
-                _db.PlayerCards.Add(new PlayerCard
-                {
-                    PlayerId = targetPlayer.Id,
-                    SpeciesCardId = entity.Id,
-                    CustomNickname = entity.CommonName,
-                    Level = 1,
-                    ExperiencePoints = 0,
-                    IsInActiveDeck = false,
-                    CurrentAttack = entity.BaseAttack,
-                    CurrentDefense = entity.BaseDefense,
-                    CurrentSpeed = entity.BaseSpeed,
-                    WeightKg = entity.AverageWeightKg,
-                    PolaroidFinish = GachaService.PolaroidFinishForRarity(entity.Rarity),
-                    ObtainedVia = observation.SourceApi,
-                    AcquiredAt = DateTimeOffset.UtcNow
-                });
+                _db.PlayerCards.Add(CardMappingHelpers.CreatePlayerCard(
+                    targetPlayer.Id, entity, observation.SourceApi, DateTimeOffset.UtcNow));
                 targetPlayer.LastCloudSyncAt = DateTimeOffset.UtcNow;
             }
 
@@ -476,8 +515,80 @@ public class BiomaGameService : IBiomaGameService
                 return false;
             }
 
-            _db.Cards.Remove(card);
+            // Supprime aussi les éventuels doublons non-hybrides du même nom scientifique afin que l'espèce disparaisse bien du catalogue
+            var targetCards = !card.IsHybrid && !string.IsNullOrWhiteSpace(card.ScientificName)
+                ? await _db.Cards
+                    .Where(c => !c.IsHybrid && c.ScientificName.ToLower() == card.ScientificName.ToLower())
+                    .ToListAsync()
+                : new List<SpeciesCard> { card };
+
+            var targetSpeciesIds = targetCards.Select(c => c.Id).ToList();
+
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync()
+                : null;
+
+            var linkedPlayerCards = await _db.PlayerCards
+                .Where(pc => targetSpeciesIds.Contains(pc.SpeciesCardId))
+                .ToListAsync();
+
+            var playerCardIds = linkedPlayerCards.Select(pc => pc.Id).ToList();
+
+            if (playerCardIds.Count > 0)
+            {
+                // 1. Libère les socles de Vitrine 3D référençant ces cartes
+                await CardMappingHelpers.ClearPedestalsForCardsAsync(_db, playerCardIds, CancellationToken.None);
+
+                // 2. Supprime les dépendances en DeleteBehavior.Restrict (GachaPulls, Expeditions, Auctions) + TradeOffers
+                var gachaPulls = await _db.GachaPulls
+                    .Where(g => playerCardIds.Contains(g.PlayerCardId))
+                    .ToListAsync();
+                if (gachaPulls.Count > 0) _db.GachaPulls.RemoveRange(gachaPulls);
+
+                var cardExpeditions = await _db.Expeditions
+                    .Where(e => playerCardIds.Contains(e.PlayerCardId))
+                    .ToListAsync();
+                if (cardExpeditions.Count > 0) _db.Expeditions.RemoveRange(cardExpeditions);
+
+                var auctions = await _db.AuctionListings
+                    .Include(a => a.Bids)
+                    .Where(a => playerCardIds.Contains(a.PlayerCardId))
+                    .ToListAsync();
+                if (auctions.Count > 0)
+                {
+                    foreach (var a in auctions)
+                    {
+                        if (a.Bids.Count > 0) _db.AuctionBids.RemoveRange(a.Bids);
+                    }
+                    _db.AuctionListings.RemoveRange(auctions);
+                }
+
+                var trades = await _db.TradeOffers
+                    .Where(t => playerCardIds.Contains(t.OfferedPlayerCardId)
+                                || (t.RequestedPlayerCardId.HasValue && playerCardIds.Contains(t.RequestedPlayerCardId.Value)))
+                    .ToListAsync();
+                if (trades.Count > 0) _db.TradeOffers.RemoveRange(trades);
+
+                _db.PlayerCards.RemoveRange(linkedPlayerCards);
+            }
+
+            // 3. Nettoie les références éventuelles DiscoveredSpeciesCardId dans les expéditions passées
+            var discoveredExps = await _db.Expeditions
+                .Where(e => e.DiscoveredSpeciesCardId.HasValue && targetSpeciesIds.Contains(e.DiscoveredSpeciesCardId.Value))
+                .ToListAsync();
+            foreach (var exp in discoveredExps)
+            {
+                exp.DiscoveredSpeciesCardId = null;
+            }
+
+            _db.Cards.RemoveRange(targetCards);
             await _db.SaveChangesAsync();
+
+            if (tx is not null)
+            {
+                await tx.CommitAsync();
+            }
+
             return true;
         }
         finally
@@ -499,41 +610,11 @@ public class BiomaGameService : IBiomaGameService
         }
     }
 
-    private static CardDto MapToCardDto(SpeciesCard card)
-    {
-        long occurrences = card.ObservationCount ?? GachaService.GetEstimatedNaturalOccurrences(card.ScientificName, card.Rarity);
-        return MapToCardDto(card, occurrences);
-    }
+    private static CardDto MapToCardDto(SpeciesCard card) =>
+        CardMappingHelpers.MapToCardDto(card);
 
-    private static CardDto MapToCardDto(SpeciesCard card, long occurrences)
-    {
-        string coords = card.Latitude.HasValue && card.Longitude.HasValue
-            ? $"{card.Latitude.Value:F2}°, {card.Longitude.Value:F2}°"
-            : "Référentiel API";
-
-        var biome = Showcase3DService.ResolveBiomeForSpecies(card.ScientificName, card.CommonName, card.Latitude);
-
-        return new CardDto(
-            card.Id,
-            card.CommonName,
-            card.ScientificName,
-            card.Family,
-            card.SourceApi,
-            card.ImageUrl,
-            coords,
-            card.CountryOrPlace,
-            card.ObservedDate,
-            card.Rarity,
-            GachaService.RarityLabel(card.Rarity),
-            occurrences,
-            GachaService.DropRateForRarity(card.Rarity),
-            card.BaseAttack,
-            card.BaseDefense,
-            card.BaseSpeed,
-            biome,
-            Showcase3DService.GetBiomeLabel(biome), card.ObservationSource ?? "Estimation"
-        );
-    }
+    private static CardDto MapToCardDto(SpeciesCard card, long occurrences) =>
+        CardMappingHelpers.MapToCardDto(card, occurrences);
 
     private static string? GetString(JsonElement el, string propName)
     {

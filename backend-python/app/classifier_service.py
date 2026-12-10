@@ -18,17 +18,28 @@ from __future__ import annotations
 import io
 import os
 import pathlib
+import threading
 from dataclasses import dataclass
+
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image
 
-from .taxonomy_catalog import SYNONYM_TO_KEY, TAXONOMY_CATALOG, deduce_biome_from_coords, resolve_species_profile
+from .taxonomy_catalog import (
+    SYNONYM_TO_KEY,
+    TAXONOMY_CATALOG,
+    deduce_biome_from_coords,
+    find_catalog_key,
+    resolve_species_profile,
+)
 
 HERE = pathlib.Path(__file__).parent
 NAMES_FILE = HERE / "animal_names.txt"
 DEFAULT_JOBLIB = pathlib.Path(os.getenv("BIOMA_CLASSIFIER_WEIGHTS", str(HERE / "animal_classifier.joblib")))
+TEXT_CACHE_FILE = pathlib.Path(os.getenv("BIOMA_CLIP_TEXT_CACHE", str(HERE / "clip_text_embeds.npz")))
 
 # Paramètres configurables par variables d'environnement
 CONFIDENCE_MIN = float(os.getenv("BIOMA_CONFIDENCE_MIN", "0.40"))
@@ -197,9 +208,19 @@ class BiomaAnimalClassifier:
         self._vision_processor = None
         self._device = "cpu"
         self._joblib_clf = None
-        self._text_embeds_cache: Optional[np.ndarray] = None
+        self._clip_labels: List[str] = []
+        self._text_embeds_cache = None
         self._backend_mode = "lightweight-scientific"
         self._load_attempted = False
+        self._init_lock = threading.Lock()
+
+    # Prompts négatifs pour éviter qu'un objet / visage / paysage vide soit confondu avec un animal (US-10)
+    _NEGATIVE_PROMPTS: Tuple[str, ...] = (
+        "a photo of a human face or person",
+        "a photo of an indoor room, desk, screen, or everyday object",
+        "a blurry out of focus abstract image",
+        "an empty landscape with no animal",
+    )
 
     @property
     def backend_mode(self) -> str:
@@ -212,54 +233,171 @@ class BiomaAnimalClassifier:
     def try_initialize_models(self) -> bool:
         if self._load_attempted:
             return self._vision_model is not None
-        self._load_attempted = True
 
-        if ENABLE_HEAVY_MODELS in ("0", "false", "no", "off"):
-            return False
+        with self._init_lock:
+            if self._load_attempted:
+                return self._vision_model is not None
+            self._load_attempted = True
 
-        # Chargement optionnel de animal_classifier.joblib si présent
-        if DEFAULT_JOBLIB.exists():
+            if ENABLE_HEAVY_MODELS in ("0", "false", "no", "off"):
+                return False
+
+            # Chargement optionnel de animal_classifier.joblib si présent (TukeCS/animal-classifier)
+            if DEFAULT_JOBLIB.exists():
+                try:
+                    import joblib
+                    saved = joblib.load(DEFAULT_JOBLIB)
+                    if "softmax" in saved:
+                        self._joblib_clf = SoftmaxClassifier.from_dict(saved["softmax"])
+                except Exception as exc:
+                    print(f"[Bioma Classifier] Impossible de charger {DEFAULT_JOBLIB.name}: {exc}")
+
+            # Chargement réel d'OpenAI CLIP (openai/clip-vit-base-patch32, identique à TukeCS/animal_id.py)
             try:
-                import joblib
-                saved = joblib.load(DEFAULT_JOBLIB)
-                if "softmax" in saved:
-                    self._joblib_clf = SoftmaxClassifier.from_dict(saved["softmax"])
+                import time
+                import torch
+                from transformers import CLIPModel, CLIPProcessor
+
+                t0 = time.perf_counter()
+                local_only = os.getenv("BIOMA_CLIP_LOCAL_ONLY", "0").lower() in ("1", "true", "yes")
+                self._device = "cuda" if torch.cuda.is_available() else "cpu"
+                if self._device == "cpu":
+                    cpu_threads = int(os.getenv("BIOMA_TORCH_THREADS", str(min(4, max(1, os.cpu_count() or 2)))))
+                    try:
+                        torch.set_num_threads(cpu_threads)
+                    except Exception:
+                        pass
+
+                self._vision_model = CLIPModel.from_pretrained(
+                    ZERO_SHOT_MODEL, local_files_only=local_only
+                ).to(self._device).eval()
+                self._vision_processor = CLIPProcessor.from_pretrained(
+                    ZERO_SHOT_MODEL, local_files_only=local_only
+                )
+                self._build_clip_text_cache()
+                # Préchauffe une passe vision 224x224 pour initialiser les kernels CPU/MKLDNN au démarrage
+                with torch.inference_mode():
+                    dummy = torch.zeros((1, 3, 224, 224), device=self._device, dtype=torch.float32)
+                    self.encode_image_tensor(dummy)
+                self._backend_mode = f"clip-zero-shot ({ZERO_SHOT_MODEL})"
+                elapsed = time.perf_counter() - t0
+                print(
+                    f"[Bioma Classifier] OpenAI CLIP chargé sur {self._device} "
+                    f"({len(self._clip_labels)} espèces) en {elapsed:.2f}s."
+                )
+                return True
             except Exception as exc:
-                print(f"[Bioma Classifier] Impossible de charger {DEFAULT_JOBLIB.name}: {exc}")
+                print(f"[Bioma Classifier] OpenAI CLIP indisponible ({exc}) -> repli heuristique.")
+                self._backend_mode = "tuke-taxonomy-heuristic"
+                return False
 
-        # Chargement paresseux de CLIP / SigLIP2 uniquement si présent dans le cache local HuggingFace
-        # ou si BIOMA_ENABLE_HEAVY_MODELS=force (évite de bloquer un conteneur CPU au premier appel HTTP).
+    def encode_text(self, prompts: List[str]):
+        """Encode et normalise L2 une liste de prompts texte via le modèle CLIP actif."""
+        import torch.nn.functional as F
+
+        inputs = self._vision_processor(
+            text=prompts, return_tensors="pt", padding=True, truncation=True
+        ).to(self._device)
+        feats = self._vision_model.get_text_features(**inputs)
+        feats = getattr(feats, "pooler_output", feats)
+        return F.normalize(feats, dim=-1)
+
+    def encode_image_tensor(self, pixel_values):
+        """Encode et normalise L2 un tenseur pixel_values via le modèle CLIP actif (1 seule passe)."""
+        import torch.nn.functional as F
+
+        feats = self._vision_model.get_image_features(pixel_values=pixel_values)
+        feats = getattr(feats, "pooler_output", feats)
+        return F.normalize(feats, dim=-1)
+
+    def encode_image(self, image: Image.Image):
+        """Encode et normalise L2 une image PIL via le modèle CLIP actif."""
+        img_in = self._vision_processor(images=image, return_tensors="pt").to(self._device)
+        return self.encode_image_tensor(img_in["pixel_values"])
+
+    def _build_clip_text_cache(self) -> None:
+        """
+        Charge le cache pré-calculé d'embeddings texte CLIP (clip_text_embeds.npz) si présent et à jour,
+        sinon calcule et met en cache les embeddings texte pour toutes les espèces + prompts négatifs.
+        """
+        import torch
+
+        # Combine catalogue Bioma + 106 classes cœur TukeCS (dédoublonnées) pour éviter la dilution excessive du softmax
+        core_labels = list(dict.fromkeys(list(TAXONOMY_CATALOG.keys()) + list(TUKE_CORE_ANIMALS)))
+        self._clip_labels = core_labels
+        neg_list = list(self._NEGATIVE_PROMPTS)
+
+        if TEXT_CACHE_FILE.exists():
+            try:
+                with np.load(TEXT_CACHE_FILE, allow_pickle=False) as cached:
+                    cached_model = str(cached["model_name"].item())
+                    cached_labels = cached["labels"].tolist()
+                    cached_negs = cached["neg_prompts"].tolist()
+                    if (
+                        cached_model == ZERO_SHOT_MODEL
+                        and cached_labels == core_labels
+                        and cached_negs == neg_list
+                    ):
+                        embeds_np = np.asarray(cached["embeddings"], dtype=np.float32)
+                        self._text_embeds_cache = torch.from_numpy(embeds_np).to(self._device)
+                        print(
+                            f"[Bioma Classifier] Cache texte CLIP chargé depuis {TEXT_CACHE_FILE.name} "
+                            f"({embeds_np.shape[0]} prompts)."
+                        )
+                        return
+            except Exception as exc:
+                print(f"[Bioma Classifier] Cache texte CLIP invalide ({exc}) -> recalcul.")
+
+        all_prompts = [animal_prompt(lbl) for lbl in core_labels] + neg_list
+        batch_size = 64
+        chunks = []
+        with torch.inference_mode():
+            for i in range(0, len(all_prompts), batch_size):
+                chunks.append(self.encode_text(all_prompts[i : i + batch_size]))
+        self._text_embeds_cache = torch.cat(chunks, dim=0)
+
         try:
-            import torch
-            from transformers import CLIPModel, CLIPProcessor
-
-            local_only = ENABLE_HEAVY_MODELS != "force"
-            self._device = "cuda" if torch.cuda.is_available() else "cpu"
-            self._vision_model = CLIPModel.from_pretrained(
-                ZERO_SHOT_MODEL, local_files_only=local_only
-            ).to(self._device).eval()
-            self._vision_processor = CLIPProcessor.from_pretrained(
-                ZERO_SHOT_MODEL, local_files_only=local_only
+            np.savez_compressed(
+                TEXT_CACHE_FILE,
+                model_name=np.array(ZERO_SHOT_MODEL),
+                labels=np.array(core_labels),
+                neg_prompts=np.array(neg_list),
+                embeddings=self._text_embeds_cache.detach().cpu().numpy().astype(np.float32),
             )
-            self._backend_mode = f"clip-zero-shot ({ZERO_SHOT_MODEL})"
-            return True
+            print(f"[Bioma Classifier] Cache texte CLIP sauvegardé dans {TEXT_CACHE_FILE.name}.")
         except Exception:
-            self._backend_mode = "tuke-taxonomy-heuristic"
-            return False
+            pass
 
     def _predict_with_clip(self, image: Image.Image) -> List[Tuple[str, float]]:
         import torch
 
-        catalog_labels = list(TAXONOMY_CATALOG.keys())
-        prompts = [animal_prompt(lbl) for lbl in catalog_labels]
-        inputs = self._vision_processor(
-            text=prompts, images=image, return_tensors="pt", padding=True
-        ).to(self._device)
-        with torch.no_grad():
-            probs = self._vision_model(**inputs).logits_per_image.softmax(dim=-1)[0].cpu().numpy()
+        if self._text_embeds_cache is None or not self._clip_labels:
+            self._build_clip_text_cache()
 
-        order = np.argsort(-probs)
-        return [(catalog_labels[int(i)], float(probs[int(i)])) for i in order[:5]]
+        # CLIP redimensionne en 224x224 : réduire les photos haute résolution en amont accélère le prétraitement CPU
+        if max(image.size) > 384:
+            clip_img = image.copy()
+            clip_img.thumbnail((384, 384), Image.Resampling.BILINEAR)
+        else:
+            clip_img = image
+
+        with torch.inference_mode():
+            img_feat = self.encode_image(clip_img)
+            logit_scale = self._vision_model.logit_scale.exp().clamp(max=100.0)
+            logits = (logit_scale * (img_feat @ self._text_embeds_cache.T))[0]
+            probs = logits.softmax(dim=-1).cpu().numpy()
+
+        n_animals = len(self._clip_labels)
+        neg_total = float(probs[n_animals:].sum())
+        animal_probs = probs[:n_animals]
+
+        # Si les prompts négatifs (objet, visage humain, flou, paysage vide) dominent -> non reconnu (US-10)
+        if neg_total >= 0.45 and float(animal_probs.max()) < 0.40:
+            order = np.argsort(-animal_probs)
+            return [(self._clip_labels[int(i)], round(float(animal_probs[int(i)]) * 0.5, 4)) for i in order[:5]]
+
+        order = np.argsort(-animal_probs)
+        return [(self._clip_labels[int(i)], float(animal_probs[int(i)])) for i in order[:5]]
 
     def _predict_heuristic(self, image: Image.Image, hint: str) -> List[Tuple[str, float]]:
         """
@@ -284,17 +422,9 @@ class BiomaAnimalClassifier:
 
         # Résolution directe par nom dans TAXONOMY_CATALOG, SYNONYM_TO_KEY ou animal_names.txt (430+ espèces)
         if clean_hint:
-            if clean_hint in TAXONOMY_CATALOG:
-                return [(clean_hint, 0.89), ("wolf", 0.06), ("deer", 0.03)]
-            if clean_hint in SYNONYM_TO_KEY:
-                target = SYNONYM_TO_KEY[clean_hint]
-                return [(target, 0.88), ("fox", 0.07), ("deer", 0.03)]
-            for key in TAXONOMY_CATALOG:
-                if key in clean_hint:
-                    return [(key, 0.87), ("fox", 0.07), ("owl", 0.03)]
-            for syn, target in SYNONYM_TO_KEY.items():
-                if syn in clean_hint:
-                    return [(target, 0.86), ("fox", 0.08), ("owl", 0.03)]
+            matched_key = find_catalog_key(clean_hint, allow_substring=True)
+            if matched_key is not None:
+                return [(matched_key, 0.88), ("fox", 0.07), ("deer", 0.03)]
             # Espèce présente dans animal_names.txt de TukeCS/animal-classifier
             for candidate_name in self.names:
                 if candidate_name == clean_hint or f" {candidate_name}" in f" {clean_hint}":

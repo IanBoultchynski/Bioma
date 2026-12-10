@@ -7,16 +7,19 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents(options => options.DetailedErrors = true);
+    .AddInteractiveServerComponents(options => options.DetailedErrors = true)
+    .AddHubOptions(options => options.MaximumReceiveMessageSize = 10 * 1024 * 1024);
 
 builder.Services.AddScoped<UserSessionState>();
 builder.Services.AddScoped<SocialNotificationState>();
+builder.Services.AddScoped<CheatTestUiState>();
 
 builder.Services.AddDbContext<BiomaDbContext>(options =>
 {
     BiomaDbConfiguration.Configure(options, builder.Configuration, builder.Environment.ContentRootPath);
 }, contextLifetime: ServiceLifetime.Transient, optionsLifetime: ServiceLifetime.Transient);
 
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddTransient<IUserProfileService, UserProfileService>();
 builder.Services.AddTransient<IProgressionService, ProgressionService>();
 builder.Services.AddTransient<IGachaService, GachaService>();
@@ -27,12 +30,24 @@ builder.Services.AddTransient<ILaboratoryService, LaboratoryService>();
 builder.Services.AddTransient<ICaptureIrlService, CaptureIrlService>();
 builder.Services.AddTransient<IExpeditionService, ExpeditionService>();
 builder.Services.AddTransient<IBattleService, BattleService>();
+builder.Services.AddTransient<ICheatTestService, CheatTestService>();
+builder.Services.AddTransient<IAuctionMarketService, AuctionMarketService>();
+
+// US-12 & US-64 : complète en arrière-plan les vraies données scientifiques des espèces
+// (description Wikipédia, poids moyen Wikidata, milieu de vie GBIF)
+builder.Services.AddHttpClient<SpeciesScienceEnricher>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BiomaSpeciesScience/1.0 (projet etudiant BUT Informatique)");
+});
+builder.Services.AddHostedService<SpeciesScienceBackgroundService>();
+builder.Services.AddHostedService<PythonAiStartupWakeService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
 {
     client.BaseAddress = new Uri(pythonBaseUrl);
-    client.Timeout = TimeSpan.FromSeconds(8);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 
 builder.Services.AddHttpClient("ImageProxy", client =>
@@ -64,6 +79,12 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
+
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "healthy",
+    service = "Bioma.Client (Frontend Blazor)"
+}));
 
 app.MapGet("/css/{file}", async (string file, IWebHostEnvironment env) =>
 {
@@ -147,8 +168,7 @@ app.MapGet("/js/{file}", async (string file, IWebHostEnvironment env) =>
     var candidates = new[]
     {
         Path.Combine(env.ContentRootPath, "wwwroot", "js", safeFile),
-        Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", safeFile),
-        Path.Combine(@"w:\bioma\frontend-blazor\Bioma.Client\wwwroot\js", safeFile)
+        Path.Combine(AppContext.BaseDirectory, "wwwroot", "js", safeFile)
     };
 
     var path = candidates.FirstOrDefault(File.Exists);
@@ -243,5 +263,32 @@ file static class ShowcaseImageCache
             Cache.Clear();
         }
         Cache[url] = (bytes, contentType);
+    }
+}
+
+file sealed class PythonAiStartupWakeService : BackgroundService
+{
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly string _pythonBaseUrl;
+
+    public PythonAiStartupWakeService(IHttpClientFactory httpFactory, IConfiguration config)
+    {
+        _httpFactory = httpFactory;
+        _pythonBaseUrl = (config["PythonAiService:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/');
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        // Réveil unique au démarrage de Blazor (sans boucle infinie -> laisse Azure repasser en veille à 0 crédit)
+        try
+        {
+            using var client = _httpFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(25);
+            using var _ = await client.GetAsync($"{_pythonBaseUrl}/health", stoppingToken);
+        }
+        catch
+        {
+            // Ignoré en local hors-ligne ou pendant un redémarrage
+        }
     }
 }

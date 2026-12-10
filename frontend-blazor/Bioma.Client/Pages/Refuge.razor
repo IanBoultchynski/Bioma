@@ -60,7 +60,7 @@
                 @if (_freePullsAvailable > 0)
                 {
                     <div class="refuge-free-pull-pill">
-                        🎴 @_freePullsAvailable / @_maxFreePulls tirages gratuits prêts !
+                        <BiomaIcon Name="cards" Size="14" /><span>@_freePullsAvailable / @_maxFreePulls tirages gratuits prêts !</span>
                     </div>
                 }
                 <p class="refuge-pack-desc">
@@ -187,7 +187,7 @@
 <section class="refuge-actions-bar">
     <a href="/tirage" class="refuge-action-cell refuge-action-featured">
         <div>
-            <div class="refuge-action-kicker">🎴 TIRAGES · PACKS POLAROÏD</div>
+            <div class="refuge-action-kicker"><BiomaIcon Name="cards" Size="13" /><span>TIRAGES · PACKS POLAROÏD</span></div>
             <div class="refuge-action-title">@(_freePullsAvailable > 0 ? $"{_freePullsAvailable} tirages gratuits" : "Ouvrir un pack")</div>
         </div>
         <span>→</span>
@@ -209,7 +209,7 @@
         <span>→</span>
     </a>
 
-    <a href="/batailles" class="refuge-action-cell">
+    <a href="/bataille" class="refuge-action-cell">
         <div>
             <div class="refuge-action-kicker">ARÈNE 1V1 · ELO</div>
             <div class="refuge-action-title">Duel scientifique</div>
@@ -254,11 +254,6 @@
     private int SpeciesCount => Session.CurrentProfile?.Stats.UniqueSpeciesCount ?? 0;
     private int SpecimensCount => Session.CurrentProfile?.Stats.TotalCardsOwned ?? 0;
     private int DisplayedCardsCount => _activeShowcase?.Pedestals.Count(p => p.DisplayedCard is not null) ?? 0;
-
-    private string PackCoverImageUrl =>
-        _sampleThumbnails.FirstOrDefault().Url
-        ?? _activeShowcase?.ActivePreviewImageUrl
-        ?? "/models/biomes/BiomeSapins.png";
 
     protected override async Task OnInitializedAsync()
     {
@@ -352,35 +347,8 @@
         }
     }
 
-    private object BuildJsSceneState() => new
-    {
-        glbUrl = _activeShowcase?.IsActiveBiomeAvailable == true ? _activeShowcase.ActiveGlbModelUrl : null,
-        selectedSlotIndex = -1,
-        placementMode = false,
-        pedestals = _activeShowcase?.Pedestals.Select(p => new
-        {
-            localSlotIndex = p.LocalSlotIndex,
-            slotLabel = p.SlotLabel,
-            positionX = p.PositionX,
-            positionY = p.PositionY,
-            positionZ = p.PositionZ,
-            displayedCard = p.DisplayedCard is null ? null : new
-            {
-                id = p.DisplayedCard.Id,
-                commonName = p.DisplayedCard.CommonName,
-                scientificName = p.DisplayedCard.ScientificName,
-                rarity = p.DisplayedCard.Rarity,
-                rarityLabel = p.DisplayedCard.RarityLabel,
-                biomeLabel = p.DisplayedCard.BiomeLabel,
-                imageUrl = p.DisplayedCard.ImageUrl,
-                currentAttack = p.DisplayedCard.CurrentAttack,
-                currentDefense = p.DisplayedCard.CurrentDefense,
-                currentSpeed = p.DisplayedCard.CurrentSpeed,
-                level = p.DisplayedCard.Level,
-                stage = p.DisplayedCard.Stage
-            }
-        }).ToList()
-    };
+    private object BuildJsSceneState() =>
+        Showcase3DSceneHelper.BuildSceneState(_activeShowcase);
 
     private async Task DisposeJsCanvasAsync()
     {

@@ -1,0 +1,23 @@
+name: Wake Bioma (Manual Demo Warmup)
+
+on:
+  # Declenchement manuel uniquement (avant une demo / soutenance) : 0 credit consomme en arriere-plan
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake all 3 Bioma services in parallel
+        run: |
+          set -e
+          for url in \
+            "https://bioma-python.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health" \
+            "https://bioma-api.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health" \
+            "https://bioma-blazor.gentlebay-5dd53ad7.francecentral.azurecontainerapps.io/health"; do
+            (
+              code=$(curl -sS -o /dev/null -w "%{http_code} (%{time_total}s)" --max-time 60 "$url" || echo "ERR")
+              echo "$url -> $code"
+            ) &
+          done
+          wait

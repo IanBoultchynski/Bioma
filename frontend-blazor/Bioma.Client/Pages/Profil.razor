@@ -4,385 +4,101 @@
 @using Bioma.Application.DTOs
 @using Bioma.Application.Interfaces
 @using Bioma.Infrastructure.Services
-@using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
 @inject IUserProfileService UserService
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Mon Deck &amp; Mon Inventaire</h1>
+        <h1 class="bioma-title">Mon Profil &amp; Paramètres</h1>
         <p class="bioma-subtitle">
-            Consultez toutes vos cartes possédées, composez votre Deck actif et synchronisez votre profil en base.
+            Personnalisez votre avatar, gérez vos notifications et consultez vos statistiques de naturaliste.
         </p>
     </div>
 
-    <div style="display: flex; align-items: center; gap: 0.75rem;">
-        @if (Session.CurrentProfile is not null)
-        {
-            <span class="bioma-currency-pill" style="border-color: rgba(104, 197, 135, 0.45); color: #68C587;">
-                Sauvegardé (@Session.CurrentProfile.LastCloudSyncAt.ToLocalTime().ToString("HH:mm:ss"))
-            </span>
-        }
-        <a href="/tirage" class="btn-sand" style="width: auto; padding: 0.55rem 1.15rem;">
-            <span>Tirer des cartes</span>
+    @if (Session.CurrentProfile is not null)
+    {
+        <a href="/collection" class="btn-sand" style="width: auto; padding: 0.55rem 1.15rem;">
+            <span>Ouvrir ma Collection</span>
         </a>
-    </div>
+    }
 </div>
 
-@if (!string.IsNullOrWhiteSpace(_feedbackMessage))
-{
-    <div style="margin-bottom: 1.25rem; padding: 0.7rem 1rem; border-radius: 8px; background: @(_feedbackSuccess ? "rgba(46, 158, 91, 0.22)" : "rgba(220, 75, 75, 0.22)"); border: 1px solid @(_feedbackSuccess ? "rgba(72, 187, 120, 0.55)" : "rgba(239, 68, 68, 0.55)"); display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem;">
-        <span>@_feedbackMessage</span>
-        <button type="button" @onclick="() => _feedbackMessage = null" style="background: none; border: none; color: var(--figma-text-soft); cursor: pointer; font-size: 0.78rem;">Fermer</button>
-    </div>
-}
+<AlertBanner Message="@_feedbackMessage" Success="@_feedbackSuccess" OnDismiss="() => _feedbackMessage = null" />
 
-@if (Session.CurrentProfile is null)
-{
-    <div class="bioma-split-grid split-equal">
-        <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Se connecter</h2>
-            <div style="display: flex; flex-direction: column; gap: 0.8rem;">
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Pseudonyme ou E-mail</label>
-                    <input type="text" class="bioma-input" @bind="_loginIdentifier" placeholder="Ex : Ian ou ian@bioma.fr" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Mot de passe</label>
-                    <input type="password" class="bioma-input" @bind="_loginPassword" placeholder="Mot de passe" />
-                </div>
-                <button class="btn-sand" @onclick="ExecuteLoginAsync" disabled="@_isSubmitting">
-                    <span>@(_isSubmitting ? "Connexion..." : "Se connecter")</span>
-                </button>
-            </div>
-        </section>
-
-        <section class="bioma-panel">
-            <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Créer un nouveau compte</h2>
-            <div style="display: flex; flex-direction: column; gap: 0.8rem;">
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Pseudonyme</label>
-                    <input type="text" class="bioma-input" @bind="_regUsername" placeholder="Ex : CamilleNaturaliste" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">E-mail</label>
-                    <input type="email" class="bioma-input" @bind="_regEmail" placeholder="Ex : camille@bioma.fr" />
-                </div>
-                <div>
-                    <label style="display: block; font-size: 0.74rem; color: var(--figma-text-soft); margin-bottom: 0.25rem;">Mot de passe (min. 8 car., Maj, min, chiffre)</label>
-                    <input type="password" class="bioma-input" @bind="_regPassword" placeholder="Ex : Bioma2026!" />
-                </div>
-                <button class="btn-outline" style="width: 100%;" @onclick="ExecuteRegisterAsync" disabled="@_isSubmitting">
-                    <span>@(_isSubmitting ? "Création..." : "Créer mon profil en base")</span>
-                </button>
-            </div>
-        </section>
-    </div>
-}
-else
+@if (Session.CurrentProfile is not null)
 {
     var profile = Session.CurrentProfile;
 
-    <section class="bioma-panel" style="margin-bottom: 1.5rem; padding: 1.15rem 1.35rem;">
+    <section class="bioma-panel" style="margin-bottom: 1.25rem; padding: 1.35rem;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.25rem;">
-            <div style="display: flex; align-items: center; gap: 1rem;">
+            <div style="display: flex; align-items: center; gap: 1.1rem;">
                 <img src="@profile.AvatarUrl"
                      alt="@profile.Username"
-                     style="width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--figma-gold); object-fit: cover;" />
+                     style="width: 68px; height: 68px; border-radius: 50%; border: 2px solid var(--figma-gold); object-fit: cover;" />
                 <div>
                     <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-                        <h2 style="font-family: var(--font-serif); font-size: 1.55rem; font-weight: 700; color: var(--figma-text);">
+                        <h2 style="font-family: var(--font-serif); font-size: 1.65rem; font-weight: 700; color: var(--figma-text); margin: 0;">
                             @profile.Username
                         </h2>
-                        <span class="bioma-currency-pill" style="font-size: 0.72rem; padding: 0.15rem 0.6rem;">
-                            Niveau @profile.Stats.Level · @profile.Stats.EloRating Elo
+                        <span class="bioma-currency-pill" style="font-size: 0.74rem; padding: 0.16rem 0.65rem;">
+                            Niv. @profile.Stats.Level · @profile.Stats.EloRating Elo
                         </span>
                     </div>
-                    <div style="font-size: 0.76rem; color: var(--figma-text-soft); margin-top: 0.15rem;">
-                        @profile.Email · <strong>@profile.Stats.TotalCardsOwned</strong> carte(s) (@profile.Stats.UniqueSpeciesCount espèces uniques) · <strong>@profile.Stats.VirtualCurrency</strong> crédits
+                    <div style="font-size: 0.8rem; color: var(--figma-text-soft); margin-top: 0.2rem;">
+                        @profile.Email
+                    </div>
+                    <div style="font-size: 0.78rem; color: var(--figma-text-soft); margin-top: 0.25rem;">
+                        <strong>@profile.Stats.TotalCardsOwned</strong> cartes (@profile.Stats.UniqueSpeciesCount espèces uniques) · <strong>@profile.Stats.VirtualCurrency</strong> crédits · <strong>@profile.Stats.TotalVictories</strong>V / <strong>@profile.Stats.TotalDefeats</strong>D (@profile.Stats.WinRatePercent%)
                     </div>
                 </div>
             </div>
 
             <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-                <div style="display: flex; align-items: center; gap: 0.35rem;">
-                    @foreach (var emblem in GetBotanicalEmblems(profile.Username))
-                    {
-                        <button type="button"
-                                title="Emblème : @emblem.Label"
-                                @onclick="() => SelectEmblemAvatarAsync(emblem.DataUri)"
-                                style="width: 30px; height: 30px; border-radius: 50%; padding: 0; border: @(profile.AvatarUrl == emblem.DataUri ? "2px solid var(--figma-gold)" : "1px solid var(--figma-border-strong)"); background: none; cursor: pointer; overflow: hidden;">
-                            <img src="@emblem.DataUri" alt="@emblem.Label" style="width: 100%; height: 100%; display: block;" />
-                        </button>
-                    }
-                </div>
-
                 <button type="button"
                         class="btn-outline"
-                        style="padding: 0.42rem 0.85rem; font-size: 0.76rem; border-color: @(profile.PushNotificationsEnabled ? "rgba(104, 197, 135, 0.55)" : "var(--figma-border-strong)"); color: @(profile.PushNotificationsEnabled ? "#68C587" : "var(--figma-text-muted)");"
+                        style="padding: 0.45rem 0.9rem; font-size: 0.78rem; border-color: @(profile.PushNotificationsEnabled ? "rgba(104, 197, 135, 0.55)" : "var(--figma-border-strong)"); color: @(profile.PushNotificationsEnabled ? "#68C587" : "var(--figma-text-muted)");"
                         aria-pressed="@profile.PushNotificationsEnabled"
-                        @onclick="TogglePushNotificationsAsync"
-                        title="Activer ou désactiver les notifications (pastille du menu Social)">
-                    <span>Notifications : @(profile.PushNotificationsEnabled ? "Activées" : "Désactivées")</span>
+                        @onclick="TogglePushNotificationsAsync">
+                    <span>Notifications : @(profile.PushNotificationsEnabled ? "ON" : "OFF")</span>
                 </button>
 
-                <button type="button" class="btn-outline" style="padding: 0.42rem 0.85rem; font-size: 0.76rem;" @onclick="LogoutAsync">
+                <button type="button" class="btn-outline" style="padding: 0.45rem 0.9rem; font-size: 0.78rem;" @onclick="LogoutAsync">
                     <span>Changer de compte</span>
                 </button>
             </div>
         </div>
     </section>
 
-    <section class="bioma-panel">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
-            <div class="pill-tabs" style="margin-bottom: 0;">
-                <button type="button"
-                        class="pill-tab @(_inventoryViewMode == "all" ? "active" : "")"
-                        @onclick='() => _inventoryViewMode = "all"'>
-                    Tout mon inventaire (@profile.Inventory.Count)
-                </button>
-                <button type="button"
-                        class="pill-tab @(_inventoryViewMode == "deck" ? "active" : "")"
-                        @onclick='() => _inventoryViewMode = "deck"'>
-                    Mon Deck Actif (@profile.ActiveDeck.Count)
-                </button>
-                <button type="button"
-                        class="pill-tab @(_inventoryViewMode == "gacha" ? "active" : "")"
-                        @onclick='() => _inventoryViewMode = "gacha"'>
-                    Obtenues au Tirage (@profile.Inventory.Count(c => c.ObtainedVia == "Gacha"))
-                </button>
-            </div>
-
-            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                <select class="bioma-select" style="width: auto; padding: 0.4rem 0.65rem; font-size: 0.75rem;" @bind="_inventorySort">
-                    <option value="rarity_desc">Trier : Rareté (Légendaire → Commune)</option>
-                    <option value="recent">Trier : Plus récentes</option>
-                    <option value="atk_desc">Trier : Puissance ATK</option>
-                </select>
-
-                <input type="text"
-                       class="bioma-input"
-                       style="max-width: 210px; padding: 0.4rem 0.7rem;"
-                       @bind="_inventorySearch"
-                       @bind:event="oninput"
-                       placeholder="Rechercher une espèce..." />
-            </div>
-        </div>
-
-        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
-            @foreach (var rTab in new[]
+    <section class="bioma-panel" style="padding: 1.35rem;">
+        <h2 class="figma-section-title" style="margin-bottom: 0.75rem;">Personnaliser mon emblème</h2>
+        <p style="font-size: 0.8rem; color: var(--figma-text-soft); margin-bottom: 1rem;">
+            Choisissez l'avatar affiché dans la barre supérieure, le classement Elo et votre Vitrine 3D.
+        </p>
+        <div style="display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap;">
+            @foreach (var emblem in GetBotanicalEmblems(profile.Username))
             {
-                ("ALL", "Toutes les raretés", ""),
-                ("Legendaire", "Légendaire", "legendaire"),
-                ("Rare", "Rare", "rare"),
-                ("PeuCommune", "Peu commune", "peu-commune"),
-                ("Commune", "Commune", "commune")
-            })
-            {
+                bool isCurrent = profile.AvatarUrl == emblem.DataUri;
                 <button type="button"
-                        class="pill-tab @(_inventoryRarityFilter == rTab.Item1 ? "active" : "")"
-                        style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.73rem; padding: 0.25rem 0.7rem;"
-                        @onclick="() => _inventoryRarityFilter = rTab.Item1">
-                    @if (!string.IsNullOrEmpty(rTab.Item3))
-                    {
-                        <span class="polaroid-dot @rTab.Item3" style="margin: 0;"></span>
-                    }
-                    <span>@rTab.Item2</span>
+                        title="@emblem.Label"
+                        @onclick="() => SelectEmblemAvatarAsync(emblem.DataUri)"
+                        style="display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.7rem 0.9rem; border-radius: 10px; border: @(isCurrent ? "2px solid var(--figma-gold)" : "1px solid var(--figma-border-strong)"); background: @(isCurrent ? "rgba(222,184,97,0.12)" : "rgba(13,28,19,0.65)"); cursor: pointer; color: var(--figma-text);">
+                    <img src="@emblem.DataUri" alt="@emblem.Label" style="width: 54px; height: 54px; border-radius: 50%; display: block;" />
+                    <span style="font-size: 0.74rem; font-weight: 600;">@emblem.Label</span>
                 </button>
             }
         </div>
-
-        @{
-            IEnumerable<PlayerCardDto> sourceList = _inventoryViewMode switch
-            {
-                "deck"  => profile.ActiveDeck,
-                "gacha" => profile.Inventory.Where(c => c.ObtainedVia.Equals("Gacha", StringComparison.OrdinalIgnoreCase)),
-                _       => profile.Inventory
-            };
-
-            if (_inventoryRarityFilter != "ALL")
-            {
-                sourceList = sourceList.Where(c => c.Rarity.Equals(_inventoryRarityFilter, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(_inventorySearch))
-            {
-                sourceList = sourceList.Where(c =>
-                    c.CommonName.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) ||
-                    c.ScientificName.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) ||
-                    c.Family.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase));
-            }
-
-            static int RarityRank(string r) => r.ToLowerInvariant() switch
-            {
-                "legendaire" => 4,
-                "rare"       => 3,
-                "peucommune" => 2,
-                _            => 1
-            };
-
-            var displayedCards = (_inventorySort switch
-            {
-                "recent"   => sourceList.OrderByDescending(c => c.AcquiredAt),
-                "atk_desc" => sourceList.OrderByDescending(c => c.CurrentAttack),
-                _          => sourceList.OrderByDescending(c => RarityRank(c.Rarity)).ThenBy(c => c.NaturalOccurrencesCount)
-            }).ToList();
-        }
-
-        @if (displayedCards.Count == 0)
-        {
-            <div class="bioma-panel-dark" style="text-align: center; padding: 2.5rem 1.5rem;">
-                <div style="font-family: var(--font-serif); font-size: 1.15rem; color: var(--figma-cream); margin-bottom: 0.4rem;">
-                    Aucune carte dans cette sélection
-                </div>
-                <p style="font-size: 0.8rem; color: var(--figma-text-muted); margin-bottom: 1rem;">
-                    Lancez un tirage Polaroïd ou explorez le catalogue API pour obtenir de nouvelles espèces.
-                </p>
-                <a href="/tirage" class="btn-sand" style="display: inline-flex; width: auto;">
-                    <span>Ouvrir le Tirage Gacha</span>
-                </a>
-            </div>
-        }
-        else
-        {
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 1.15rem;">
-                @foreach (var card in displayedCards)
-                {
-                    string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
-                    string finishCss = $"finish-{(card.PolaroidFinish ?? "Standard").ToLowerInvariant()}";
-                    bool isResting = card.State.Equals("AuRepos", StringComparison.OrdinalIgnoreCase);
-                    bool isOnExpedition = card.State.Equals("EnExpedition", StringComparison.OrdinalIgnoreCase);
-                    int xpInLevel = card.ExperiencePoints % 100;
-                    <div class="polaroid-card rarity-border-@rCss @finishCss @(card.IsInActiveDeck ? "selected" : "")"
-                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div>
-                            <div class="polaroid-photo-wrap">
-                                <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
-                                <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.62rem; padding: 2px 7px;">
-                                    @card.RarityLabel
-                                </span>
-                                <span style="position: absolute; bottom: 6px; left: 6px; background: @(card.Stage == "Adulte" ? "rgba(222, 184, 97, 0.95)" : "rgba(17, 36, 27, 0.88)"); color: @(card.Stage == "Adulte" ? "#15291E" : "#F5F1E6"); font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
-                                    Niv. @card.Level · @card.Stage
-                                </span>
-                                @if (isResting || isOnExpedition)
-                                {
-                                    <span style="position: absolute; top: 6px; left: 6px; background: rgba(15, 23, 42, 0.9); color: #FDE68A; font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
-                                        @(isResting ? "Au repos" : "En expédition")
-                                    </span>
-                                }
-                            </div>
-
-                            <div class="polaroid-name" title="@card.CommonName">@card.CommonName</div>
-                            <div class="polaroid-scientific" title="@card.ScientificName">@card.ScientificName</div>
-
-                            <div style="font-size: 0.7rem; color: #3D5647; margin-bottom: 0.25rem; font-weight: 600;">
-                                ATK @card.CurrentAttack · DEF @card.CurrentDefense · VIT @card.CurrentSpeed · @card.WeightKg.ToString("0.#") kg
-                            </div>
-
-                            <div style="font-size: 0.68rem; color: #4A6654; margin-bottom: 0.25rem;">
-                                XP : @card.ExperiencePoints pts · Finition <strong>@card.PolaroidFinish</strong>
-                            </div>
-                            <div class="xp-bar-track" style="margin-bottom: 0.45rem;" title="@xpInLevel / 100 XP">
-                                <div class="xp-bar-fill" style="width: @(Math.Clamp(xpInLevel, 6, 100))%;"></div>
-                            </div>
-
-                            <div class="polaroid-footer" style="margin-bottom: 0.5rem;">
-                                <span style="display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="polaroid-dot @rCss" style="margin: 0;"></span>
-                                    <span>@card.ObtainedVia</span>
-                                </span>
-                                <span>@card.Family</span>
-                            </div>
-                        </div>
-
-                        <div style="display: flex; flex-direction: column; gap: 0.35rem;">
-                            <div style="display: flex; gap: 0.35rem;">
-                                @if (isResting)
-                                {
-                                    <button type="button"
-                                            class="touch-btn-sm"
-                                            @onclick="() => WakeUpCardAsync(card.Id)"
-                                            style="flex: 1; border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #FDE68A; color: #15291E;">
-                                        Réveiller (US-46)
-                                    </button>
-                                }
-                                else
-                                {
-                                    <button type="button"
-                                            class="touch-btn-sm"
-                                            disabled="@isOnExpedition"
-                                            @onclick="() => GiveCareAsync(card.Id)"
-                                            style="flex: 1; border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #EAE1CA; color: #15291E;">
-                                        Soigner (+35 XP)
-                                    </button>
-                                }
-                                <button type="button"
-                                        class="touch-btn-sm"
-                                        @onclick="() => _inspectedCard = card"
-                                        style="border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #F6F2E7; color: #15291E;">
-                                    Fiche bio
-                                </button>
-                            </div>
-                            <button type="button"
-                                    class="touch-btn-sm"
-                                    disabled="@(isResting || isOnExpedition)"
-                                    @onclick="() => ToggleDeckStatusAsync(card.Id)"
-                                    style="width: 100%; border-radius: 5px; border: none; font-weight: 700; cursor: pointer; background: @(card.IsInActiveDeck ? "#1E3B2B" : "#DEB861"); color: @(card.IsInActiveDeck ? "#F5F1E6" : "#15291E");">
-                                @(card.IsInActiveDeck ? "Dans le Deck (Retirer)" : "Équiper dans le Deck (max 3)")
-                            </button>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
     </section>
-
-    @if (_inspectedCard is not null)
-    {
-        <div class="bio-modal-backdrop" role="dialog" aria-modal="true" @onclick="() => _inspectedCard = null">
-            <div class="bioma-panel bio-modal-sheet" @onclick:stopPropagation="true">
-                <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1rem;">
-                    <div>
-                        <h3 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-text); margin: 0;">@_inspectedCard.CommonName</h3>
-                        <div style="font-style: italic; font-size: 0.84rem; color: var(--figma-text-soft);">@_inspectedCard.ScientificName · @_inspectedCard.Family</div>
-                    </div>
-                    <button type="button" class="btn-outline touch-btn-sm" @onclick="() => _inspectedCard = null">Fermer</button>
-                </div>
-
-                <img src="@_inspectedCard.ImageUrl" alt="@_inspectedCard.CommonName" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; margin-bottom: 1rem;" />
-
-                <p class="bio-text">@_inspectedCard.BiologicalDescription</p>
-                <p style="font-size: 0.84rem; color: var(--figma-text-soft); line-height: 1.55; margin-bottom: 0.5rem;">
-                    <strong>Habitat :</strong> @_inspectedCard.HabitatDescription<br />
-                    <strong>Poids moyen :</strong> @_inspectedCard.WeightKg.ToString("0.##") kg · <strong>Dangerosité :</strong> @_inspectedCard.DangerScore/100<br />
-                    <strong>Stade :</strong> @_inspectedCard.Stage (Niv. @_inspectedCard.Level · @_inspectedCard.ExperiencePoints XP · Finition @_inspectedCard.PolaroidFinish)<br />
-                    <strong>Combat :</strong> ATK @_inspectedCard.CurrentAttack · DEF @_inspectedCard.CurrentDefense · VIT @_inspectedCard.CurrentSpeed
-                </p>
-            </div>
-        </div>
-    }
 }
 
 @code {
     private record BotanicalEmblem(string Label, string DataUri);
 
-    private string _loginIdentifier = string.Empty;
-    private string _loginPassword = string.Empty;
-    private string _regUsername = string.Empty;
-    private string _regEmail = string.Empty;
-    private string _regPassword = string.Empty;
-    private string _inventorySearch = string.Empty;
-
-    private string _inventoryViewMode = "all";
-    private string _inventoryRarityFilter = "ALL";
-    private string _inventorySort = "rarity_desc";
-    private bool _isSubmitting;
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
-    private PlayerCardDto? _inspectedCard;
 
     protected override void OnInitialized()
     {
@@ -416,56 +132,11 @@ else
     private static string BuildVectorIconSvg(string innerSvgContent, string bgColorHex, string ringColorHex) =>
         $"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><circle cx='80' cy='80' r='77' fill='{bgColorHex}' stroke='{ringColorHex}' stroke-width='3'/>{innerSvgContent}</svg>";
 
-    private async Task ExecuteLoginAsync()
-    {
-        _isSubmitting = true;
-        try
-        {
-            var res = await UserService.LoginAsync(new LoginRequestDto(_loginIdentifier.Trim(), _loginPassword));
-            _feedbackSuccess = res.Success;
-            _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null && res.AuthToken is not null)
-            {
-                Session.SetSession(res.Profile, res.AuthToken);
-                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
-                _loginPassword = string.Empty;
-            }
-        }
-        finally
-        {
-            _isSubmitting = false;
-        }
-    }
-
-    private async Task ExecuteRegisterAsync()
-    {
-        _isSubmitting = true;
-        try
-        {
-            var res = await UserService.RegisterAsync(new RegisterUserRequestDto(_regUsername.Trim(), _regEmail.Trim(), _regPassword));
-            _feedbackSuccess = res.Success;
-            _feedbackMessage = res.Message;
-            if (res.Success && res.Profile is not null && res.AuthToken is not null)
-            {
-                Session.SetSession(res.Profile, res.AuthToken);
-                await LocalStorage.SetAsync("bioma_session", res.AuthToken);
-                _regUsername = string.Empty;
-                _regEmail = string.Empty;
-                _regPassword = string.Empty;
-            }
-        }
-        finally
-        {
-            _isSubmitting = false;
-        }
-    }
-
     private async Task LogoutAsync()
     {
         Session.ClearSession();
         await LocalStorage.DeleteAsync("bioma_session");
-        _feedbackSuccess = true;
-        _feedbackMessage = "Vous êtes déconnecté. Choisissez un compte ci-dessous.";
+        Navigation.NavigateTo("/connexion", replace: true);
     }
 
     private async Task SelectEmblemAvatarAsync(string emblemDataUri)
@@ -476,17 +147,7 @@ else
         {
             Session.SetSession(updated);
             _feedbackSuccess = true;
-            _feedbackMessage = "Avatar mis à jour et synchronisé en base.";
-        }
-    }
-
-    private async Task ToggleDeckStatusAsync(Guid playerCardId)
-    {
-        if (Session.CurrentProfile is null) return;
-        var updated = await UserService.ToggleCardInActiveDeckAsync(Session.CurrentProfile.Id, playerCardId);
-        if (updated is not null)
-        {
-            Session.SetSession(updated);
+            _feedbackMessage = "Emblème mis à jour !";
         }
     }
 
@@ -498,41 +159,12 @@ else
         {
             try { await JS.InvokeAsync<string>("BiomaDevice.requestPushPermission"); } catch { }
         }
-        var updated = await UserService.UpdatePushNotificationsAsync(
-            Session.CurrentProfile.Id,
-            nextState);
+        var updated = await UserService.UpdatePushNotificationsAsync(Session.CurrentProfile.Id, nextState);
         if (updated is not null)
         {
             Session.SetSession(updated);
             _feedbackSuccess = true;
-            _feedbackMessage = updated.PushNotificationsEnabled
-                ? "Notifications push activées (US-66)."
-                : "Notifications push désactivées (US-66).";
+            _feedbackMessage = updated.PushNotificationsEnabled ? "Notifications activées." : "Notifications désactivées.";
         }
     }
-
-    private async Task GiveCareAsync(Guid playerCardId)
-    {
-        if (Session.CurrentProfile is null) return;
-        var res = await UserService.GiveDailyCareAsync(Session.CurrentProfile.Id, playerCardId);
-        _feedbackSuccess = res.Success;
-        _feedbackMessage = res.Message;
-        if (res.Profile is not null)
-        {
-            Session.SetSession(res.Profile);
-        }
-    }
-
-    private async Task WakeUpCardAsync(Guid playerCardId)
-    {
-        if (Session.CurrentProfile is null) return;
-        var res = await UserService.WakeUpRestedCardAsync(Session.CurrentProfile.Id, playerCardId);
-        _feedbackSuccess = res.Success;
-        _feedbackMessage = res.Message;
-        if (res.Profile is not null)
-        {
-            Session.SetSession(res.Profile);
-        }
-    }
-
 }

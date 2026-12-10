@@ -9,9 +9,9 @@
 
 <div class="bioma-page-header">
     <div>
-        <h1 class="bioma-title">Expéditions Data · Globe 3D</h1>
+        <h1 class="bioma-title">Expéditions</h1>
         <p class="bioma-subtitle">
-            Explorez les hotspots mondiaux de biodiversité et envoyez vos espèces selon leur saison réelle d'apparition.
+            Explorez les zones de biodiversité du globe et envoyez vos espèces selon leur saison d'apparition.
         </p>
     </div>
 
@@ -20,22 +20,29 @@
         <div class="bioma-stat-counter">
             <span class="bioma-stat-number">@_overview.Hotspots.Count(h => h.IsOpenInCurrentSeason)</span>
             <div class="stat-caption">
-                <div>zones ouvertes · @_overview.CurrentSeasonLabel</div>
+                <div>zones ouvertes en @_overview.CurrentSeasonLabel</div>
                 <div style="color: var(--figma-gold); font-size: 0.72rem;">@_overview.ActiveMissions.Count mission(s) en cours</div>
             </div>
         </div>
     }
 </div>
 
-@if (!string.IsNullOrWhiteSpace(_feedback))
+@if (!string.IsNullOrWhiteSpace(_feedback) && !_feedbackOk)
 {
-    <div class="bioma-banner @(_feedbackOk ? "ok" : "warn")" role="status">
+    <div class="bioma-banner warn" role="status">
         <span>@_feedback</span>
         <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _feedback = null">×</button>
     </div>
 }
 
-@if (_overview is null)
+@if (!Session.IsAuthenticated)
+{
+    <section class="bioma-panel">
+        <p style="margin-bottom: 1rem;">Connectez-vous pour explorer le Globe 3D et lancer des expéditions.</p>
+        <a href="/profil" class="btn-sand" style="width: auto;"><span>Se connecter</span></a>
+    </section>
+}
+else if (_overview is null)
 {
     <p class="muted">Chargement du Globe 3D et des hotspots…</p>
 }
@@ -46,7 +53,7 @@ else
         <section class="bioma-panel" style="padding: 0.95rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
                 <span style="font-size: 0.8rem; color: var(--figma-gold); font-weight: 700;">
-                    Saison actuelle : @_overview.CurrentSeasonLabel (US-19)
+                    Saison actuelle : @_overview.CurrentSeasonLabel
                 </span>
                 <button type="button" class="pill-tab mobile-only-btn" @onclick="() => _drawerCollapsed = !_drawerCollapsed">
                     @(_drawerCollapsed ? "Déplier les contrôles ▲" : "Agrandir le Globe ▼")
@@ -101,39 +108,57 @@ else
                     @if (!_selectedHotspot.IsOpenInCurrentSeason)
                     {
                         <div class="bioma-banner warn" style="margin-bottom: 0;">
-                            <span>Cette zone n'est accessible qu'en <strong>@_selectedHotspot.ActiveSeasonLabel</strong> (US-19). Sélectionnez un hotspot vert ouvert en @_overview.CurrentSeasonLabel.</span>
+                            <span>Cette zone est ouverte en <strong>@_selectedHotspot.ActiveSeasonLabel</strong>. Sélectionnez une zone verte ouverte en @_overview.CurrentSeasonLabel.</span>
                         </div>
                     }
                     else if (_overview.AvailableCards.Count == 0)
                     {
-                        <p class="muted" style="margin: 0;">Aucune carte disponible à envoyer (toutes sont déjà en mission ou au repos).</p>
+                        <p class="muted" style="margin: 0;">Aucune carte disponible à envoyer (toutes sont déjà en expédition).</p>
                     }
                     else
                     {
                         <div class="exp-form">
-                            <label class="form-label">Choisir un animal disponible (US-18)</label>
-                            <select class="bioma-select" @bind="_selectedCardId">
+                            <label class="form-label">Choisir un animal disponible (@_overview.AvailableCards.Count)</label>
+                            <div class="exp-card-picker">
                                 @foreach (var card in _overview.AvailableCards)
                                 {
                                     bool native = card.Biome.Equals(_selectedHotspot.Biome.ToString(), StringComparison.OrdinalIgnoreCase);
-                                    <option value="@card.Id">
-                                        @card.CommonName (Niv.@card.Level · @card.BiomeLabel@(native ? " ★ Bonus biome" : ""))
-                                    </option>
+                                    bool isPicked = _selectedCardId == card.Id;
+                                    <button type="button"
+                                            class="exp-card-pick-row @(isPicked ? "selected" : "")"
+                                            @onclick="() => _selectedCardId = card.Id">
+                                        <img src="@card.ImageUrl" alt="@card.CommonName" class="exp-pick-thumb" />
+                                        <div style="flex: 1; min-width: 0; text-align: left;">
+                                            <div style="font-weight: 700; font-size: 0.8rem; color: var(--figma-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                @card.CommonName
+                                            </div>
+                                            <div style="font-size: 0.7rem; color: var(--figma-text-soft);">
+                                                Niv. @card.Level · @card.BiomeLabel
+                                            </div>
+                                        </div>
+                                        @if (native)
+                                        {
+                                            <span style="font-size: 0.65rem; padding: 2px 6px; border-radius: 999px; background: rgba(74, 222, 128, 0.2); border: 1px solid rgba(74, 222, 128, 0.5); color: #86EFAC; font-weight: 700;">
+                                                Bonus biome
+                                            </span>
+                                        }
+                                    </button>
                                 }
-                            </select>
+                            </div>
 
-                            <label class="form-label">Durée d'exploration</label>
-                            <select class="bioma-select" @bind="_durationSeconds">
-                                <option value="15">Reconnaissance rapide (15 sec)</option>
-                                <option value="45">Expédition standard (45 sec)</option>
-                                <option value="120">Exploration approfondie (2 min)</option>
-                            </select>
+                            @{
+                                var (autoSec, diffLabel) = Bioma.Infrastructure.Services.ExpeditionService.GetAutoDurationForHotspot(_selectedHotspot.SpeciesDensityScore);
+                            }
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.65rem; border-radius: 6px; background: rgba(13, 28, 19, 0.72); border: 1px solid var(--figma-border-strong); font-size: 0.76rem; color: var(--figma-text-soft);">
+                                <span>Difficulté : <strong style="color: var(--figma-cream);">@diffLabel</strong></span>
+                                <span>Durée : <strong style="color: var(--figma-gold);">@autoSec sec</strong></span>
+                            </div>
 
                             <button type="button"
                                     class="btn-sand touch-btn full"
                                     disabled="@(_busy || _selectedCardId == Guid.Empty)"
                                     @onclick="LaunchExpeditionAsync">
-                                <span>@(_busy ? "Envoi en cours…" : "Envoyer en expédition")</span>
+                                <span>@(_busy ? "Envoi en cours…" : $"Envoyer en expédition ({autoSec}s)")</span>
                             </button>
                         </div>
                     }
@@ -163,8 +188,8 @@ else
                                     <div style="flex: 1; min-width: 0;">
                                         <div style="font-weight: 700; color: var(--figma-text);">@m.CardCommonName</div>
                                         <div style="font-size: 0.76rem; color: var(--figma-text-soft);">@m.HotspotName · @m.HotspotBiomeLabel</div>
-                                        <div style="font-size: 0.74rem; color: @(ready ? "#68C587" : "var(--figma-gold)");">
-                                            @(ready ? "✓ Prête à relever !" : $"Retour dans {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))}s")
+                                        <div class="ico-inline" style="font-size: 0.74rem; color: @(ready ? "#68C587" : "var(--figma-gold)");">
+                                            @if (ready) { <BiomaIcon Name="check" Size="13" /><span>Prête à relever !</span> } else { <span>Retour dans @Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))s</span> }
                                         </div>
                                     </div>
                                 </div>
@@ -172,11 +197,11 @@ else
                                     @if (ready)
                                     {
                                         <button type="button" class="btn-sand touch-btn" disabled="@_busy" @onclick="() => ClaimAsync(m.Id)">
-                                            <span>Réclamer récompenses (US-20)</span>
+                                            <span>Réclamer les récompenses</span>
                                         </button>
                                     }
                                     <button type="button" class="btn-outline touch-btn" disabled="@_busy" @onclick="() => CancelAsync(m.Id)">
-                                        <span>Annuler &amp; récupérer (US-21)</span>
+                                        <span>Annuler</span>
                                     </button>
                                 </div>
                             </div>
@@ -185,20 +210,29 @@ else
                 }
             </div>
 
-            <!-- SOUVENIR COHÉRENT AU BIOME (US-65) -->
-            @if (_lastSouvenirMission is not null && !string.IsNullOrWhiteSpace(_lastSouvenirMission.SouvenirImageUrl))
+            <!-- RAPPORT DE RETOUR D'EXPÉDITION -->
+            @if (_lastSouvenirMission is not null)
             {
                 <div class="bioma-panel-dark" style="padding: 0.9rem; border-radius: 8px; border: 1px solid var(--figma-gold); margin-bottom: 1rem;">
-                    <div style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--figma-gold); margin-bottom: 0.4rem;">
-                        Cliché d'expédition · Cohérence Biome (US-65)
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem;">
+                        <span style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--figma-gold); font-weight: 700;">
+                            Retour d'expédition
+                        </span>
+                        <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _lastSouvenirMission = null">×</button>
                     </div>
-                    <img src="@_lastSouvenirMission.SouvenirImageUrl" alt="@_lastSouvenirMission.CardCommonName" style="width: 100%; border-radius: 6px; margin-bottom: 0.5rem;" />
-                    <div style="font-size: 0.8rem; color: var(--figma-text);">
-                        <strong>@_lastSouvenirMission.CardCommonName</strong> — +@_lastSouvenirMission.RewardCurrency cr. · +@_lastSouvenirMission.RewardXp XP
-                        @if (!string.IsNullOrEmpty(_lastSouvenirMission.DiscoveredSpeciesName))
+                    <div style="display: flex; gap: 0.85rem; align-items: center;">
+                        @if (!string.IsNullOrWhiteSpace(_lastSouvenirMission.CardImageUrl))
                         {
-                            <span> · Découverte : <strong>@_lastSouvenirMission.DiscoveredSpeciesName</strong></span>
+                            <img src="@_lastSouvenirMission.CardImageUrl" alt="@_lastSouvenirMission.CardCommonName" style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--figma-border-strong); flex-shrink: 0;" />
                         }
+                        <div style="font-size: 0.8rem; color: var(--figma-text); line-height: 1.45;">
+                            <div><strong>@_lastSouvenirMission.CardCommonName</strong> — @_lastSouvenirMission.HotspotName</div>
+                            <div style="color: #68C587; font-weight: 700;">+@_lastSouvenirMission.RewardCurrency cr. · +@_lastSouvenirMission.RewardXp XP</div>
+                            @if (!string.IsNullOrEmpty(_lastSouvenirMission.DiscoveredSpeciesName))
+                            {
+                                <div style="color: var(--figma-gold);">Nouvelle espèce découverte : <strong>@_lastSouvenirMission.DiscoveredSpeciesName</strong></div>
+                            }
+                        </div>
                     </div>
                 </div>
             }
@@ -232,7 +266,6 @@ else
     private HotspotDto? _selectedHotspot;
     private ExpeditionMissionDto? _lastSouvenirMission;
     private Guid _selectedCardId;
-    private int _durationSeconds = 15;
     private bool _busy;
     private bool _drawerCollapsed;
     private bool _globeReady;
@@ -240,15 +273,18 @@ else
     private bool _feedbackOk = true;
     private DotNetObjectReference<Expeditions>? _selfRef;
     private System.Threading.Timer? _ticker;
+    private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Session.IsAuthenticated) return;
         await ReloadAsync();
         _ticker = new System.Threading.Timer(_ =>
         {
+            if (_disposed) return;
             if (_overview?.ActiveMissions.Count > 0)
             {
-                _ = InvokeAsync(StateHasChanged);
+                _ = InvokeAsync(() => { if (!_disposed) StateHasChanged(); });
             }
         }, null, 1000, 1000);
     }
@@ -259,7 +295,14 @@ else
         {
             _globeReady = true;
             _selfRef ??= DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("BiomaGlobe3D.init", GlobeCanvasId, _selfRef, BuildJsHotspots(), _selectedHotspot?.Id.ToString());
+            try
+            {
+                await JS.InvokeVoidAsync("BiomaGlobe3D.init", GlobeCanvasId, _selfRef, BuildJsHotspots(), _selectedHotspot?.Id.ToString());
+            }
+            catch
+            {
+                _globeReady = false;
+            }
         }
     }
 
@@ -315,8 +358,9 @@ else
         _busy = true;
         try
         {
+            var (autoSec, _) = Bioma.Infrastructure.Services.ExpeditionService.GetAutoDurationForHotspot(_selectedHotspot.SpeciesDensityScore);
             var res = await ExpeditionService.StartExpeditionAsync(new StartExpeditionRequestDto(
-                Session.PlayerId, _selectedCardId, _selectedHotspot.Id, _durationSeconds, Guid.NewGuid()));
+                Session.PlayerId, _selectedCardId, _selectedHotspot.Id, autoSec, Guid.NewGuid()));
             _feedbackOk = res.Success;
             _feedback = res.Message;
             if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
@@ -351,8 +395,11 @@ else
         try
         {
             var res = await ExpeditionService.CancelExpeditionAsync(Session.PlayerId, missionId, Guid.NewGuid());
-            _feedbackOk = res.Success;
-            _feedback = res.Message;
+            if (!res.Success)
+            {
+                _feedbackOk = false;
+                _feedback = res.Message;
+            }
             if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
             await ReloadAsync();
         }
@@ -361,9 +408,10 @@ else
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _ticker?.Dispose();
         try { await JS.InvokeVoidAsync("BiomaGlobe3D.dispose", GlobeCanvasId); }
-        catch (JSDisconnectedException) { }
+        catch { }
         _selfRef?.Dispose();
     }
 }

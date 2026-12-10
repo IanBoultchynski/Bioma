@@ -200,8 +200,10 @@ public sealed class BacklogAndConcurrencyTests : IAsyncLifetime
         var outcomes = await Task.WhenAll(Task.Run(() => RunFusion(req1)), Task.Run(() => RunFusion(req2)));
         var winner = Assert.Single(outcomes, r => r.Success);
         Assert.NotNull(winner.HybridCard);
+        Assert.Equal("Hybride", winner.HybridCard!.Rarity);
+        Assert.Equal("Hybride", winner.HybridCard.RarityLabel);
         Assert.True(winner.ClipSynergyScore >= 0.50);
-        Assert.StartsWith("data:image/svg+xml", winner.HybridCard!.ImageUrl); // US-43 : visuel hybride unique !
+        Assert.StartsWith("data:image/", winner.HybridCard.ImageUrl); // US-43 : visuel hybride unique !
         Assert.Equal("Holographique", winner.HybridCard.PolaroidFinish);
 
         // Rejeu idempotent du gagnant -> renvoie exactement le même hybride sans redébiter
@@ -210,13 +212,13 @@ public sealed class BacklogAndConcurrencyTests : IAsyncLifetime
         Assert.True(replay.Success);
         Assert.Equal(winner.HybridCard.Id, replay.HybridCard!.Id);
 
-        // US-46 : Les 2 parents sont désormais AuRepos et le solde exact a été débité une seule fois (500 - 200 = 300, 25 - 20 = 5)
+        // Les 2 parents restent disponibles après fusion et le solde exact a été débité une seule fois (500 - 200 = 300, 25 - 20 = 5)
         await using var checkFinal = Open();
         var finalPlayer = await checkFinal.Players.FindAsync(IanId);
         Assert.Equal(300, finalPlayer!.VirtualCurrency);
         Assert.Equal(5, finalPlayer.Energy);
-        Assert.Equal(CardState.AuRepos, (await checkFinal.PlayerCards.FindAsync(cardAId))!.State);
-        Assert.Equal(CardState.AuRepos, (await checkFinal.PlayerCards.FindAsync(cardBId))!.State);
+        Assert.Equal(CardState.Disponible, (await checkFinal.PlayerCards.FindAsync(cardAId))!.State);
+        Assert.Equal(CardState.Disponible, (await checkFinal.PlayerCards.FindAsync(cardBId))!.State);
     }
 
     [Fact]
@@ -274,28 +276,31 @@ public sealed class BacklogAndConcurrencyTests : IAsyncLifetime
     [Fact]
     public async Task Battle1v1_ScientificPower_EloUpdate_AndIdempotentSingleExecution()
     {
-        // US-57 : Vérifie que le poids, la dangerosité et le biome natal (+25%) influencent le score
-        double lionInSavane = BattleService.CalculateScientificCombatPower(80, 65, 60, 190.0, 88, BiomeType.Savane, BiomeType.Savane);
-        double lionInToundra = BattleService.CalculateScientificCombatPower(80, 65, 60, 190.0, 88, BiomeType.Savane, BiomeType.Toundra);
-        Assert.True(lionInSavane > lionInToundra * 1.20);
+        // US-57 : Vérifie la matrice d'affinité biome (+25% natal vs -15% milieu hostile)
+        var (savaneMult, _) = BattleService.GetBiomeAffinity(BiomeType.Savane, BiomeType.Savane);
+        var (toundraMult, _) = BattleService.GetBiomeAffinity(BiomeType.Savane, BiomeType.Toundra);
+        Assert.Equal(1.25, savaneMult);
+        Assert.Equal(0.85, toundraMult);
 
-        // US-58 & Anti double-soumission : 2 appels parallèles avec même RequestId -> 1 seul match & 1 seule MAJ Elo
+        // US-58 & Anti double-soumission : 2 appels parallèles avec même RequestId -> 1 seul match, 1 seule MAJ Elo & récompenses
         var matchReqId = Guid.NewGuid();
-        async Task<BattleMatchResultDto> Fight()
+        async Task<BattleResultDto> Fight()
         {
             await using var c = Open();
-            return await new BattleService(c, new UserProfileService(c))
-                .StartAndResolveMatchAsync(new StartBattleRequestDto(IanId, ArfaoumoId, BiomeType.Savane, matchReqId));
+            return await new BattleService(c, new Random(42))
+                .StartBattleAsync(new StartBattleRequestDto(IanId, ArfaoumoId, BiomeType.Savane, null, matchReqId));
         }
 
         var res = await Task.WhenAll(Task.Run(Fight), Task.Run(Fight));
         Assert.All(res, r => Assert.True(r.Success));
         Assert.Equal(res[0].MatchId, res[1].MatchId);
-        Assert.Equal(res[0].EloAfter, res[1].EloAfter);
+        Assert.Equal(res[0].PlayerSide!.EloAfter, res[1].PlayerSide!.EloAfter);
+        Assert.True(res[0].RewardCurrency > 0);
+        Assert.True(res[0].RewardXp > 0);
 
         await using var verify = Open();
         Assert.Equal(1, await verify.BattleMatches.CountAsync());
-        Assert.Equal(res[0].EloAfter, (await verify.Players.FindAsync(IanId))!.EloRating);
+        Assert.Equal(res[0].PlayerSide!.EloAfter, (await verify.Players.FindAsync(IanId))!.EloRating);
     }
 
     [Fact]

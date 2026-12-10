@@ -1,8 +1,10 @@
+import base64
 import io
 import sys
 import pathlib
 import unittest
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -13,6 +15,7 @@ from app.classifier_service import BiomaAnimalClassifier
 from app.clip_lab_service import (
     compute_clip_synergy_and_coherence,
     compute_dbscan_hotspots,
+    fuse_animal_images_with_clip,
     generate_biome_expedition_visual,
     generate_unique_hybrid_svg_data_uri,
 )
@@ -80,6 +83,21 @@ class TestVisionAndClip(unittest.TestCase):
         svg2 = generate_unique_hybrid_svg_data_uri("Renard x Loup", "Hybridus vulpes-lupus", "Renard", "Loup", "ForetTemperee", "Taiga", base["clip_synergy_score"], True, "seed-2")
         self.assertTrue(svg1.startswith("data:image/svg+xml;utf8,"))
         self.assertNotEqual(svg1, svg2)
+
+        # Fusion réelle de 2 images d'animaux -> JPEG fusionné (512x512 RGB distinct de chaque parent)
+        parent_a_uri = "data:image/jpeg;base64," + base64.b64encode(_jpeg_bytes((200, 95, 35), draw_detail=True)).decode("ascii")
+        parent_b_uri = "data:image/jpeg;base64," + base64.b64encode(_jpeg_bytes((40, 110, 195), draw_detail=True)).decode("ascii")
+        fused_uri, _, _ = fuse_animal_images_with_clip(
+            "Renard roux", "Vulpes vulpes", "ForetTemperee", parent_a_uri,
+            "Loup gris", "Canis lupus", "Taiga", parent_b_uri,
+            "Renard x Loup", "Hybridus vulpes-lupus", base["clip_synergy_score"], True, "seed-img-1",
+        )
+        self.assertTrue(fused_uri.startswith("data:image/jpeg;base64,"))
+        fused_bytes = base64.b64decode(fused_uri.split(",", 1)[1])
+        fused_img = Image.open(io.BytesIO(fused_bytes))
+        self.assertEqual(fused_img.size, (512, 512))
+        arr = np.asarray(fused_img, dtype=np.float32)
+        self.assertGreater(float(arr.std()), 5.0)
 
     def test_us16_us17_us65_dbscan_hotspots_and_biome_visual(self):
         hotspots = compute_dbscan_hotspots()

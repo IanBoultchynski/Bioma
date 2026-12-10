@@ -8,7 +8,8 @@ public enum CardRarity
     Commune = 0,
     PeuCommune = 1,
     Rare = 2,
-    Legendaire = 3
+    Legendaire = 3,
+    Hybride = 4
 }
 
 /// <summary>

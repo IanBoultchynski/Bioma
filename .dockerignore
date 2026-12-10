@@ -1,0 +1,15 @@
+.git
+.gitignore
+.vs
+.vscode
+data/
+**/bin/
+**/obj/
+**/__pycache__/
+.venv/
+venv/
+**/*.blend
+**/*.blend1
+**/*.blend2
+.env
+.env.*

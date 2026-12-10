@@ -103,8 +103,9 @@ public sealed class PlayerTransactionTests : IAsyncLifetime
         for (int i = 0; i < 3; i++)
         {
             var q = (await b.StartRandomCatalogueQuestionAsync(Player))!;
-            var species = await first.Cards.FindAsync(q.SpeciesCardId);
-            var index = q.Choices.FindIndex(choice => choice == q.SpeciesRarityLabel || choice == species!.ScientificName || choice == species.CommonName);
+            var op = await first.PlayerOperations.AsNoTracking().SingleAsync(o => o.Id == $"quiz/{Player}");
+            using var ticketJson = System.Text.Json.JsonDocument.Parse(op.Payload);
+            var index = ticketJson.RootElement.GetProperty("QuestionEntity").GetProperty("CorrectChoiceIndex").GetInt32();
             Assert.Equal(4, q.Choices.Distinct().Count());
             Assert.InRange(index, 0, 3);
             var answer = new SubmitQuizAnswerDto(Player, q.SessionToken, q.QuestionId, i == 1 ? (index + 1) % 4 : index);
@@ -120,7 +121,7 @@ public sealed class PlayerTransactionTests : IAsyncLifetime
                 Assert.Equal(i == 0, r.IsCorrect);
                 Assert.Equal(i == 2, r.IsTimeOut);
                 Assert.Equal(i == 0 ? q.RewardCurrency : 0, r.EarnedCurrency);
-                Assert.Equal(i == 0 ? q.RewardXp : 0, r.EarnedXp);
+                Assert.Equal(0, r.EarnedXp);
             });
         }
         Assert.Null(await a.StartRandomCatalogueQuestionAsync(Player));

@@ -9,6 +9,8 @@ BIOMA - Backend Python FastAPI (v3.0) :
 
 import asyncio
 import base64
+from contextlib import asynccontextmanager
+import os
 from typing import List, Optional
 
 import httpx
@@ -22,12 +24,20 @@ from .clip_lab_service import (
     MAX_LAB_CONCURRENCY,
     compute_clip_synergy_and_coherence,
     compute_dbscan_hotspots,
+    fuse_animal_images_with_clip,
     generate_biome_expedition_visual,
-    generate_unique_hybrid_svg_data_uri,
 )
 from .taxonomy_catalog import TAXONOMY_CATALOG, deduce_biome_from_coords
 
-app = FastAPI(title="Bioma AI, Vision & Biodiversity API", version="3.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Pré-charge OpenAI CLIP + cache texte au démarrage du conteneur (évite la latence à la 1re photo)
+    if os.getenv("BIOMA_EAGER_LOAD", "1").lower() not in ("0", "false", "no", "off"):
+        await asyncio.to_thread(CLASSIFIER_INSTANCE.try_initialize_models)
+    yield
+
+
+app = FastAPI(title="Bioma AI, Vision & Biodiversity API", version="3.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -99,6 +109,8 @@ class ClipFusionRequest(BaseModel):
     use_catalyst_boost: bool = False
     simulate_overload: bool = False
     request_seed: str = "bioma"
+    parent_a_image_url: Optional[str] = None
+    parent_b_image_url: Optional[str] = None
 
 
 class ClipFusionResponse(BaseModel):
@@ -129,6 +141,7 @@ async def health():
     return {
         "status": "healthy",
         "service": "Bioma Python AI (TukeCS/animal-classifier + CLIP + DBSCAN)",
+        "model_ready": CLASSIFIER_INSTANCE._vision_model is not None,
         "classifier_backend": CLASSIFIER_INSTANCE.backend_mode,
         "supported_species_count": CLASSIFIER_INSTANCE.supported_species_count,
         "catalog_species_count": len(TAXONOMY_CATALOG),
@@ -200,7 +213,8 @@ async def identify_animal(request: IdentifyRequest):
             detected_biome=deduce_biome_from_coords(request.latitude, request.longitude),
         )
 
-    outcome = CLASSIFIER_INSTANCE.classify_image_bytes(
+    outcome = await asyncio.to_thread(
+        CLASSIFIER_INSTANCE.classify_image_bytes,
         image_bytes=image_bytes,
         latitude=request.latitude,
         longitude=request.longitude,
@@ -230,7 +244,8 @@ async def fuse_with_clip(request: ClipFusionRequest):
         ) from exc
 
     try:
-        metrics = compute_clip_synergy_and_coherence(
+        metrics = await asyncio.to_thread(
+            compute_clip_synergy_and_coherence,
             species_a_name=request.parent_a_name,
             scientific_a=request.parent_a_scientific,
             biome_a=request.parent_a_biome,
@@ -244,28 +259,36 @@ async def fuse_with_clip(request: ClipFusionRequest):
             use_catalyst_boost=request.use_catalyst_boost,
         )
 
-        image_uri = generate_unique_hybrid_svg_data_uri(
-            hybrid_name=request.hybrid_name,
-            scientific_name=request.hybrid_scientific,
-            parent_a_name=request.parent_a_name,
-            parent_b_name=request.parent_b_name,
+        image_uri, visual_coherence, used_neural_fusion = await asyncio.to_thread(
+            fuse_animal_images_with_clip,
+            species_a_name=request.parent_a_name,
+            scientific_a=request.parent_a_scientific,
             biome_a=request.parent_a_biome,
+            parent_a_image_url=request.parent_a_image_url,
+            species_b_name=request.parent_b_name,
+            scientific_b=request.parent_b_scientific,
             biome_b=request.parent_b_biome,
+            parent_b_image_url=request.parent_b_image_url,
+            hybrid_name=request.hybrid_name,
+            hybrid_scientific=request.hybrid_scientific,
             synergy_score=metrics["clip_synergy_score"],
             use_catalyst_boost=request.use_catalyst_boost,
             seed_token=request.request_seed,
         )
 
+        final_coherence = visual_coherence if visual_coherence is not None else metrics["clip_coherence_score"]
+        used_neural = bool(metrics["used_neural_clip"] or used_neural_fusion)
+
         return ClipFusionResponse(
             success=True,
             clip_synergy_score=metrics["clip_synergy_score"],
-            clip_coherence_score=metrics["clip_coherence_score"],
+            clip_coherence_score=final_coherence,
             clip_stat_multiplier=metrics["clip_stat_multiplier"],
             total_stat_multiplier=metrics["total_stat_multiplier"],
             synergy_explanation=metrics["synergy_explanation"],
             hybrid_prompt=metrics["hybrid_prompt"],
             generated_image_url=image_uri,
-            used_neural_clip=metrics["used_neural_clip"],
+            used_neural_clip=used_neural,
         )
     finally:
         LAB_SEMAPHORE.release()

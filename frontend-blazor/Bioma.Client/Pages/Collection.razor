@@ -1,0 +1,677 @@
+@page "/collection"
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@using Bioma.Infrastructure.Services
+@inject IUserProfileService UserService
+@inject UserSessionState Session
+
+<div class="bioma-page-header">
+    <div>
+        <h1 class="bioma-title">Collection &amp; Decks</h1>
+        <p class="bioma-subtitle">
+            Gérez vos espèces collectées et composez jusqu'à 8 decks personnalisés (8 cartes, 1 par espèce).
+        </p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_errorMessage))
+{
+    <AlertBanner Message="@_errorMessage" Success="false" OnDismiss="() => _errorMessage = null" />
+}
+
+@if (Session.CurrentProfile is null)
+{
+    <section class="bioma-panel">
+        <p style="margin-bottom: 1rem;">Connectez-vous pour consulter votre collection et gérer vos decks.</p>
+        <a href="/profil" class="btn-sand" style="width: auto;"><span>Se connecter</span></a>
+    </section>
+}
+else if (_decksState is null)
+{
+    <p style="color: var(--figma-text-muted);">Chargement de votre collection et de vos decks…</p>
+}
+else
+{
+    var profile = Session.CurrentProfile;
+    var inventoryById = profile.Inventory.ToDictionary(c => c.Id);
+    var currentDeck = _decksState.Decks[_decksState.ActiveDeckIndex];
+    var deckCardIds = currentDeck.CardIds.Where(id => id.HasValue).Select(id => id!.Value).ToHashSet();
+    var deckSpeciesIds = currentDeck.CardIds
+        .Where(id => id.HasValue && inventoryById.TryGetValue(id.Value, out _))
+        .Select(id => inventoryById[id!.Value].SpeciesCardId)
+        .ToHashSet();
+    int filledCount = deckCardIds.Count;
+    bool isDeckFull = filledCount >= ProgressionService.MaxActiveDeckSize;
+
+    var availableBiomes = profile.Inventory
+        .Select(c => (c.Biome, c.BiomeLabel))
+        .DistinctBy(b => b.Biome)
+        .OrderBy(b => b.BiomeLabel)
+        .ToList();
+
+    <!-- 1. GESTIONNAIRE DE 8 DECKS NOMMABLES (EMPLACEMENTS FIXES 1 À 8) -->
+    <section class="bioma-panel deck-builder-panel" style="margin-bottom: 1.25rem;">
+        <div class="deck-builder-head">
+            <div class="deck-nav-bar">
+                <button type="button"
+                        class="deck-arrow-btn"
+                        disabled="@_isDeckBusy"
+                        title="Deck précédent"
+                        @onclick="() => SwitchDeckAsync(-1)">
+                    ◀
+                </button>
+
+                <div class="deck-name-wrap">
+                    <input type="text"
+                           class="deck-name-input"
+                           maxlength="28"
+                           value="@currentDeck.Name"
+                           @onchange="OnDeckNameChangedAsync"
+                           aria-label="Nom du deck"
+                           title="Cliquez pour renommer ce deck" />
+                    <span class="deck-index-tag">Deck @(_decksState.ActiveDeckIndex + 1)/@UserProfileService.TotalPlayerDecks · @filledCount/@ProgressionService.MaxActiveDeckSize</span>
+                </div>
+
+                <button type="button"
+                        class="deck-arrow-btn"
+                        disabled="@_isDeckBusy"
+                        title="Deck suivant"
+                        @onclick="() => SwitchDeckAsync(1)">
+                    ▶
+                </button>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button"
+                        class="btn-outline touch-btn-sm"
+                        disabled="@(_isDeckBusy || !profile.Inventory.Any(c => c.State.Equals("Disponible", StringComparison.OrdinalIgnoreCase)))"
+                        @onclick="AutoEquipBestDeckAsync"
+                        title="Remplir automatiquement ce deck avec 8 espèces équilibrées">
+                    <span>Auto</span>
+                </button>
+                @if (filledCount > 0)
+                {
+                    <button type="button"
+                            class="btn-outline touch-btn-sm"
+                            disabled="@_isDeckBusy"
+                            @onclick="ClearDeckAsync">
+                        <span>Vider</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (_pendingSwapCard is not null)
+        {
+            <div class="deck-swap-banner" style="margin-bottom: 0.8rem;">
+                <span>Cliquez sur l'emplacement à remplacer par <strong>@_pendingSwapCard.CommonName</strong></span>
+                <button type="button" class="btn-outline" style="padding: 0.2rem 0.6rem; font-size: 0.72rem;" @onclick="CancelSwap">Annuler</button>
+            </div>
+        }
+        else if (_selectedSlotToReplace.HasValue)
+        {
+            int targetNum = _selectedSlotToReplace.Value + 1;
+            <div class="deck-swap-banner" style="margin-bottom: 0.8rem;">
+                <span>Emplacement #@targetNum sélectionné — cliquez sur une carte dans votre collection pour la placer ici.</span>
+                <button type="button" class="btn-outline" style="padding: 0.2rem 0.6rem; font-size: 0.72rem;" @onclick="CancelSwap">Annuler</button>
+            </div>
+        }
+
+        <div class="deck-slots-grid">
+            @for (int i = 0; i < ProgressionService.MaxActiveDeckSize; i++)
+            {
+                int slotIdx = i;
+                Guid? cid = slotIdx < currentDeck.CardIds.Count ? currentDeck.CardIds[slotIdx] : null;
+                PlayerCardDto? slotCard = cid.HasValue && inventoryById.TryGetValue(cid.Value, out var found) ? found : null;
+                bool isSlotTargeted = _selectedSlotToReplace == slotIdx;
+                bool isSwapTarget = _pendingSwapCard is not null;
+
+                if (slotCard is not null)
+                {
+                    string rCss = PolaroidPrint.RarityCssFromString(slotCard.Rarity);
+                    var sProf = BiomaSnapEngine.GetCardProfile(slotCard);
+                    <div class="deck-slot-item filled @(isSlotTargeted || isSwapTarget ? "is-target" : "")"
+                         @onclick="async () => { if (isSwapTarget) await CompleteSwapIntoSlotAsync(slotIdx); }">
+                        <div class="deck-slot-num" style="background: rgba(37, 99, 235, 0.25); color: #93C5FD;">⚡@sProf.EnergyCost</div>
+                        <img src="@slotCard.ImageUrl" alt="@slotCard.CommonName" class="deck-slot-thumb" @onclick:stopPropagation="true" @onclick="() => _inspectedCard = slotCard" />
+                        <div class="deck-slot-body">
+                            <div class="deck-slot-title">
+                                <span class="polaroid-dot @rCss" style="margin: 0;"></span>
+                                <strong title="@slotCard.CommonName">@slotCard.CommonName</strong>
+                            </div>
+                            <div class="deck-slot-sub">@slotCard.BiomeLabel · Niv. @slotCard.Level</div>
+                        </div>
+                        <div class="deck-slot-actions-vert" @onclick:stopPropagation="true">
+                            @if (isSwapTarget)
+                            {
+                                <button type="button"
+                                        class="deck-slot-icon-btn swap active"
+                                        disabled="@_isDeckBusy"
+                                        title="Placer @_pendingSwapCard!.CommonName ici"
+                                        @onclick="() => CompleteSwapIntoSlotAsync(slotIdx)">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                                    </svg>
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="deck-slot-icon-btn swap @(isSlotTargeted ? "active" : "")"
+                                        disabled="@_isDeckBusy"
+                                        title="Changer la carte de l'emplacement #@(slotIdx + 1)"
+                                        @onclick="() => SelectSlotToReplace(slotIdx)">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M7 16V4m0 0L3 8m4-4l4 4" /><path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                                    </svg>
+                                </button>
+                                <button type="button"
+                                        class="deck-slot-icon-btn remove"
+                                        disabled="@_isDeckBusy"
+                                        title="Retirer du deck"
+                                        @onclick="() => RemoveSlotAsync(slotIdx)">
+                                    ✕
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <button type="button"
+                            class="deck-slot-item empty @(isSlotTargeted || isSwapTarget ? "is-target" : "")"
+                            disabled="@_isDeckBusy"
+                            title="Cliquez pour cibler l'emplacement #@(slotIdx + 1)"
+                            @onclick="async () => { if (isSwapTarget) await CompleteSwapIntoSlotAsync(slotIdx); else SelectSlotToReplace(slotIdx); }">
+                        <div class="deck-slot-num">#@(slotIdx + 1)</div>
+                        <div class="deck-slot-empty-text">
+                            <strong>@(isSlotTargeted ? "Emplacement ciblé" : "Emplacement libre")</strong>
+                            <span>@(isSwapTarget ? $"Placer {_pendingSwapCard!.CommonName} ici" : "Cliquez pour cibler ou équipez une carte")</span>
+                        </div>
+                    </button>
+                }
+            }
+        </div>
+    </section>
+
+    <!-- 2. COLLECTION COMPLÈTE -->
+    <section class="bioma-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.9rem;">
+            <div class="pill-tabs" style="margin-bottom: 0;">
+                <button type="button"
+                        class="pill-tab @(_inventoryViewMode == "all" ? "active" : "")"
+                        @onclick='() => _inventoryViewMode = "all"'>
+                    Toutes (@profile.Inventory.Count)
+                </button>
+                <button type="button"
+                        class="pill-tab @(_inventoryViewMode == "available" ? "active" : "")"
+                        @onclick='() => _inventoryViewMode = "available"'>
+                    Disponibles (@profile.Inventory.Count(c => c.State.Equals("Disponible", StringComparison.OrdinalIgnoreCase)))
+                </button>
+                <button type="button"
+                        class="pill-tab @(_inventoryViewMode == "deck" ? "active" : "")"
+                        @onclick='() => _inventoryViewMode = "deck"'>
+                    Dans le Deck (@filledCount)
+                </button>
+                <button type="button"
+                        class="pill-tab @(_inventoryViewMode == "busy" ? "active" : "")"
+                        @onclick='() => _inventoryViewMode = "busy"'>
+                    En expédition (@profile.Inventory.Count(c => c.State.Equals("EnExpedition", StringComparison.OrdinalIgnoreCase)))
+                </button>
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <select class="bioma-select" style="width: auto; padding: 0.4rem 0.65rem; font-size: 0.75rem;" @bind="_inventoryBiomeFilter">
+                    <option value="ALL">Tous les biomes</option>
+                    @foreach (var b in availableBiomes)
+                    {
+                        <option value="@b.Biome">@b.BiomeLabel</option>
+                    }
+                </select>
+
+                <select class="bioma-select" style="width: auto; padding: 0.4rem 0.65rem; font-size: 0.75rem;" @bind="_inventorySort">
+                    <option value="rarity_desc">Trier : Rareté (Hybride → Commune)</option>
+                    <option value="cost_asc">Trier : Coût (1 → 5)</option>
+                    <option value="level_desc">Trier : Niveau</option>
+                    <option value="recent">Trier : Plus récentes</option>
+                </select>
+
+                <input type="text"
+                       class="bioma-input"
+                       style="max-width: 200px; padding: 0.4rem 0.7rem;"
+                       @bind="_inventorySearch"
+                       @bind:event="oninput"
+                       placeholder="Rechercher une espèce..." />
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1.15rem;">
+            @foreach (var rTab in new[]
+            {
+                ("ALL", "Toutes les raretés", ""),
+                ("Hybride", "Hybride", "hybride"),
+                ("Legendaire", "Légendaire", "legendaire"),
+                ("Rare", "Rare", "rare"),
+                ("PeuCommune", "Peu commune", "peu-commune"),
+                ("Commune", "Commune", "commune")
+            })
+            {
+                <button type="button"
+                        class="pill-tab @(_inventoryRarityFilter == rTab.Item1 ? "active" : "")"
+                        style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.73rem; padding: 0.25rem 0.7rem;"
+                        @onclick="() => _inventoryRarityFilter = rTab.Item1">
+                    @if (!string.IsNullOrEmpty(rTab.Item3))
+                    {
+                        <span class="polaroid-dot @rTab.Item3" style="margin: 0;"></span>
+                    }
+                    <span>@rTab.Item2</span>
+                </button>
+            }
+        </div>
+
+        @{
+            IEnumerable<PlayerCardDto> sourceList = _inventoryViewMode switch
+            {
+                "deck"      => currentDeck.CardIds.Where(id => id.HasValue && inventoryById.ContainsKey(id.Value)).Select(id => inventoryById[id!.Value]),
+                "available" => profile.Inventory.Where(c => c.State.Equals("Disponible", StringComparison.OrdinalIgnoreCase)),
+                "busy"      => profile.Inventory.Where(c => c.State.Equals("EnExpedition", StringComparison.OrdinalIgnoreCase)),
+                _           => profile.Inventory
+            };
+
+            if (_inventoryBiomeFilter != "ALL")
+                sourceList = sourceList.Where(c => c.Biome.Equals(_inventoryBiomeFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (_inventoryRarityFilter != "ALL")
+                sourceList = sourceList.Where(c => c.Rarity.Equals(_inventoryRarityFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(_inventorySearch))
+            {
+                sourceList = sourceList.Where(c =>
+                    c.CommonName.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) ||
+                    c.ScientificName.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) ||
+                    c.Family.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) ||
+                    c.BiomeLabel.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase));
+            }
+
+            static int RarityRank(string r) => r.ToLowerInvariant() switch
+            {
+                "hybride"    => 5,
+                "legendaire" => 4,
+                "rare"       => 3,
+                "peucommune" => 2,
+                _            => 1
+            };
+
+            var displayedCards = (_inventorySort switch
+            {
+                "recent"     => sourceList.OrderByDescending(c => c.AcquiredAt),
+                "level_desc" => sourceList.OrderByDescending(c => c.Level).ThenByDescending(c => c.ExperiencePoints),
+                "cost_asc"   => sourceList.OrderBy(c => BiomaSnapEngine.GetCardProfile(c).EnergyCost).ThenBy(c => c.CommonName),
+                _            => sourceList.OrderByDescending(c => RarityRank(c.Rarity)).ThenBy(c => c.CommonName)
+            }).ToList();
+        }
+
+        @if (displayedCards.Count == 0)
+        {
+            <div class="bioma-panel-dark" style="text-align: center; padding: 2.25rem 1.5rem;">
+                <div style="font-family: var(--font-serif); font-size: 1.15rem; color: var(--figma-cream); margin-bottom: 0.4rem;">
+                    Aucune carte dans cette sélection
+                </div>
+                <p style="font-size: 0.8rem; color: var(--figma-text-muted); margin: 0;">
+                    Modifiez vos filtres pour afficher vos autres espèces.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1.1rem;">
+                @foreach (var card in displayedCards)
+                {
+                    string rCss = PolaroidPrint.RarityCssFromString(card.Rarity);
+                    string finishCss = $"finish-{(card.PolaroidFinish ?? "Standard").ToLowerInvariant()}";
+                    bool isOnExpedition = card.State.Equals("EnExpedition", StringComparison.OrdinalIgnoreCase);
+                    bool isInCurrentDeck = deckCardIds.Contains(card.Id);
+                    bool isDuplicateSpecies = !isInCurrentDeck && deckSpeciesIds.Contains(card.SpeciesCardId);
+                    bool isDimmed = isInCurrentDeck || isDuplicateSpecies;
+                    bool isPendingSwap = _pendingSwapCard?.Id == card.Id;
+                    int xpInLevel = card.ExperiencePoints % 100;
+                    var snapProf = BiomaSnapEngine.GetCardProfile(card);
+
+                    <div class="polaroid-card rarity-border-@rCss @finishCss @(isDimmed ? "in-deck-dimmed" : "") @(isPendingSwap ? "is-swap-source" : "")"
+                         style="cursor: default; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div>
+                            <div class="polaroid-photo-wrap" style="cursor: pointer;" @onclick="() => _inspectedCard = card" title="Voir la fiche biologique">
+                                <img class="polaroid-photo" src="@card.ImageUrl" alt="@card.CommonName" loading="lazy" />
+                                <span class="rarity-badge @rCss" style="position: absolute; top: 6px; right: 6px; font-size: 0.62rem; padding: 2px 7px;">
+                                    @card.RarityLabel
+                                </span>
+                                <span style="position: absolute; bottom: 6px; left: 6px; background: @(card.Stage == "Adulte" ? "rgba(222, 184, 97, 0.95)" : "rgba(17, 36, 27, 0.88)"); color: @(card.Stage == "Adulte" ? "#15291E" : "#F5F1E6"); font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                                    Niv. @card.Level · @card.Stage
+                                </span>
+                                @if (isInCurrentDeck)
+                                {
+                                    <span class="in-deck-overlay-badge">Dans le deck</span>
+                                }
+                                else if (isDuplicateSpecies)
+                                {
+                                    <span class="in-deck-overlay-badge dup">Espèce déjà équipée</span>
+                                }
+                                else if (isOnExpedition)
+                                {
+                                    <span style="position: absolute; top: 6px; left: 6px; background: rgba(15, 23, 42, 0.9); color: #FDE68A; font-size: 0.62rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                                        En expédition
+                                    </span>
+                                }
+                            </div>
+
+                            <div class="polaroid-name" style="cursor: pointer;" title="@card.CommonName" @onclick="() => _inspectedCard = card">@card.CommonName</div>
+                            <div class="polaroid-scientific" title="@card.ScientificName">@card.ScientificName</div>
+
+                            <div style="font-size: 0.7rem; color: #3D5647; margin-bottom: 0.2rem; font-weight: 700;" title="@snapProf.EffectDescription">
+                                ⚡ Coût @snapProf.EnergyCost · @snapProf.EffectBadge
+                            </div>
+
+                            <div class="xp-bar-track" style="margin-bottom: 0.4rem;" title="@card.ExperiencePoints XP (@xpInLevel / 100)">
+                                <div class="xp-bar-fill" style="width: @(Math.Clamp(xpInLevel, 6, 100))%;"></div>
+                            </div>
+
+                            <div class="polaroid-footer" style="margin-bottom: 0.55rem;">
+                                <span>@card.BiomeLabel</span>
+                                <span>@card.PolaroidFinish</span>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; gap: 0.35rem;">
+                            @if (isInCurrentDeck)
+                            {
+                                <button type="button"
+                                        class="touch-btn-sm"
+                                        disabled="@_isDeckBusy"
+                                        @onclick="() => RemoveCardByIdAsync(card.Id)"
+                                        style="flex: 1; border-radius: 5px; border: none; font-weight: 700; cursor: pointer; background: #1E3B2B; color: #F5F1E6;">
+                                    Retirer
+                                </button>
+                            }
+                            else if (isDuplicateSpecies)
+                            {
+                                <button type="button"
+                                        class="touch-btn-sm"
+                                        disabled="true"
+                                        title="Un seul exemplaire par espèce autorisé dans le deck"
+                                        style="flex: 1; border-radius: 5px; border: 1px solid rgba(45,90,63,0.4); font-weight: 700; background: #223028; color: #9CA3AF; cursor: not-allowed;">
+                                    Déjà dans le deck
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="touch-btn-sm"
+                                        disabled="@(isOnExpedition || _isDeckBusy)"
+                                        @onclick="() => HandleEquipOrSwapClickAsync(card)"
+                                        style="flex: 1; border-radius: 5px; border: none; font-weight: 700; cursor: pointer; background: #DEB861; color: #15291E;">
+                                    @if (isOnExpedition)
+                                    {
+                                        <span>En mission</span>
+                                    }
+                                    else if (_selectedSlotToReplace.HasValue)
+                                    {
+                                        <span>⇄ Slot #@(_selectedSlotToReplace.Value + 1)</span>
+                                    }
+                                    else if (isDeckFull)
+                                    {
+                                        <span>⇄ Remplacer</span>
+                                    }
+                                    else
+                                    {
+                                        <span>+ Équiper</span>
+                                    }
+                                </button>
+                            }
+
+                            <button type="button"
+                                    class="touch-btn-sm"
+                                    @onclick="() => _inspectedCard = card"
+                                    style="border-radius: 5px; border: 1px solid #2D5A3F; font-weight: 700; cursor: pointer; background: #F6F2E7; color: #15291E; padding: 0 0.65rem;">
+                                Bio
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    @if (_inspectedCard is not null)
+    {
+        var modalProf = BiomaSnapEngine.GetCardProfile(_inspectedCard);
+        <div class="bio-modal-backdrop" role="dialog" aria-modal="true" @onclick="() => _inspectedCard = null">
+            <div class="bioma-panel bio-modal-sheet" @onclick:stopPropagation="true">
+                <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1rem;">
+                    <div>
+                        <h3 style="font-family: var(--font-serif); font-size: 1.45rem; color: var(--figma-text); margin: 0;">@_inspectedCard.CommonName</h3>
+                        <div style="font-style: italic; font-size: 0.84rem; color: var(--figma-text-soft);">@_inspectedCard.ScientificName · @_inspectedCard.Family · @_inspectedCard.BiomeLabel</div>
+                    </div>
+                    <button type="button" class="btn-outline touch-btn-sm" @onclick="() => _inspectedCard = null">Fermer</button>
+                </div>
+
+                <img src="@_inspectedCard.ImageUrl" alt="@_inspectedCard.CommonName" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; margin-bottom: 1rem;" />
+
+                <p class="bio-text">@_inspectedCard.BiologicalDescription</p>
+                <p style="font-size: 0.84rem; color: var(--figma-text-soft); line-height: 1.55; margin-bottom: 0.5rem;">
+                    <strong>Habitat :</strong> @_inspectedCard.HabitatDescription<br />
+                    <strong>Poids moyen :</strong> @_inspectedCard.WeightKg.ToString("0.##") kg · <strong>Dangerosité :</strong> @_inspectedCard.DangerScore/100<br />
+                    <strong>Stade :</strong> @_inspectedCard.Stage (Niv. @_inspectedCard.Level · @_inspectedCard.ExperiencePoints XP · Finition @_inspectedCard.PolaroidFinish)<br />
+                    <strong>Arène Bioma Snap :</strong> ⚡ Coût @modalProf.EnergyCost · @modalProf.EffectBadge — @modalProf.EffectDescription
+                </p>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private PlayerDecksStateDto? _decksState;
+    private string _inventorySearch = string.Empty;
+    private string _inventoryViewMode = "all";
+    private string _inventoryRarityFilter = "ALL";
+    private string _inventoryBiomeFilter = "ALL";
+    private string _inventorySort = "rarity_desc";
+    private bool _isDeckBusy;
+    private string? _errorMessage;
+    private PlayerCardDto? _inspectedCard;
+
+    private int? _selectedSlotToReplace;
+    private PlayerCardDto? _pendingSwapCard;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.OnChange += HandleSessionChanged;
+        await LoadDecksAsync();
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (Session.IsAuthenticated && _decksState is null)
+                await LoadDecksAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+    }
+
+    private async Task LoadDecksAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            _decksState = null;
+            return;
+        }
+        _decksState = await UserService.GetPlayerDecksAsync(Session.PlayerId);
+    }
+
+    private void CancelSwap()
+    {
+        _selectedSlotToReplace = null;
+        _pendingSwapCard = null;
+    }
+
+    private void SelectSlotToReplace(int slotIdx)
+    {
+        _pendingSwapCard = null;
+        _selectedSlotToReplace = _selectedSlotToReplace == slotIdx ? null : slotIdx;
+    }
+
+    private async Task SwitchDeckAsync(int delta)
+    {
+        if (_decksState is null || !Session.IsAuthenticated) return;
+        CancelSwap();
+        int nextIdx = (_decksState.ActiveDeckIndex + delta + UserProfileService.TotalPlayerDecks) % UserProfileService.TotalPlayerDecks;
+        await PersistDecksAsync(nextIdx, _decksState.Decks);
+    }
+
+    private async Task OnDeckNameChangedAsync(ChangeEventArgs e)
+    {
+        if (_decksState is null || !Session.IsAuthenticated) return;
+        string raw = (e.Value?.ToString() ?? string.Empty).Trim();
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        updatedDecks[idx] = updatedDecks[idx] with
+        {
+            Name = string.IsNullOrWhiteSpace(raw) ? $"Deck {idx + 1}" : raw
+        };
+        await PersistDecksAsync(idx, updatedDecks);
+    }
+
+    private async Task HandleEquipOrSwapClickAsync(PlayerCardDto card)
+    {
+        if (_decksState is null || Session.CurrentProfile is null) return;
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        var slots = updatedDecks[idx].CardIds;
+
+        // 1. Si un slot précis (vide ou rempli) a été ciblé, on place directement la carte dans ce slot !
+        if (_selectedSlotToReplace.HasValue && _selectedSlotToReplace.Value is >= 0 and < ProgressionService.MaxActiveDeckSize)
+        {
+            slots[_selectedSlotToReplace.Value] = card.Id;
+            await PersistDecksAsync(idx, updatedDecks);
+            return;
+        }
+
+        // 2. Sinon, on cherche le premier trou libre (ordre d'ajout)
+        int firstHole = slots.FindIndex(id => !id.HasValue);
+        if (firstHole >= 0)
+        {
+            slots[firstHole] = card.Id;
+            await PersistDecksAsync(idx, updatedDecks);
+            return;
+        }
+
+        // 3. Deck plein (8/8) : mode remplacement direct sur le slot au choix
+        _pendingSwapCard = card;
+    }
+
+    private async Task CompleteSwapIntoSlotAsync(int slotIdx)
+    {
+        if (_decksState is null || _pendingSwapCard is null) return;
+        if (slotIdx < 0 || slotIdx >= ProgressionService.MaxActiveDeckSize) return;
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        updatedDecks[idx].CardIds[slotIdx] = _pendingSwapCard.Id;
+        await PersistDecksAsync(idx, updatedDecks);
+    }
+
+    private async Task RemoveSlotAsync(int slotIdx)
+    {
+        if (_decksState is null) return;
+        if (slotIdx < 0 || slotIdx >= ProgressionService.MaxActiveDeckSize) return;
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        // Laisse volontairement un trou (null) à cet emplacement sans décaler les autres cartes !
+        updatedDecks[idx].CardIds[slotIdx] = null;
+        await PersistDecksAsync(idx, updatedDecks);
+    }
+
+    private async Task RemoveCardByIdAsync(Guid cardId)
+    {
+        if (_decksState is null) return;
+        int idx = _decksState.ActiveDeckIndex;
+        int slotIdx = _decksState.Decks[idx].CardIds.FindIndex(id => id == cardId);
+        if (slotIdx >= 0) await RemoveSlotAsync(slotIdx);
+    }
+
+    private async Task AutoEquipBestDeckAsync()
+    {
+        if (_decksState is null || Session.CurrentProfile is null) return;
+        // 1 seule carte par espèce (la meilleure version possédée de chaque espèce)
+        var uniqueAvailable = Session.CurrentProfile.Inventory
+            .Where(c => c.State.Equals("Disponible", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(c => c.SpeciesCardId)
+            .Select(g => g.OrderByDescending(c => c.Level).ThenByDescending(c => c.CurrentAttack + c.CurrentDefense + c.CurrentSpeed).First())
+            .Select(c => (Card: c, Prof: BiomaSnapEngine.GetCardProfile(c)))
+            .ToList();
+
+        var picked = new List<PlayerCardDto>();
+        picked.AddRange(uniqueAvailable.Where(x => x.Prof.EnergyCost <= 2).OrderByDescending(x => x.Prof.BasePower).Take(3).Select(x => x.Card));
+        picked.AddRange(uniqueAvailable.Where(x => x.Prof.EnergyCost == 3).OrderByDescending(x => x.Prof.BasePower).Take(3).Select(x => x.Card));
+        picked.AddRange(uniqueAvailable.Where(x => x.Prof.EnergyCost >= 4).OrderByDescending(x => x.Prof.BasePower).Take(2).Select(x => x.Card));
+
+        var pickedSpecies = picked.Select(c => c.SpeciesCardId).ToHashSet();
+        foreach (var extra in uniqueAvailable.Where(x => !pickedSpecies.Contains(x.Card.SpeciesCardId)).OrderByDescending(x => x.Prof.BasePower))
+        {
+            if (picked.Count >= ProgressionService.MaxActiveDeckSize) break;
+            picked.Add(extra.Card);
+            pickedSpecies.Add(extra.Card.SpeciesCardId);
+        }
+
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        for (int s = 0; s < ProgressionService.MaxActiveDeckSize; s++)
+        {
+            updatedDecks[idx].CardIds[s] = s < picked.Count ? picked[s].Id : null;
+        }
+        await PersistDecksAsync(idx, updatedDecks);
+    }
+
+    private async Task ClearDeckAsync()
+    {
+        if (_decksState is null) return;
+        int idx = _decksState.ActiveDeckIndex;
+        var updatedDecks = CloneDecks(_decksState.Decks);
+        for (int s = 0; s < ProgressionService.MaxActiveDeckSize; s++)
+            updatedDecks[idx].CardIds[s] = null;
+        await PersistDecksAsync(idx, updatedDecks);
+    }
+
+    private async Task PersistDecksAsync(int activeIdx, List<PlayerDeckSlotDto> decks)
+    {
+        if (!Session.IsAuthenticated) return;
+        _isDeckBusy = true;
+        _errorMessage = null;
+        try
+        {
+            CancelSwap();
+            var (savedDecks, updatedProfile) = await UserService.SavePlayerDecksAsync(Session.PlayerId, activeIdx, decks);
+            _decksState = savedDecks;
+            if (updatedProfile is not null)
+            {
+                Session.SetSession(updatedProfile);
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Impossible d'enregistrer le deck : {ex.Message}";
+        }
+        finally
+        {
+            _isDeckBusy = false;
+        }
+    }
+
+    private static List<PlayerDeckSlotDto> CloneDecks(List<PlayerDeckSlotDto> src) =>
+        src.Select(d => new PlayerDeckSlotDto(d.Index, d.Name, new List<Guid?>(d.CardIds))).ToList();
+}

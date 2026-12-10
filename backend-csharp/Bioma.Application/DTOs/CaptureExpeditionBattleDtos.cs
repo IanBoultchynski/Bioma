@@ -36,7 +36,8 @@ public record CapturePhotoResultDto(
     PlayerCardDto? CapturedCard,
     List<CaptureCandidateDto> Candidates,
     UserProfileDto? UpdatedProfile = null,
-    string? ClientRequestId = null
+    string? ClientRequestId = null,
+    string ClassifierBackend = ""
 );
 
 public record CaptureHistoryItemDto(
@@ -125,85 +126,6 @@ public record ExpeditionActionResultDto(
 );
 
 // ============================================================================
-// ÉPIQUE 10 : BATAILLES 1V1 SCIENTIFIQUES & CLASSEMENT ELO (US-55 à US-60)
-// ============================================================================
-public record BattleOpponentDto(
-    Guid PlayerId,
-    string Username,
-    string AvatarUrl,
-    int EloRating,
-    int TotalVictories,
-    int TotalDefeats,
-    bool IsBot,
-    List<PlayerCardDto> DeckPreview
-);
-
-public record BattleRoundLogDto(
-    int RoundNumber,
-    string PlayerCardName,
-    double PlayerWeightKg,
-    int PlayerDangerScore,
-    string PlayerBiomeLabel,
-    bool PlayerHasBiomeBonus,
-    double PlayerPowerScore,
-    string OpponentCardName,
-    double OpponentWeightKg,
-    int OpponentDangerScore,
-    string OpponentBiomeLabel,
-    bool OpponentHasBiomeBonus,
-    double OpponentPowerScore,
-    string WinnerSide, // "PLAYER", "OPPONENT", "DRAW"
-    string ScientificSummary
-);
-
-public record BattleMatchHistoryDto(
-    Guid MatchId,
-    string OpponentUsername,
-    BiomeType ArenaBiome,
-    string ArenaBiomeLabel,
-    BattleOutcome Outcome,
-    int EloDelta,
-    string SummaryText,
-    DateTimeOffset PlayedAt
-);
-
-public record BattleArenaOverviewDto(
-    int PlayerElo,
-    int TotalVictories,
-    int TotalDefeats,
-    int MaxDeckSize,
-    List<PlayerCardDto> ActiveDeck,
-    List<PlayerCardDto> EligibleDeckCards,
-    List<BattleOpponentDto> AvailableOpponents,
-    List<BattleMatchHistoryDto> MatchHistory
-);
-
-public record StartBattleRequestDto(
-    Guid PlayerId,
-    Guid? OpponentPlayerId = null,
-    BiomeType? PreferredArenaBiome = null,
-    Guid? RequestId = null
-);
-
-public record BattleMatchResultDto(
-    bool Success,
-    string Message,
-    Guid? MatchId,
-    string OpponentUsername,
-    string OpponentAvatarUrl,
-    BiomeType ArenaBiome,
-    string ArenaBiomeLabel,
-    BattleOutcome Outcome,
-    int EloBefore,
-    int EloAfter,
-    int EloDelta,
-    int RewardCurrency,
-    int RewardXp,
-    List<BattleRoundLogDto> Rounds,
-    UserProfileDto? UpdatedProfile
-);
-
-// ============================================================================
 // CONTRAT CLIENT MICROSERVICE PYTHON (VISION & CLIP)
 // ============================================================================
 public record AiIdentifyResponseDto(
@@ -226,7 +148,8 @@ public record AiIdentifyResponseDto(
     string Habitat,
     string Biology,
     string ImageUrl,
-    List<CaptureCandidateDto> Candidates
+    List<CaptureCandidateDto> Candidates,
+    string ClassifierBackend = ""
 );
 
 public record AiClipFusionRequestDto(
@@ -244,7 +167,9 @@ public record AiClipFusionRequestDto(
     string HybridScientific,
     bool UseCatalystBoost,
     bool SimulateOverload,
-    string RequestSeed
+    string RequestSeed,
+    string? ParentAImageUrl = null,
+    string? ParentBImageUrl = null
 );
 
 public record AiClipFusionResponseDto(

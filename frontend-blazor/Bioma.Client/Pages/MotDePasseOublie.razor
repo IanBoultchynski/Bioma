@@ -1,0 +1,400 @@
+@page "/mot-de-passe-oublie"
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@inject IUserProfileService UserService
+@inject UserSessionState Session
+@inject NavigationManager Navigation
+
+<PageTitle>Mot de passe oublié · Bioma</PageTitle>
+
+<div class="auth-card-wrapper">
+    <div class="auth-brand-header">
+        <div class="bioma-brand bioma-auth-brand-mark">
+            <span>bioma</span>
+            <span class="bioma-brand-leaf" aria-hidden="true">
+                <BiomaIcon Name="leaf" Size="18" />
+            </span>
+        </div>
+        <p class="auth-brand-tagline">Récupération sécurisée du compte</p>
+    </div>
+
+    <section class="bioma-panel auth-card" aria-labelledby="forgot-heading">
+        <a href="/connexion" class="auth-back-link">
+            <BiomaIcon Name="arrow-left" Size="15" />
+            <span>Retour à la connexion</span>
+        </a>
+
+        <ol class="auth-stepper" aria-label="Étapes de réinitialisation">
+            <li class="auth-step @(_step == 1 ? "active" : "done")">
+                <span class="auth-step-dot">@(_step > 1 ? "✓" : "1")</span>
+                <span>E-mail</span>
+            </li>
+            <li class="auth-step @(_step == 2 ? "active" : _step > 2 ? "done" : "")">
+                <span class="auth-step-dot">@(_step > 2 ? "✓" : "2")</span>
+                <span>Validation</span>
+            </li>
+            <li class="auth-step @(_step == 3 ? "active" : "")">
+                <span class="auth-step-dot">3</span>
+                <span>Nouveau mot de passe</span>
+            </li>
+        </ol>
+
+        @if (!string.IsNullOrWhiteSpace(_feedbackMessage))
+        {
+            <div class="auth-alert @(_feedbackSuccess ? "ok" : "error")" role="@(_feedbackSuccess ? "status" : "alert")" aria-live="polite">
+                <span class="auth-alert-icon" aria-hidden="true">
+                    <BiomaIcon Name="@(_feedbackSuccess ? "check" : "alert")" Size="16" />
+                </span>
+                <span>@_feedbackMessage</span>
+            </div>
+        }
+
+        @if (_step == 1)
+        {
+            <div class="auth-header-block">
+                <h1 id="forgot-heading" class="auth-title">Mot de passe oublié</h1>
+                <p class="auth-subtitle">
+                    Saisissez l'adresse e-mail de votre compte. Nous vous enverrons un code à 6 chiffres ainsi qu'un lien de validation.
+                </p>
+            </div>
+
+            <form class="auth-form" @onsubmit="SendResetEmailAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="forgot-email" class="auth-label">Adresse e-mail du compte</label>
+                    <input id="forgot-email"
+                           type="email"
+                           class="bioma-input auth-input"
+                           @bind="_email"
+                           autocomplete="email"
+                           placeholder="Ex : camille@bioma.fr"
+                           required
+                           disabled="@_isSubmitting" />
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Envoi en cours..." : "Envoyer le code par e-mail")</span>
+                </button>
+            </form>
+        }
+        else if (_step == 2)
+        {
+            <div class="auth-header-block">
+                <h1 id="forgot-heading" class="auth-title">Vérifiez votre boîte mail</h1>
+                <p class="auth-subtitle">
+                    Cliquez sur le lien reçu par e-mail, ou saisissez le code de validation à 6 chiffres ci-dessous.
+                </p>
+            </div>
+
+            <div class="auth-email-pill">
+                <span style="display: inline-flex; align-items: center; gap: 0.45rem;">
+                    <BiomaIcon Name="mail" Size="15" />
+                    <span>@_email</span>
+                </span>
+                <button type="button" class="auth-text-btn" style="font-size: 0.76rem;" @onclick="BackToEmailStep">
+                    Modifier
+                </button>
+            </div>
+
+            <form class="auth-form" @onsubmit="VerifyCodeAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="reset-code" class="auth-label">Code de validation (6 chiffres)</label>
+                    <input id="reset-code"
+                           type="text"
+                           inputmode="numeric"
+                           maxlength="6"
+                           class="bioma-input auth-input auth-code-input"
+                           @bind="_code"
+                           @bind:event="oninput"
+                           autocomplete="one-time-code"
+                           placeholder="000000"
+                           required
+                           disabled="@_isSubmitting" />
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Vérification..." : "Valider le code")</span>
+                </button>
+            </form>
+
+            <div class="auth-resend-row">
+                <span>Vous n'avez rien reçu ? Vérifiez vos spams.</span>
+                @if (_resendCooldownSeconds > 0)
+                {
+                    <span style="color: var(--figma-text-muted);">Renvoyer dans @(_resendCooldownSeconds)s</span>
+                }
+                else
+                {
+                    <button type="button" class="auth-text-btn" disabled="@_isSubmitting" @onclick="ResendEmailAsync">
+                        Renvoyer l'e-mail
+                    </button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="auth-header-block">
+                <h1 id="forgot-heading" class="auth-title">Nouveau mot de passe</h1>
+                <p class="auth-subtitle">
+                    Choisissez un mot de passe robuste pour sécuriser votre compte Bioma.
+                </p>
+            </div>
+
+            <form class="auth-form" @onsubmit="CompleteResetAsync" @onsubmit:preventDefault="true" novalidate>
+                <div class="auth-field">
+                    <label for="new-password" class="auth-label">Nouveau mot de passe</label>
+                    <div class="auth-password-wrap">
+                        <input id="new-password"
+                               type="@(_showNewPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_newPassword"
+                               @bind:event="oninput"
+                               autocomplete="new-password"
+                               placeholder="Minimum 8 caractères"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showNewPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showNewPassword"
+                                @onclick="() => _showNewPassword = !_showNewPassword">
+                            <BiomaIcon Name="@(_showNewPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+
+                    <ul class="auth-pwd-rules" aria-label="Critères du mot de passe">
+                        <li class="@(HasMinLength(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>8 caractères minimum</span></li>
+                        <li class="@(HasUpper(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre majuscule</span></li>
+                        <li class="@(HasLower(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 lettre minuscule</span></li>
+                        <li class="@(HasDigitOrSymbol(_newPassword) ? "met" : "")"><BiomaIcon Name="check" Size="12" /><span>1 chiffre ou symbole</span></li>
+                    </ul>
+                </div>
+
+                <div class="auth-field">
+                    <label for="confirm-password" class="auth-label">Confirmer le mot de passe</label>
+                    <div class="auth-password-wrap">
+                        <input id="confirm-password"
+                               type="@(_showConfirmPassword ? "text" : "password")"
+                               class="bioma-input auth-input auth-input-with-toggle"
+                               @bind="_confirmPassword"
+                               @bind:event="oninput"
+                               autocomplete="new-password"
+                               placeholder="Ressaisissez le mot de passe"
+                               required
+                               disabled="@_isSubmitting" />
+                        <button type="button"
+                                class="auth-pwd-toggle"
+                                aria-label="@(_showConfirmPassword ? "Masquer le mot de passe" : "Afficher le mot de passe")"
+                                aria-pressed="@_showConfirmPassword"
+                                @onclick="() => _showConfirmPassword = !_showConfirmPassword">
+                            <BiomaIcon Name="@(_showConfirmPassword ? "eye-off" : "eye")" Size="16" />
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(_confirmPassword))
+                    {
+                        bool matches = string.Equals(_newPassword, _confirmPassword, StringComparison.Ordinal);
+                        <span class="auth-match-hint @(matches ? "ok" : "err")">
+                            <BiomaIcon Name="@(matches ? "check" : "alert")" Size="13" />
+                            <span>@(matches ? "Les mots de passe correspondent" : "Les mots de passe ne correspondent pas")</span>
+                        </span>
+                    }
+                </div>
+
+                <button type="submit" class="btn-sand auth-submit-btn" disabled="@_isSubmitting">
+                    <span>@(_isSubmitting ? "Enregistrement..." : "Réinitialiser mon mot de passe")</span>
+                </button>
+            </form>
+        }
+    </section>
+</div>
+
+@code {
+    private int _step = 1;
+    private string _email = string.Empty;
+    private string _code = string.Empty;
+    private string _newPassword = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _showNewPassword;
+    private bool _showConfirmPassword;
+
+    private bool _isSubmitting;
+    private string? _feedbackMessage;
+    private bool _feedbackSuccess = true;
+    private int _resendCooldownSeconds;
+    private CancellationTokenSource? _cooldownCts;
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChanged;
+        if (Session.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/", replace: true);
+        }
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (Session.IsAuthenticated)
+            {
+                Navigation.NavigateTo("/", replace: true);
+            }
+        });
+    }
+
+    private async Task SendResetEmailAsync()
+    {
+        if (_isSubmitting) return;
+
+        var trimmed = _email.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            _feedbackSuccess = false;
+            _feedbackMessage = "Veuillez saisir l'adresse e-mail de votre compte.";
+            return;
+        }
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            _email = trimmed;
+            var res = await UserService.RequestPasswordResetAsync(
+                new ForgotPasswordRequestDto(_email, Navigation.BaseUri));
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+
+            if (res.Success)
+            {
+                _step = 2;
+                StartResendCooldown(60);
+            }
+            else if (res.RetryAfterSeconds > 0)
+            {
+                _step = 2;
+                StartResendCooldown(res.RetryAfterSeconds);
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task ResendEmailAsync()
+    {
+        if (_isSubmitting || _resendCooldownSeconds > 0) return;
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.RequestPasswordResetAsync(
+                new ForgotPasswordRequestDto(_email, Navigation.BaseUri));
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+            StartResendCooldown(res.RetryAfterSeconds > 0 ? res.RetryAfterSeconds : 60);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void BackToEmailStep()
+    {
+        _step = 1;
+        _code = string.Empty;
+        _feedbackMessage = null;
+    }
+
+    private async Task VerifyCodeAsync()
+    {
+        if (_isSubmitting) return;
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.VerifyPasswordResetAsync(
+                new VerifyPasswordResetRequestDto(_email, _code, null));
+            _feedbackSuccess = res.Success;
+            _feedbackMessage = res.Message;
+
+            if (res.Success)
+            {
+                _step = 3;
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task CompleteResetAsync()
+    {
+        if (_isSubmitting) return;
+
+        _isSubmitting = true;
+        _feedbackMessage = null;
+        try
+        {
+            var res = await UserService.ResetPasswordAsync(
+                new ResetPasswordRequestDto(_email, _code, null, _newPassword, _confirmPassword));
+
+            if (res.Success)
+            {
+                _newPassword = string.Empty;
+                _confirmPassword = string.Empty;
+                Navigation.NavigateTo("/connexion?reset=1", replace: true);
+                return;
+            }
+
+            _feedbackSuccess = false;
+            _feedbackMessage = res.Message;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void StartResendCooldown(int seconds)
+    {
+        _cooldownCts?.Cancel();
+        _cooldownCts?.Dispose();
+        _cooldownCts = new CancellationTokenSource();
+        var ct = _cooldownCts.Token;
+        _resendCooldownSeconds = Math.Max(0, seconds);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+                while (_resendCooldownSeconds > 0 && await timer.WaitForNextTickAsync(ct))
+                {
+                    _resendCooldownSeconds--;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, ct);
+    }
+
+    private static bool HasMinLength(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Length >= 8;
+    private static bool HasUpper(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsUpper);
+    private static bool HasLower(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(char.IsLower);
+    private static bool HasDigitOrSymbol(string pwd) => !string.IsNullOrEmpty(pwd) && pwd.Any(ch => char.IsDigit(ch) || !char.IsLetterOrDigit(ch));
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+        _cooldownCts?.Cancel();
+        _cooldownCts?.Dispose();
+    }
+}

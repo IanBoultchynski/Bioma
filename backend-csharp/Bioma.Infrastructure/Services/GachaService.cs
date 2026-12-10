@@ -126,6 +126,7 @@ public class GachaService : IGachaService
 
     public static string PolaroidFinishForRarity(CardRarity rarity) => rarity switch
     {
+        CardRarity.Hybride    => "Hybride",
         CardRarity.Legendaire => "Holographique",
         CardRarity.Rare       => "Or",
         CardRarity.PeuCommune => "Bronze",
@@ -396,6 +397,7 @@ public class GachaService : IGachaService
         CardRarity.PeuCommune => "Peu commune",
         CardRarity.Rare => "Rare",
         CardRarity.Legendaire => "Légendaire",
+        CardRarity.Hybride => "Hybride",
         _ => rarity.ToString()
     };
 
@@ -423,6 +425,7 @@ public class GachaService : IGachaService
     private SpeciesCard PickSpecies(Dictionary<CardRarity, List<SpeciesCard>> poolByRarity, CardRarity wanted)
     {
         var fallbackOrder = Enum.GetValues<CardRarity>()
+            .Where(r => r != CardRarity.Hybride)
             .OrderBy(r => r > wanted)
             .ThenBy(r => Math.Abs((int)r - (int)wanted));
 

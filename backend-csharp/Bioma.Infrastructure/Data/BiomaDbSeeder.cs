@@ -151,6 +151,20 @@ public static class BiomaDbSeeder
             await db.Database.ExecuteSqlRawAsync("""CREATE TABLE IF NOT EXISTS "PlayerOperations" ("Id" text PRIMARY KEY, "Payload" text NOT NULL)""");
             if (db.Database.IsNpgsql())
             {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+                        "Id" uuid PRIMARY KEY,
+                        "PlayerId" uuid NOT NULL REFERENCES "Players"("Id") ON DELETE CASCADE,
+                        "TokenHash" varchar(128) NOT NULL,
+                        "CodeHash" varchar(128) NOT NULL,
+                        "CreatedAt" timestamp with time zone NOT NULL,
+                        "ExpiresAt" timestamp with time zone NOT NULL,
+                        "UsedAt" timestamp with time zone NULL,
+                        "FailedAttempts" integer NOT NULL DEFAULT 0
+                    )
+                    """);
+                await db.Database.ExecuteSqlRawAsync("""CREATE UNIQUE INDEX IF NOT EXISTS "IX_PasswordResetTokens_TokenHash" ON "PasswordResetTokens" ("TokenHash")""");
+                await db.Database.ExecuteSqlRawAsync("""CREATE INDEX IF NOT EXISTS "IX_PasswordResetTokens_PlayerId_CreatedAt" ON "PasswordResetTokens" ("PlayerId", "CreatedAt")""");
                 await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN IF NOT EXISTS "ObservationCount" bigint, ADD COLUMN IF NOT EXISTS "ObservationSource" text""");
                 await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "CaptureAttempts" ADD COLUMN IF NOT EXISTS "ClientRequestId" text, ADD COLUMN IF NOT EXISTS "IsDuplicateReward" boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS "BonusCurrencyAwarded" integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS "BonusXpAwarded" integer NOT NULL DEFAULT 0""");
                 await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PlayerCards" ADD COLUMN IF NOT EXISTS "RestUntil" timestamp with time zone""");
@@ -159,6 +173,20 @@ public static class BiomaDbSeeder
             }
             else
             {
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+                        "Id" TEXT PRIMARY KEY,
+                        "PlayerId" TEXT NOT NULL REFERENCES "Players"("Id") ON DELETE CASCADE,
+                        "TokenHash" TEXT NOT NULL,
+                        "CodeHash" TEXT NOT NULL,
+                        "CreatedAt" INTEGER NOT NULL,
+                        "ExpiresAt" INTEGER NOT NULL,
+                        "UsedAt" INTEGER NULL,
+                        "FailedAttempts" INTEGER NOT NULL DEFAULT 0
+                    )
+                    """);
+                await db.Database.ExecuteSqlRawAsync("""CREATE UNIQUE INDEX IF NOT EXISTS "IX_PasswordResetTokens_TokenHash" ON "PasswordResetTokens" ("TokenHash")""");
+                await db.Database.ExecuteSqlRawAsync("""CREATE INDEX IF NOT EXISTS "IX_PasswordResetTokens_PlayerId_CreatedAt" ON "PasswordResetTokens" ("PlayerId", "CreatedAt")""");
                 var columns = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('SpeciesCards')").ToListAsync();
                 if (!columns.Contains("ObservationCount"))
                     await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SpeciesCards" ADD COLUMN "ObservationCount" INTEGER""");
@@ -260,8 +288,7 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(ianUser);
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -316,8 +343,7 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
 
         var arfaoumoUser = await db.Players
@@ -345,8 +371,7 @@ public static class BiomaDbSeeder
                 LastCloudSyncAt = DateTimeOffset.UtcNow
             };
             db.Players.Add(arfaoumoUser);
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
 
             db.PlayerCards.AddRange(
                 new PlayerCard
@@ -401,8 +426,7 @@ public static class BiomaDbSeeder
                     ObtainedVia = "Starter"
                 }
             );
-            await EnsureDefaultHotspotsAsync(db);
-        await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
     }
 
@@ -465,7 +489,8 @@ public static class BiomaDbSeeder
 
     private static async Task EnsureDefaultHotspotsAsync(BiomaDbContext db)
     {
-        if (await db.Hotspots.AnyAsync()) return;
+        var existingIds = await db.Hotspots.Select(h => h.Id).ToListAsync();
+        var existingSet = existingIds.ToHashSet();
 
         var presets = new (Guid Id, string Name, string Region, double Lat, double Lon, BiomeType Biome, Season Season, int Density)[]
         {
@@ -485,6 +510,7 @@ public static class BiomaDbSeeder
 
         foreach (var h in presets)
         {
+            if (existingSet.Contains(h.Id)) continue;
             db.Hotspots.Add(new BiodiversityHotspot
             {
                 Id = h.Id,

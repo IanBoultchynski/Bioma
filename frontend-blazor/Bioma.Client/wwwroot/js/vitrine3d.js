@@ -546,6 +546,9 @@ window.BiomaVitrine3D = (function () {
 
     function rarityTheme(rarity) {
         const r = (rarity || "").toLowerCase();
+        if (r.includes("hybride")) {
+            return { ring: [0.30, 0.86, 0.82], hex: "#2DD4BF", badgeBg: "#0F766E", label: "HYBRIDE" };
+        }
         if (r.includes("legendaire")) {
             return { ring: [0.96, 0.78, 0.32], hex: "#F3C969", badgeBg: "#B7791F", label: "LÉGENDAIRE" };
         }
@@ -1064,9 +1067,15 @@ window.BiomaVitrine3D = (function () {
             for (const ped of state.pedestals) {
                 const px = ped.positionX ?? 0;
                 const pz = ped.positionZ ?? 0;
-                const py = state.biomeModel
-                    ? sampleTerrainY(state.biomeModel, px, pz, ped.positionY ?? 0.30)
-                    : (ped.positionY ?? 0.30);
+                let py = ped.positionY ?? 0.30;
+                if (state.biomeModel) {
+                    const cacheKey = `${state.glbUrl || ""}:${px.toFixed(3)}:${pz.toFixed(3)}`;
+                    if (ped._terrainCacheKey !== cacheKey) {
+                        ped._terrainCacheY = sampleTerrainY(state.biomeModel, px, pz, py);
+                        ped._terrainCacheKey = cacheKey;
+                    }
+                    py = ped._terrainCacheY;
+                }
                 const isSelected = ped.localSlotIndex === state.selectedSlotIndex;
                 const hasCard = !!ped.displayedCard;
                 const rTheme = hasCard ? rarityTheme(ped.displayedCard.rarity) : { ring: [0.32, 0.75, 0.56] };

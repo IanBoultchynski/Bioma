@@ -55,6 +55,11 @@ public sealed class ExpeditionService : IExpeditionService
         Guid? DiscoveredPlayerCardId
     );
 
+    public static (int Seconds, string DifficultyLabel) GetAutoDurationForHotspot(int speciesDensityScore) =>
+        speciesDensityScore >= 93 ? (45, "Difficile")
+        : speciesDensityScore >= 87 ? (30, "Intermédiaire")
+        : (15, "Facile");
+
     public async Task<ExpeditionGlobeOverviewDto> GetGlobeOverviewAsync(Guid playerId, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
@@ -200,14 +205,7 @@ public sealed class ExpeditionService : IExpeditionService
             card.IsInActiveDeck = false;
 
             // Annule les propositions d'échange en attente portant sur cette carte
-            var pendingTrades = await _db.TradeOffers
-                .Where(t => t.Status == TradeStatus.EnAttente &&
-                            (t.OfferedPlayerCardId == card.Id || t.RequestedPlayerCardId == card.Id))
-                .ToListAsync(ct);
-            foreach (var offer in pendingTrades)
-            {
-                offer.Status = TradeStatus.Annule;
-            }
+            await CardMappingHelpers.CancelPendingTradesForCardsAsync(_db, new[] { card.Id }, null, ct);
 
             var mission = new ExpeditionMission
             {
@@ -302,7 +300,7 @@ public sealed class ExpeditionService : IExpeditionService
             bool succeeded = expeditionPower >= 65;
 
             int rewardCurrency = succeeded ? (55 + hotspot.SpeciesDensityScore / 2 + (biomeMatch ? 25 : 0)) : 15;
-            int rewardXp = succeeded ? (45 + (biomeMatch ? 20 : 0)) : 20;
+            int rewardXp = succeeded ? 50 : 10;
 
             mission.Status = succeeded ? ExpeditionStatus.Succes : ExpeditionStatus.Echec;
             mission.RewardCurrency = rewardCurrency;
@@ -327,45 +325,32 @@ public sealed class ExpeditionService : IExpeditionService
             bool evolved = ProgressionService.ApplyCardExperience(card, rewardXp);
 
             player.VirtualCurrency += rewardCurrency;
-            player.ExperiencePoints += rewardXp;
-            player.Level = Math.Max(player.Level, 1 + (player.ExperiencePoints / 100));
+            ProgressionService.ApplyPlayerExperience(player, rewardXp);
 
-            // Découverte éventuelle d'une espèce native du biome du hotspot
+            // Récompense d'espèce native du biome du hotspot (toujours offerte en cas de réussite, même en copie)
             Guid? discoveredPlayerCardId = null;
             if (succeeded)
             {
-                var nativeSpecies = await _db.Cards
-                    .FirstOrDefaultAsync(c => !c.IsHybrid && c.Biome == hotspot.Biome, ct);
+                var nativePool = await _db.Cards
+                    .Where(c => !c.IsHybrid && c.Biome == hotspot.Biome)
+                    .ToListAsync(ct);
 
-                if (nativeSpecies is not null)
+                if (nativePool.Count > 0)
                 {
-                    mission.DiscoveredSpeciesCardId = nativeSpecies.Id;
-                    bool ownsAlready = await _db.PlayerCards
-                        .AnyAsync(pc => pc.PlayerId == player.Id && pc.SpeciesCardId == nativeSpecies.Id, ct);
+                    var ownedSpeciesIds = await _db.PlayerCards
+                        .Where(pc => pc.PlayerId == player.Id)
+                        .Select(pc => pc.SpeciesCardId)
+                        .ToListAsync(ct);
+                    var ownedSet = ownedSpeciesIds.ToHashSet();
 
-                    if (!ownsAlready)
-                    {
-                        var bonusCard = new PlayerCard
-                        {
-                            PlayerId = player.Id,
-                            SpeciesCardId = nativeSpecies.Id,
-                            SpeciesCard = nativeSpecies,
-                            CustomNickname = nativeSpecies.CommonName,
-                            Level = 1,
-                            ExperiencePoints = 0,
-                            Stage = LifeStage.Juvenile,
-                            State = CardState.Disponible,
-                            CurrentAttack = nativeSpecies.BaseAttack,
-                            CurrentDefense = nativeSpecies.BaseDefense,
-                            CurrentSpeed = nativeSpecies.BaseSpeed,
-                            WeightKg = nativeSpecies.AverageWeightKg,
-                            PolaroidFinish = GachaService.PolaroidFinishForRarity(nativeSpecies.Rarity),
-                            ObtainedVia = "Expedition",
-                            AcquiredAt = now
-                        };
-                        _db.PlayerCards.Add(bonusCard);
-                        discoveredPlayerCardId = bonusCard.Id;
-                    }
+                    // Privilégie une espèce native pas encore possédée, sinon offre une copie d'une espèce native du biome
+                    var nativeSpecies = nativePool.FirstOrDefault(c => !ownedSet.Contains(c.Id))
+                        ?? nativePool[Random.Shared.Next(nativePool.Count)];
+
+                    mission.DiscoveredSpeciesCardId = nativeSpecies.Id;
+                    var bonusCard = CardMappingHelpers.CreatePlayerCard(player.Id, nativeSpecies, "Expedition", now);
+                    _db.PlayerCards.Add(bonusCard);
+                    discoveredPlayerCardId = bonusCard.Id;
                 }
             }
 

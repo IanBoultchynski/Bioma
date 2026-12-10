@@ -1,5 +1,3 @@
-@using System.IO
-@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 <!DOCTYPE html>
 <html lang="fr">
 
@@ -8,51 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <base href="/" />
     <title>Bioma · Collection Scientifique &amp; Biodiversité</title>
-    <link rel="stylesheet" href="/css/bioma.css?v=11" />
+    <link rel="stylesheet" href="/css/bioma.css?v=16" />
     <link rel="stylesheet" href="/css/tirage.css?v=11" />
-    @if (!string.IsNullOrEmpty(_inlineCss))
-    {
-        <style>@((MarkupString)_inlineCss)</style>
-    }
+    <link rel="stylesheet" href="/css/marche.css?v=1" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="/js/bioma-device.js?v=2"></script>
-    <script src="/js/globe3d.js?v=2"></script>
-    <script src="/js/vitrine3d.js?v=5"></script>
+    <script src="/js/globe3d.js?v=3"></script>
+    <script src="/js/vitrine3d.js?v=6"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 
 </html>
-
-@code {
-    private static string? _cachedInlineCss;
-    private string? _inlineCss;
-
-    protected override void OnInitialized()
-    {
-        if (_cachedInlineCss is null)
-        {
-            var sb = new System.Text.StringBuilder();
-            foreach (var fileName in new[] { "bioma.css", "tirage.css" })
-            {
-                var candidates = new[]
-                {
-                    Path.Combine(Env.ContentRootPath, "wwwroot", "css", fileName),
-                    Path.Combine(AppContext.BaseDirectory, "wwwroot", "css", fileName),
-                    Path.Combine(@"w:\bioma\frontend-blazor\Bioma.Client\wwwroot\css", fileName)
-                };
-
-                var path = candidates.FirstOrDefault(File.Exists);
-                if (path != null)
-                {
-                    sb.AppendLine(File.ReadAllText(path));
-                }
-            }
-            _cachedInlineCss = sb.ToString();
-        }
-        _inlineCss = _cachedInlineCss;
-    }
-}

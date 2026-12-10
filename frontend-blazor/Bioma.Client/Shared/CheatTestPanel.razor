@@ -1,0 +1,361 @@
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject ICheatTestService CheatService
+@inject UserSessionState Session
+@inject SocialNotificationState NotificationState
+@inject CheatTestUiState CheatUi
+@inject ProtectedLocalStorage LocalStorage
+
+@if (CheatService.IsEnabled)
+{
+    <button type="button"
+            class="cheat-fab @(_open ? "is-open" : "")"
+            title="Ouvrir le panneau Cheat Test"
+            @onclick="ToggleDrawerAsync">
+        <BiomaIcon Name="flask" Size="16" />
+        <span>Cheat Test</span>
+    </button>
+
+    @if (_open)
+    {
+        <div class="cheat-backdrop" @onclick="() => _open = false"></div>
+        <aside class="cheat-drawer" role="dialog" aria-label="Panneau Cheat Test Bioma">
+            <header class="cheat-header">
+                <div>
+                    <div class="cheat-kicker">MODE TEST · BRANCHE IAN</div>
+                    <h2 class="cheat-title ico-inline"><BiomaIcon Name="flask" Size="18" /><span>Boîte à outils Cheat Test</span></h2>
+                </div>
+                <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _open = false">×</button>
+            </header>
+
+            @if (!string.IsNullOrWhiteSpace(_feedback))
+            {
+                <div class="cheat-toast @(_feedbackOk ? "ok" : "warn")" role="status">
+                    <span>@_feedback</span>
+                    <button type="button" class="banner-close" aria-label="Fermer" @onclick="() => _feedback = null">×</button>
+                </div>
+            }
+
+            <div class="cheat-body">
+                <!-- 1. CONNEXION RAPIDE & SWITCH COMPTE -->
+                <section class="cheat-section">
+                    <div class="cheat-section-head">
+                        <span class="ico-inline"><BiomaIcon Name="user" Size="14" /><span>1. Auth &amp; Multi-comptes (US-01..06)</span></span>
+                        <a href="/profil" @onclick="CloseDrawer">Profil →</a>
+                    </div>
+                    <div class="cheat-btn-grid">
+                        <button type="button" class="cheat-btn primary" disabled="@_busy" @onclick='() => QuickLoginAsync("TesteurA")'>
+                            <BiomaIcon Name="bolt" Size="13" /><span>Connexion TesteurA</span>
+                        </button>
+                        <button type="button" class="cheat-btn" disabled="@_busy" @onclick='() => QuickLoginAsync("TesteurB")'>
+                            <BiomaIcon Name="switch" Size="13" /><span>Switch TesteurB</span>
+                        </button>
+                    </div>
+                    @if (_status is not null && _status.Players.Count > 0)
+                    {
+                        <div class="cheat-switch-row">
+                            <select class="bioma-select cheat-select" @bind="_selectedSwitchPlayerId">
+                                <option value="@Guid.Empty">-- Basculer vers un compte existant --</option>
+                                @foreach (var p in _status.Players)
+                                {
+                                    <option value="@p.Id">@p.Username (Niv.@p.Level · @p.CardCount cartes · @p.VirtualCurrency cr.)</option>
+                                }
+                            </select>
+                            <button type="button" class="cheat-btn" disabled="@(_busy || _selectedSwitchPlayerId == Guid.Empty)" @onclick="SwitchSelectedPlayerAsync">
+                                <span>Switch</span>
+                            </button>
+                        </div>
+                    }
+                </section>
+
+                @if (!Session.IsAuthenticated)
+                {
+                    <div class="cheat-note">
+                        Cliquez sur <strong>Connexion TesteurA</strong> ci-dessus pour vous connecter instantanément et débloquer tous les raccourcis de test.
+                    </div>
+                }
+                else
+                {
+                    <!-- KIT COMPLET 1-CLIC -->
+                    <section class="cheat-section cheat-section-highlight">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="sparkles" Size="14" /><span>Préparation globale 1-clic</span></span>
+                            <span class="cheat-mini-stat">@Session.CurrentProfile!.Username</span>
+                        </div>
+                        <button type="button" class="cheat-btn gold full" disabled="@_busy" @onclick="ApplyFullKitAsync">
+                            <BiomaIcon Name="sparkles" Size="14" /><span>Kit Complet (5000 cr., 100 EN, 10/10 tirages, 10 biomes Adultes, Deck 3/3, Quiz 0/3, Ami + Vitrine 3D)</span>
+                        </button>
+                    </section>
+
+                    <!-- RESSOURCES & PROFIL -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="leaf" Size="14" /><span>2. Ressources &amp; Deck (US-03..06)</span></span>
+                            <a href="/profil" @onclick="CloseDrawer">Collection →</a>
+                        </div>
+                        <div class="cheat-btn-grid">
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.GrantResourcesAsync(Session.PlayerId, 5000, 100, 500))">
+                                <BiomaIcon Name="bolt" Size="13" /><span>+5 000 cr. · 100 EN · +500 XP</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.FillActiveDeckAsync(Session.PlayerId))">
+                                <BiomaIcon Name="swords" Size="13" /><span>Remplir Deck (3/3)</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- TIRAGES GACHA -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="cards" Size="14" /><span>3. Tirages Polaroïd (US-27..31)</span></span>
+                            <a href="/tirage" @onclick="CloseDrawer">Tirages →</a>
+                        </div>
+                        <div class="cheat-btn-grid">
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.RefillFreePullsAsync(Session.PlayerId))">
+                                <BiomaIcon Name="refresh" Size="13" /><span>Recharger 10/10 gratuits</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.GrantAllBiomesCardPackAsync(Session.PlayerId))">
+                                <BiomaIcon Name="package" Size="13" /><span>Pack 10 biomes + Légendaires</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- PROGRESSION -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="trend" Size="14" /><span>4. Progression (US-32..35)</span></span>
+                            <a href="/profil" @onclick="CloseDrawer">Collection →</a>
+                        </div>
+                        <button type="button" class="cheat-btn full" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.EvolveAllCardsToAdultAsync(Session.PlayerId))">
+                            <BiomaIcon Name="trend" Size="13" /><span>Tout évoluer en Adulte</span>
+                        </button>
+                    </section>
+
+                    <!-- LABORATOIRE CLIP -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="dna" Size="14" /><span>5. Laboratoire CLIP (US-37..46)</span></span>
+                            <a href="/laboratoire" @onclick="CloseDrawer">Labo CLIP →</a>
+                        </div>
+                        <button type="button" class="cheat-btn full" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.PrepareLaboratoryTestAsync(Session.PlayerId))">
+                            <BiomaIcon Name="flask" Size="13" /><span>Préparer Labo (≥2 Adultes + 500 cr. + 100 EN)</span>
+                        </button>
+                    </section>
+
+                    <!-- CAPTURE IRL -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="camera" Size="14" /><span>6. Capture IRL &amp; Hors-ligne (US-07..15)</span></span>
+                            <a href="/capture" @onclick="CloseDrawer">Ouvrir Capture →</a>
+                        </div>
+                        <div class="cheat-note compact">
+                            Des boutons de simulation 1-clic (Photo OK, Doublon US-14, Flou US-10, Angle US-11, File Hors-ligne US-15) sont disponibles directement sur la page <a href="/capture" @onclick="CloseDrawer">/capture</a>.
+                        </div>
+                    </section>
+
+                    <!-- EXPEDITIONS & GLOBE 3D -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="globe" Size="14" /><span>7. Globe 3D &amp; Expéditions (US-16..21, US-65)</span></span>
+                            <a href="/expeditions" @onclick="CloseDrawer">Globe 3D →</a>
+                        </div>
+                        @if (_status is not null)
+                        {
+                            <div class="cheat-submeta">
+                                Saison : <strong>@_status.CurrentSeasonLabel</strong> · @_status.OpenHotspots / @_status.TotalHotspots hotspots ouverts
+                            </div>
+                        }
+                        <div class="cheat-btn-grid">
+                            <button type="button" class="cheat-btn primary" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.CompleteAllActiveExpeditionsAsync(Session.PlayerId))">
+                                <BiomaIcon Name="fast-forward" Size="13" /><span>Terminer missions en cours</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunGlobalActionAsync(() => CheatService.OpenAllHotspotsForCurrentSeasonAsync())">
+                                <BiomaIcon Name="unlock" Size="13" /><span>Ouvrir tous les hotspots</span>
+                            </button>
+                            <button type="button" class="cheat-btn full" disabled="@_busy" @onclick="() => RunGlobalActionAsync(() => CheatService.RestoreDefaultHotspotSeasonsAsync())">
+                                <BiomaIcon Name="calendar" Size="13" /><span>Restaurer saisons réelles (tester blocage US-19)</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- QUIZ BIOLOGIQUE -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="timer" Size="14" /><span>8. Quiz Chronométré (US-22..26)</span></span>
+                            <a href="/quiz" @onclick="CloseDrawer">Quiz →</a>
+                        </div>
+                        <button type="button" class="cheat-btn full" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.ResetDailyQuizQuotaAsync(Session.PlayerId))">
+                            <BiomaIcon Name="refresh" Size="13" /><span>Réinitialiser le quota Quiz du jour (0/3)</span>
+                        </button>
+                    </section>
+
+                    <!-- SOCIAL, ECHANGES, CADEAUX & ARENE / VITRINE VISITEUR -->
+                    <section class="cheat-section">
+                        <div class="cheat-section-head">
+                            <span class="ico-inline"><BiomaIcon Name="users" Size="14" /><span>9. Social, Arène 1v1 &amp; Vitrine Visiteur (US-52..63)</span></span>
+                            <a href="/social" @onclick="CloseDrawer">Social →</a>
+                        </div>
+                        <div class="cheat-btn-grid">
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.EnsureBotFriendAsync(Session.PlayerId, false))">
+                                <BiomaIcon Name="mail" Size="13" /><span>Recevoir demande d'ami (US-52)</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.EnsureBotFriendAsync(Session.PlayerId, true))">
+                                <BiomaIcon Name="check" Size="13" /><span>Devenir ami avec BotNaturaliste</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.TriggerIncomingTradeOfferAsync(Session.PlayerId))">
+                                <BiomaIcon Name="switch" Size="13" /><span>Recevoir offre d'échange (US-53)</span>
+                            </button>
+                            <button type="button" class="cheat-btn" disabled="@_busy" @onclick="() => RunPlayerActionAsync(() => CheatService.TriggerIncomingGiftAsync(Session.PlayerId))">
+                                <BiomaIcon Name="gift" Size="13" /><span>Recevoir un cadeau (US-54)</span>
+                            </button>
+                        </div>
+
+                        <div class="cheat-links-row">
+                            <a href="/batailles" class="cheat-link-pill" @onclick="CloseDrawer"><BiomaIcon Name="swords" Size="13" /><span>Arène 1v1</span></a>
+                            <a href="/vitrine" class="cheat-link-pill" @onclick="CloseDrawer"><BiomaIcon Name="cube" Size="13" /><span>Ma Vitrine 3D</span></a>
+                            @if (_status?.BotFriendId is Guid botId)
+                            {
+                                <a href="/vitrine/@botId" class="cheat-link-pill accent" @onclick="CloseDrawer"><BiomaIcon Name="eye" Size="13" /><span>Vitrine de @_status.BotFriendUsername</span></a>
+                            }
+                            <a href="/explorateur" class="cheat-link-pill" @onclick="CloseDrawer"><BiomaIcon Name="search" Size="13" /><span>Explorateur GBIF</span></a>
+                            <a href="/parametres" class="cheat-link-pill" @onclick="CloseDrawer"><BiomaIcon Name="settings" Size="13" /><span>Paramètres Push</span></a>
+                        </div>
+                    </section>
+                }
+            </div>
+        </aside>
+    }
+}
+
+@code {
+    private bool _open;
+    private bool _busy;
+    private string? _feedback;
+    private bool _feedbackOk = true;
+    private CheatTestStatusDto? _status;
+    private Guid _selectedSwitchPlayerId;
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChange;
+    }
+
+    private void HandleSessionChange() => _ = InvokeAsync(StateHasChanged);
+
+    private void CloseDrawer() => _open = false;
+
+    private async Task ToggleDrawerAsync()
+    {
+        _open = !_open;
+        if (_open)
+        {
+            await RefreshStatusAsync();
+        }
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            _status = await CheatService.GetStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            _feedbackOk = false;
+            _feedback = $"Erreur chargement statut : {ex.Message}";
+        }
+    }
+
+    private async Task QuickLoginAsync(string username)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var res = await CheatService.QuickLoginOrCreateTesterAsync(username);
+            await ApplyResultAsync(res, persistToken: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SwitchSelectedPlayerAsync()
+    {
+        if (_busy || _selectedSwitchPlayerId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            var res = await CheatService.QuickSwitchPlayerAsync(_selectedSwitchPlayerId);
+            await ApplyResultAsync(res, persistToken: true);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyFullKitAsync()
+    {
+        await RunPlayerActionAsync(() => CheatService.ApplyFullTestKitAsync(Session.PlayerId));
+    }
+
+    private async Task RunPlayerActionAsync(Func<Task<CheatActionResultDto>> action)
+    {
+        if (_busy || !Session.IsAuthenticated) return;
+        _busy = true;
+        try
+        {
+            var res = await action();
+            await ApplyResultAsync(res, persistToken: false);
+        }
+        catch (Exception ex)
+        {
+            _feedbackOk = false;
+            _feedback = $"Erreur : {ex.Message}";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RunGlobalActionAsync(Func<Task<CheatActionResultDto>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var res = await action();
+            await ApplyResultAsync(res, persistToken: false);
+        }
+        catch (Exception ex)
+        {
+            _feedbackOk = false;
+            _feedback = $"Erreur : {ex.Message}";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyResultAsync(CheatActionResultDto res, bool persistToken)
+    {
+        _feedbackOk = res.Success;
+        _feedback = res.Message;
+
+        if (res.Success && res.UpdatedProfile is not null)
+        {
+            if (persistToken && !string.IsNullOrWhiteSpace(res.AuthToken))
+            {
+                Session.SetSession(res.UpdatedProfile, res.AuthToken);
+                try { await LocalStorage.SetAsync("bioma_session", res.AuthToken); }
+                catch { /* stockage navigateur indisponible */ }
+            }
+            else if (Session.IsAuthenticated && Session.CurrentProfile?.Id == res.UpdatedProfile.Id)
+            {
+                Session.SetSession(res.UpdatedProfile);
+            }
+        }
+
+        await RefreshStatusAsync();
+        NotificationState.RequestRefresh();
+        CheatUi.NotifyDataMutated();
+    }
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChange;
+    }
+}

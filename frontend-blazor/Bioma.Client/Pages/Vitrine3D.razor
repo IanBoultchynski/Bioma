@@ -118,9 +118,11 @@
         else if (_overview.CreatedBiomes.Count > 0)
         {
             <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.15rem;">
-                @foreach (var biome in _overview.CreatedBiomes)
+                @for (int bIdx = 0; bIdx < _overview.CreatedBiomes.Count; bIdx++)
                 {
-                    <section class="bioma-panel" style="padding: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;">
+                    var biome = _overview.CreatedBiomes[bIdx];
+                    bool isActiveVitrine = bIdx == 0;
+                    <section class="bioma-panel" style="padding: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; @(isActiveVitrine ? "border-color: var(--figma-gold);" : "")">
                         <div>
                             <div style="position: relative; height: 165px; background: #0c1b12; overflow: hidden;">
                                 @if (!string.IsNullOrEmpty(biome.PreviewImageUrl))
@@ -128,6 +130,12 @@
                                     <img src="@biome.PreviewImageUrl" alt="@biome.BiomeLabel" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
                                 }
                                 <div style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 22, 15, 0.92) 0%, rgba(10, 22, 15, 0.08) 65%);"></div>
+                                @if (isActiveVitrine)
+                                {
+                                    <span style="position: absolute; top: 10px; left: 12px; font-size: 0.68rem; padding: 3px 9px; border-radius: 999px; background: rgba(222, 184, 97, 0.92); color: #15291E; font-weight: 800;">
+                                        ★ Vitrine active
+                                    </span>
+                                }
                                 <div style="position: absolute; bottom: 10px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center;">
                                     <h2 style="font-family: var(--font-serif); font-size: 1.25rem; color: #F5F1E6; margin: 0;">
                                         @biome.BiomeLabel
@@ -143,20 +151,31 @@
                             </p>
                         </div>
 
-                        <div style="padding: 0.8rem 1rem 1rem; display: flex; gap: 0.55rem;">
-                            <button type="button"
-                                    class="btn-sand"
-                                    style="flex: 1; padding: 0.55rem;"
-                                    @onclick="() => OpenBiome3DAsync(biome.Biome)">
-                                <span>Ouvrir en 3D</span>
-                            </button>
-                            @if (!IsVisitorMode)
+                        <div style="padding: 0.8rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.45rem;">
+                            <div style="display: flex; gap: 0.55rem;">
+                                <button type="button"
+                                        class="btn-sand"
+                                        style="flex: 1; padding: 0.55rem;"
+                                        @onclick="() => OpenBiome3DAsync(biome.Biome)">
+                                    <span>Ouvrir en 3D</span>
+                                </button>
+                                @if (!IsVisitorMode)
+                                {
+                                    <button type="button"
+                                            class="btn-outline"
+                                            style="width: auto; padding: 0.55rem 0.85rem; font-size: 0.75rem; color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4);"
+                                            @onclick="() => DeleteBiomeAsync(biome.Biome)">
+                                        <span>Supprimer</span>
+                                    </button>
+                                }
+                            </div>
+                            @if (!IsVisitorMode && !isActiveVitrine)
                             {
                                 <button type="button"
                                         class="btn-outline"
-                                        style="width: auto; padding: 0.55rem 0.85rem; font-size: 0.75rem; color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4);"
-                                        @onclick="() => DeleteBiomeAsync(biome.Biome)">
-                                    <span>Supprimer</span>
+                                        style="width: 100%; padding: 0.45rem; font-size: 0.75rem; border-color: rgba(222, 184, 97, 0.55); color: var(--figma-gold);"
+                                        @onclick="() => SetActiveVitrineAsync(biome.Biome)">
+                                    <span>★ Définir comme vitrine active</span>
                                 </button>
                             }
                         </div>
@@ -462,10 +481,9 @@ else
                     c.CommonName.Contains(_cardSearch, StringComparison.OrdinalIgnoreCase) ||
                     c.ScientificName.Contains(_cardSearch, StringComparison.OrdinalIgnoreCase));
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         Session.OnChange += HandleSessionChanged;
-        await LoadOverviewAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -522,6 +540,15 @@ else
     {
         var playerId = await ResolvePlayerIdAsync();
         _overview = await ShowcaseService.GetPlayerBiomesOverviewAsync(playerId);
+    }
+
+    private async Task SetActiveVitrineAsync(BiomeType biome)
+    {
+        var playerId = await ResolvePlayerIdAsync();
+        var res = await ShowcaseService.SetActiveBiomeAsync(playerId, biome);
+        _feedbackSuccess = res.Success;
+        _feedbackMessage = res.Message;
+        await LoadOverviewAsync();
     }
 
     private async Task CreateBiomeAndOpenAsync(BiomeType biome)
@@ -582,35 +609,18 @@ else
         await LoadOverviewAsync();
     }
 
-    private object BuildJsSceneState() => new
+    private object BuildJsSceneState() =>
+        Showcase3DSceneHelper.BuildSceneState(_showcase, _selectedSlotIndex, _placementMode);
+
+    private async Task SetJsOptionAsync(object options)
     {
-        glbUrl = _showcase?.IsActiveBiomeAvailable == true ? _showcase.ActiveGlbModelUrl : null,
-        selectedSlotIndex = _selectedSlotIndex,
-        placementMode = _placementMode,
-        pedestals = _showcase?.Pedestals.Select(p => new
+        if (!_jsInitialized) return;
+        try
         {
-            localSlotIndex = p.LocalSlotIndex,
-            slotLabel = p.SlotLabel,
-            positionX = p.PositionX,
-            positionY = p.PositionY,
-            positionZ = p.PositionZ,
-            displayedCard = p.DisplayedCard is null ? null : new
-            {
-                id = p.DisplayedCard.Id,
-                commonName = p.DisplayedCard.CommonName,
-                scientificName = p.DisplayedCard.ScientificName,
-                rarity = p.DisplayedCard.Rarity,
-                rarityLabel = p.DisplayedCard.RarityLabel,
-                biomeLabel = p.DisplayedCard.BiomeLabel,
-                imageUrl = p.DisplayedCard.ImageUrl,
-                currentAttack = p.DisplayedCard.CurrentAttack,
-                currentDefense = p.DisplayedCard.CurrentDefense,
-                currentSpeed = p.DisplayedCard.CurrentSpeed,
-                level = p.DisplayedCard.Level,
-                stage = p.DisplayedCard.Stage
-            }
-        }).ToList()
-    };
+            await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", "bioma-vitrine-canvas", options);
+        }
+        catch { }
+    }
 
     private async Task SyncSceneToJsAsync()
     {
@@ -625,14 +635,7 @@ else
     private async Task SelectPedestalFromUiAsync(int slotIndex)
     {
         _selectedSlotIndex = slotIndex;
-        if (_jsInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", "bioma-vitrine-canvas", new { selectedSlotIndex = slotIndex });
-            }
-            catch { }
-        }
+        await SetJsOptionAsync(new { selectedSlotIndex = slotIndex });
     }
 
     private async Task ToggleCardOnSelectedSlotAsync(Guid playerCardId, bool currentlyOnSlot)
@@ -667,14 +670,7 @@ else
     private async Task TogglePlacementModeAsync()
     {
         _placementMode = !_placementMode;
-        if (_jsInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", "bioma-vitrine-canvas", new { placementMode = _placementMode });
-            }
-            catch { }
-        }
+        await SetJsOptionAsync(new { placementMode = _placementMode });
     }
 
     private async Task SetCameraPresetAsync(string preset)
@@ -690,27 +686,13 @@ else
     private async Task ToggleAutoRotateAsync()
     {
         _autoRotate = !_autoRotate;
-        if (_jsInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", "bioma-vitrine-canvas", new { autoRotate = _autoRotate });
-            }
-            catch { }
-        }
+        await SetJsOptionAsync(new { autoRotate = _autoRotate });
     }
 
     private async Task ToggleDayNightAsync()
     {
         _atmosphere = _atmosphere == "night" ? "day" : "night";
-        if (_jsInitialized)
-        {
-            try
-            {
-                await JS.InvokeVoidAsync("BiomaVitrine3D.setOptions", "bioma-vitrine-canvas", new { atmosphere = _atmosphere });
-            }
-            catch { }
-        }
+        await SetJsOptionAsync(new { atmosphere = _atmosphere });
     }
 
     [JSInvokable]
@@ -723,7 +705,7 @@ else
     [JSInvokable]
     public async Task OnTerrainClickedFrom3D(double x, double y, double z)
     {
-        if (_showcase is null) return;
+        if (IsVisitorMode || _showcase is null) return;
         var res = await ShowcaseService.UpdatePedestalPositionAsync(
             _showcase.OwnerPlayerId,
             _showcase.ActiveBiome,

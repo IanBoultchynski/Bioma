@@ -13,6 +13,7 @@ builder.Services.AddDbContext<BiomaDbContext>(options =>
     BiomaDbConfiguration.Configure(options, builder.Configuration, builder.Environment.ContentRootPath);
 });
 
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 builder.Services.AddScoped<IProgressionService, ProgressionService>();
 builder.Services.AddScoped<IGachaService, GachaService>();
@@ -23,12 +24,13 @@ builder.Services.AddScoped<ILaboratoryService, LaboratoryService>();
 builder.Services.AddScoped<ICaptureIrlService, CaptureIrlService>();
 builder.Services.AddScoped<IExpeditionService, ExpeditionService>();
 builder.Services.AddScoped<IBattleService, BattleService>();
+builder.Services.AddScoped<ICheatTestService, CheatTestService>();
 
 var pythonBaseUrl = builder.Configuration["PythonAiService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient<IPythonAiClient, PythonAiClient>(client =>
 {
     client.BaseAddress = new Uri(pythonBaseUrl);
-    client.Timeout = TimeSpan.FromSeconds(8);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 
 builder.Services.AddHttpClient<IBiomaGameService, BiomaGameService>(client =>
@@ -80,7 +82,8 @@ app.UseRouting();
 app.Use(async (context, next) =>
 {
     var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
-    if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register")
+    if (action == null || (action.ControllerName == "UserProfile" && action.ActionName is "Login" or "Register" or "ForgotPassword" or "VerifyPasswordReset" or "ResetPassword")
+        || (action.ControllerName == "CheatTest" && action.ActionName is "GetStatus" or "QuickLogin" or "SwitchPlayer")
         || (action.ControllerName == "BiomaControllers" && HttpMethods.IsGet(context.Request.Method)))
     {
         await next();
@@ -94,7 +97,8 @@ app.Use(async (context, next) =>
         return;
     }
     bool isPublicVisitorShowcaseRead = action.ControllerName == "Showcase" && HttpMethods.IsGet(context.Request.Method);
-    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues["playerId"] is { } id && Guid.Parse(id.ToString()!) != owner)
+    if (!isPublicVisitorShowcaseRead && context.Request.RouteValues["playerId"] is { } id
+        && (!Guid.TryParse(id.ToString(), out var routePlayerId) || routePlayerId != owner))
     {
         context.Response.StatusCode = 403;
         return;

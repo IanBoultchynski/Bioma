@@ -1,0 +1,211 @@
+@page "/joueur/{PlayerId:guid}"
+@implements IDisposable
+@using Bioma.Application.DTOs
+@using Bioma.Application.Interfaces
+@inject IProfileInsightsService InsightsService
+@inject UserSessionState Session
+@inject NavigationManager Navigation
+
+@*
+    Profil public d'un ami, en lecture seule.
+    Visible uniquement par ses amis : jamais d'adresse e-mail, ni de solde, ni de paramètres.
+*@
+
+<div class="bioma-page-header">
+    <div>
+        <a href="/social" class="profil-back-link">
+            <BiomaIcon Name="arrow-left" Size="13" />
+            <span>Retour à mes amis</span>
+        </a>
+        <h1 class="bioma-title">@(_profile?.Username ?? "Profil d'un explorateur")</h1>
+        <p class="bioma-subtitle">Profil en lecture seule : statistiques, meilleures cartes et progression de collection.</p>
+    </div>
+
+    @if (_profile is not null && Session.CurrentProfile is not null && _profile.PlayerId != Session.CurrentProfile.Id)
+    {
+        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+            <a href="/vitrine/@_profile.PlayerId" class="btn-outline ico-inline" style="width: auto; padding: 0.55rem 1.05rem;">
+                <BiomaIcon Name="cube" Size="14" />
+                <span>Sa Vitrine 3D</span>
+            </a>
+            <a href="/social" class="btn-sand ico-inline" style="width: auto; padding: 0.55rem 1.1rem;">
+                <BiomaIcon Name="gift" Size="14" />
+                <span>Échanger</span>
+            </a>
+        </div>
+    }
+</div>
+
+@if (Session.CurrentProfile is null)
+{
+    <section class="bioma-panel" style="padding: 2rem; text-align: center; max-width: 500px; margin: 1rem auto;">
+        <h2 class="figma-section-title" style="margin-bottom: 0.5rem;">Connexion requise</h2>
+        <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 1.25rem;">
+            Connectez-vous pour voir le profil de vos amis.
+        </p>
+        <a href="/connexion" class="btn-sand" style="width: auto; padding: 0.65rem 1.4rem;">
+            <span>Se connecter</span>
+        </a>
+    </section>
+}
+else if (_loading)
+{
+    <section class="bioma-panel pp-panel">
+        <p class="pp-empty">Chargement du profil…</p>
+    </section>
+}
+else if (_profile is null)
+{
+    <section class="bioma-panel" style="padding: 2rem; text-align: center; max-width: 520px; margin: 1rem auto;">
+        <h2 class="figma-section-title" style="margin-bottom: 0.5rem;">Profil non disponible</h2>
+        <p style="font-size: 0.84rem; color: var(--figma-text-soft); margin-bottom: 1.25rem;">@_error</p>
+        <a href="/social" class="btn-sand" style="width: auto; padding: 0.65rem 1.4rem;">
+            <span>Mes amis</span>
+        </a>
+    </section>
+}
+else
+{
+    var p = _profile;
+
+    <section class="profil-hero">
+        <div class="profil-hero-top">
+            <div class="profil-identity">
+                <div class="profil-avatar-wrap">
+                    <img src="@p.AvatarUrl" alt="@p.Username" class="profil-avatar-img" />
+                    <span class="profil-level-badge">Niv. @p.Level</span>
+                </div>
+                <div style="min-width: 0; flex: 1;">
+                    <div class="profil-name-row">
+                        <h2 class="profil-username">@p.Username</h2>
+                        <span class="profil-rank-pill">@p.EloRating Elo</span>
+                    </div>
+                    <div class="profil-meta-line">
+                        <span>Explorateur depuis le @p.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="profil-kpi-grid profil-kpi-grid-4" aria-label="Statistiques">
+        <div class="profil-kpi-card">
+            <span class="profil-kpi-label">Cartes</span>
+            <span class="profil-kpi-value">@p.TotalCards</span>
+            <span class="profil-kpi-sub">@p.UniqueSpecies espèce(s) unique(s)</span>
+        </div>
+        <div class="profil-kpi-card">
+            <span class="profil-kpi-label">Combats 1v1</span>
+            <span class="profil-kpi-value">@p.Victories V / @p.Defeats D</span>
+            <span class="profil-kpi-sub">@p.WinRatePercent% de victoires</span>
+        </div>
+        <div class="profil-kpi-card">
+            <span class="profil-kpi-label">Collection</span>
+            <span class="profil-kpi-value">@p.Insights.OwnedSpecies / @p.Insights.CatalogueSpecies</span>
+            <span class="profil-kpi-sub">espèces du catalogue</span>
+        </div>
+        <div class="profil-kpi-card">
+            <span class="profil-kpi-label">Espèces débloquées</span>
+            <span class="profil-kpi-value" style="color: var(--figma-gold);">@p.Insights.UnlockedSpecies</span>
+            <span class="profil-kpi-sub">sur @p.Insights.LockedSpecies bloquées</span>
+        </div>
+    </section>
+
+    <section class="bioma-panel pp-panel">
+        <div class="figma-section-header pp-head">
+            <h2 class="figma-section-title">Meilleures cartes</h2>
+            <span class="pp-head-note">@p.TopCards.Count carte(s)</span>
+        </div>
+        @if (p.TopCards.Count == 0)
+        {
+            <p class="pp-empty">Aucune carte pour le moment.</p>
+        }
+        else
+        {
+            <div class="profil-deck-grid">
+                @foreach (var card in p.TopCards)
+                {
+                    <div class="profil-mini-card">
+                        <div class="profil-mini-card-img-wrap">
+                            <img src="@card.ImageUrl" alt="@card.CommonName" class="profil-mini-card-img" loading="lazy" />
+                            <span class="rarity-badge @PolaroidPrint.RarityCssFromString(card.Rarity)" style="position: absolute; top: 5px; right: 5px; font-size: 0.56rem; padding: 2px 6px;">
+                                @card.RarityLabel
+                            </span>
+                        </div>
+                        <div class="profil-mini-card-body">
+                            <div class="profil-mini-card-name" title="@card.CommonName">@card.CommonName</div>
+                            <div class="profil-mini-card-meta">
+                                <span>ATK @card.CurrentAttack</span>
+                                <span>DEF @card.CurrentDefense</span>
+                                <span>VIT @card.CurrentSpeed</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <ProfileProgressPanel Insights="p.Insights" IsOwnProfile="false" ShowExpeditions="true" />
+}
+
+@code {
+    [Parameter]
+    public Guid PlayerId { get; set; }
+
+    private PublicProfileDto? _profile;
+    private string _error = string.Empty;
+    private bool _loading = true;
+    private Guid _loadedFor;
+
+    protected override void OnInitialized()
+    {
+        Session.OnChange += HandleSessionChanged;
+    }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Session.OnChange -= HandleSessionChanged;
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Session.CurrentProfile is null || _loadedFor == PlayerId) return;
+
+        // Son propre profil : la page complète est « Mon profil »
+        if (PlayerId == Session.CurrentProfile.Id)
+        {
+            Navigation.NavigateTo("/profil");
+            return;
+        }
+
+        _loadedFor = PlayerId;
+        _loading = true;
+        _profile = null;
+        try
+        {
+            var result = await InsightsService.GetPublicProfileAsync(Session.CurrentProfile.Id, PlayerId);
+            _profile = result.Profile;
+            _error = result.Success ? string.Empty : result.Message;
+        }
+        catch
+        {
+            _error = "Impossible de charger ce profil pour le moment.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

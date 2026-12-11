@@ -17,18 +17,21 @@ public sealed class ExpeditionService : IExpeditionService
     private readonly IUserProfileService _userService;
     private readonly IPythonAiClient _aiClient;
     private readonly TimeProvider _clock;
+    private readonly Random _rng;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public ExpeditionService(
         BiomaDbContext db,
         IUserProfileService userService,
         IPythonAiClient aiClient,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Random? rng = null)
     {
         _db = db;
         _userService = userService;
         _aiClient = aiClient;
         _clock = clock ?? TimeProvider.System;
+        _rng = rng ?? Random.Shared;
     }
 
     public static Season ResolveCurrentSeason(DateTimeOffset utcNow) => utcNow.UtcDateTime.Month switch
@@ -52,7 +55,10 @@ public sealed class ExpeditionService : IExpeditionService
         bool Success,
         string Message,
         Guid? MissionId,
-        Guid? DiscoveredPlayerCardId
+        Guid? DiscoveredPlayerCardId,
+        string? UnlockedSpeciesName = null,
+        string? UnlockedSpeciesImageUrl = null,
+        bool UnlockWasDuplicate = false
     );
 
     public static (int Seconds, string DifficultyLabel) GetAutoDurationForHotspot(int speciesDensityScore) =>
@@ -74,6 +80,15 @@ public sealed class ExpeditionService : IExpeditionService
                 .ThenByDescending(h => h.SpeciesDensityScore)
                 .ToListAsync(ct);
 
+            // Espèces bloquées (une part de chaque biome) et celles que le joueur a déjà débloquées
+            var lockedCatalogue = await SpeciesUnlockRules.LoadLockedCatalogueAsync(_db, ct);
+            var unlockedNames = await SpeciesUnlockRules.GetUnlockedScientificNamesAsync(_db, playerId, ct);
+            var lockedByBiome = lockedCatalogue
+                .GroupBy(c => c.Biome)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (Total: g.Count(), Unlocked: g.Count(c => unlockedNames.Contains(c.ScientificName))));
+
             var hotspotDtos = hotspots.Select(h => new HotspotDto(
                 h.Id,
                 h.Name,
@@ -85,7 +100,9 @@ public sealed class ExpeditionService : IExpeditionService
                 h.ActiveSeason,
                 SeasonLabel(h.ActiveSeason),
                 h.ActiveSeason == currentSeason,
-                h.SpeciesDensityScore)).ToList();
+                h.SpeciesDensityScore,
+                lockedByBiome.TryGetValue(h.Biome, out var lk) ? lk.Total : 0,
+                lockedByBiome.TryGetValue(h.Biome, out var uk) ? uk.Unlocked : 0)).ToList();
 
             var profile = await _userService.GetProfileWithInventoryAsync(playerId, ct);
             var availableCards = profile?.Inventory
@@ -121,7 +138,10 @@ public sealed class ExpeditionService : IExpeditionService
                 hotspotDtos,
                 availableCards,
                 missionDtos.Where(m => m.Status == ExpeditionStatus.EnCours).ToList(),
-                missionDtos.Where(m => m.Status != ExpeditionStatus.EnCours).ToList());
+                missionDtos.Where(m => m.Status != ExpeditionStatus.EnCours).ToList(),
+                lockedCatalogue.Count,
+                lockedCatalogue.Count(c => unlockedNames.Contains(c.ScientificName)),
+                SpeciesUnlockRules.UnlockChancePercent);
         }
         finally
         {
@@ -327,38 +347,55 @@ public sealed class ExpeditionService : IExpeditionService
             player.VirtualCurrency += rewardCurrency;
             ProgressionService.ApplyPlayerExperience(player, rewardXp);
 
-            // Récompense d'espèce native du biome du hotspot (toujours offerte en cas de réussite, même en copie)
-            Guid? discoveredPlayerCardId = null;
-            if (succeeded)
+            // Déblocage d'espèce : après une réussite, une chance de trouver la piste d'une espèce bloquée du biome.
+            // Si l'espèce tirée au sort était déjà débloquée, il ne se passe rien de plus.
+            string? unlockedName = null;
+            string? unlockedImage = null;
+            bool unlockWasDuplicate = false;
+            if (succeeded && _rng.Next(100) < SpeciesUnlockRules.UnlockChancePercent)
             {
-                var nativePool = await _db.Cards
-                    .Where(c => !c.IsHybrid && c.Biome == hotspot.Biome)
-                    .ToListAsync(ct);
+                var lockedInBiome = (await SpeciesUnlockRules.LoadLockedCatalogueAsync(_db, ct))
+                    .Where(c => c.Biome == hotspot.Biome)
+                    .OrderBy(c => c.ScientificName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
 
-                if (nativePool.Count > 0)
+                if (lockedInBiome.Count > 0)
                 {
-                    var ownedSpeciesIds = await _db.PlayerCards
-                        .Where(pc => pc.PlayerId == player.Id)
-                        .Select(pc => pc.SpeciesCardId)
-                        .ToListAsync(ct);
-                    var ownedSet = ownedSpeciesIds.ToHashSet();
+                    var found = lockedInBiome[_rng.Next(lockedInBiome.Count)];
+                    var alreadyUnlocked = await SpeciesUnlockRules.GetUnlockedScientificNamesAsync(_db, player.Id, ct);
 
-                    // Privilégie une espèce native pas encore possédée, sinon offre une copie d'une espèce native du biome
-                    var nativeSpecies = nativePool.FirstOrDefault(c => !ownedSet.Contains(c.Id))
-                        ?? nativePool[Random.Shared.Next(nativePool.Count)];
-
-                    mission.DiscoveredSpeciesCardId = nativeSpecies.Id;
-                    var bonusCard = CardMappingHelpers.CreatePlayerCard(player.Id, nativeSpecies, "Expedition", now);
-                    _db.PlayerCards.Add(bonusCard);
-                    discoveredPlayerCardId = bonusCard.Id;
+                    if (alreadyUnlocked.Contains(found.ScientificName))
+                    {
+                        unlockWasDuplicate = true;
+                        unlockedName = found.CommonName;
+                    }
+                    else
+                    {
+                        mission.DiscoveredSpeciesCardId = found.Id;
+                        unlockedName = found.CommonName;
+                        unlockedImage = found.ImageUrl;
+                    }
                 }
             }
 
+            string unlockText = unlockedName is null
+                ? ""
+                : unlockWasDuplicate
+                    ? $" Piste de « {unlockedName} » retrouvée, mais cette espèce était déjà débloquée."
+                    : $" Nouvelle espèce débloquée : « {unlockedName} » peut maintenant sortir dans vos tirages !";
+
             string msg = succeeded
-                ? $"Expédition réussie à {hotspot.Name} ! +{rewardCurrency} crédits, +{rewardXp} XP{(evolved ? " (votre animal évolue au stade Adulte !)" : "")}{(discoveredPlayerCardId.HasValue ? " + nouvelle espèce découverte !" : "")}."
+                ? $"Expédition réussie à {hotspot.Name} ! +{rewardCurrency} crédits, +{rewardXp} XP{(evolved ? " (votre animal évolue au stade Adulte !)" : "")}.{unlockText}"
                 : $"Expédition difficile à {hotspot.Name} : votre animal rentre sain et sauf avec +{rewardCurrency} crédits et +{rewardXp} XP d'endurance.";
 
-            var receipt = new ExpeditionReceipt(true, msg, mission.Id, discoveredPlayerCardId);
+            var receipt = new ExpeditionReceipt(
+                true,
+                msg,
+                mission.Id,
+                null,
+                unlockWasDuplicate ? null : unlockedName,
+                unlockedImage,
+                unlockWasDuplicate);
             PlayerTransactions.WriteReceipt(_db, opId, receipt);
 
             player.LastCloudSyncAt = now;
@@ -475,7 +512,15 @@ public sealed class ExpeditionService : IExpeditionService
             ? profile?.Inventory.FirstOrDefault(c => c.Id == receipt.DiscoveredPlayerCardId.Value)
             : null;
 
-        return new ExpeditionActionResultDto(receipt.Success, receipt.Message, missionDto, discoveredDto, profile);
+        return new ExpeditionActionResultDto(
+            receipt.Success,
+            receipt.Message,
+            missionDto,
+            discoveredDto,
+            profile,
+            receipt.UnlockedSpeciesName,
+            receipt.UnlockedSpeciesImageUrl,
+            receipt.UnlockWasDuplicate);
     }
 
     private static ExpeditionMissionDto MapMissionDto(

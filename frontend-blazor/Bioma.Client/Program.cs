@@ -32,6 +32,7 @@ builder.Services.AddTransient<IExpeditionService, ExpeditionService>();
 builder.Services.AddTransient<IBattleService, BattleService>();
 builder.Services.AddTransient<ICheatTestService, CheatTestService>();
 builder.Services.AddTransient<IAuctionMarketService, AuctionMarketService>();
+builder.Services.AddTransient<IProfileInsightsService, ProfileInsightsService>();
 
 // US-12 & US-64 : complète en arrière-plan les vraies données scientifiques des espèces
 // (description Wikipédia, poids moyen Wikidata, milieu de vie GBIF)

@@ -383,6 +383,56 @@
     max-width: none;
 }
 
+/* Photo « vivante » : l'image de l'espèce suit la photo qui sort de l'appareil (polaroid-reveal.js).
+   La scène a exactement les mêmes dimensions que la vidéo, pour que les coins mesurés tombent juste. */
+.polaroid-reveal-stage {
+    position: absolute;
+    left: -63.64%;
+    top: -75%;
+    width: 245.45%;
+    height: 245.45%;
+    pointer-events: none;
+}
+
+.polaroid-reveal-live {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100px;
+    height: 100px;
+    transform-origin: 0 0;
+    overflow: hidden;
+    background: #141414;
+    opacity: 0;
+    will-change: transform;
+    backface-visibility: hidden;
+}
+
+.polaroid-reveal-live img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* Reflet léger : la photo reste un objet physique, pas un simple aplat */
+.polaroid-reveal-live::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.12) 100%);
+}
+
+/* L'image est déjà visible sur la photo : la carte finale s'affiche sans fondu de développement */
+.polaroid-reveal.is-live-photo .polaroid-print-window img {
+    transition: none;
+}
+
+.polaroid-reveal.is-live-photo .polaroid-print-window .rarity-badge,
+.polaroid-reveal.is-live-photo .polaroid-print-caption {
+    transition-delay: 0.1s;
+}
+
 .polaroid-reveal .polaroid-print {
     position: absolute;
     left: var(--photo-left);
@@ -1079,3 +1129,21 @@
 .refuge-pack-cover.pack-theme-aquatique {
     border-color: rgba(234, 225, 202, 0.3) !important;
 }
+
+/* Espèces bloquées, débloquables en expédition */
+.tirage-locked-note {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.55rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 7px;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    color: var(--figma-text-soft);
+    text-decoration: none;
+    background: rgba(222, 184, 97, 0.08);
+    border: 1px dashed rgba(222, 184, 97, 0.45);
+}
+.tirage-locked-note strong { color: var(--figma-gold); }
+.tirage-locked-note:hover { border-style: solid; }

@@ -183,6 +183,13 @@ else
                         </div>
                     }
                 </div>
+                @if (_banner.LockedSpeciesCount > 0)
+                {
+                    <a href="/expeditions" class="tirage-locked-note">
+                        <BiomaIcon Name="globe" Size="13" />
+                        <span><strong>@_banner.LockedSpeciesCount espèces bloquées</strong> ne sortent pas encore au tirage : débloquez-les en expédition.</span>
+                    </a>
+                }
             </details>
         </section>
 

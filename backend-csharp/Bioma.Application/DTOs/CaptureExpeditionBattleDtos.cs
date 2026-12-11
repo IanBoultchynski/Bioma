@@ -76,7 +76,9 @@ public record HotspotDto(
     Season ActiveSeason,
     string ActiveSeasonLabel,
     bool IsOpenInCurrentSeason,
-    int SpeciesDensityScore
+    int SpeciesDensityScore,
+    int LockedSpeciesCount = 0,     // espèces bloquées du biome de ce hotspot
+    int UnlockedSpeciesCount = 0    // dont déjà débloquées par le joueur
 );
 
 public record ExpeditionMissionDto(
@@ -106,7 +108,10 @@ public record ExpeditionGlobeOverviewDto(
     List<HotspotDto> Hotspots,
     List<PlayerCardDto> AvailableCards,
     List<ExpeditionMissionDto> ActiveMissions,
-    List<ExpeditionMissionDto> CompletedMissions
+    List<ExpeditionMissionDto> CompletedMissions,
+    int TotalLockedSpecies = 0,
+    int TotalUnlockedSpecies = 0,
+    int UnlockChancePercent = 0
 );
 
 public record StartExpeditionRequestDto(
@@ -122,7 +127,10 @@ public record ExpeditionActionResultDto(
     string Message,
     ExpeditionMissionDto? Mission,
     PlayerCardDto? DiscoveredCard,
-    UserProfileDto? UpdatedProfile
+    UserProfileDto? UpdatedProfile,
+    string? UnlockedSpeciesName = null,      // espèce bloquée débloquée par cette expédition
+    string? UnlockedSpeciesImageUrl = null,
+    bool UnlockWasDuplicate = false          // piste trouvée mais espèce déjà débloquée : rien de plus
 );
 
 // ============================================================================

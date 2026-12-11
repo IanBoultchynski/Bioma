@@ -40,7 +40,8 @@ public record GachaBannerDto(
     int SecondsUntilNextFreePull = 0,
     DateTimeOffset? FreePullsFullAtUtc = null,
     List<GachaPackInfoDto>? Packs = null,
-    string ActivePackCode = "all"
+    string ActivePackCode = "all",
+    int LockedSpeciesCount = 0 // espèces encore bloquées pour ce joueur (à débloquer en expédition)
 );
 
 /// <summary>

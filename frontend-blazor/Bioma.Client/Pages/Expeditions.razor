@@ -104,9 +104,32 @@ else
                         </span>
                     </div>
 
-                    <div style="font-size: 0.76rem; color: var(--figma-text-muted); margin-bottom: 0.8rem;">
+                    <div style="font-size: 0.76rem; color: var(--figma-text-muted); margin-bottom: 0.6rem;">
                         Densité d'espèces : <strong>@_selectedHotspot.SpeciesDensityScore/100</strong> · GPS (@_selectedHotspot.Latitude.ToString("0.00"), @_selectedHotspot.Longitude.ToString("0.00"))
                     </div>
+
+                    @if (_selectedHotspot.LockedSpeciesCount > 0)
+                    {
+                        int lockedLeft = _selectedHotspot.LockedSpeciesCount - _selectedHotspot.UnlockedSpeciesCount;
+                        int unlockPct = (int)Math.Round(_selectedHotspot.UnlockedSpeciesCount * 100.0 / _selectedHotspot.LockedSpeciesCount);
+                        <div class="exp-unlock-box">
+                            <div class="exp-unlock-head">
+                                <span><BiomaIcon Name="unlock" Size="13" /> Espèces à débloquer · @_selectedHotspot.BiomeLabel</span>
+                                <strong>@_selectedHotspot.UnlockedSpeciesCount / @_selectedHotspot.LockedSpeciesCount</strong>
+                            </div>
+                            <div class="exp-unlock-bar"><span style="width: @(unlockPct)%;"></span></div>
+                            <div class="exp-unlock-hint">
+                                @if (lockedLeft > 0)
+                                {
+                                    <span>Une expédition réussie a <strong>@_overview.UnlockChancePercent %</strong> de chances de trouver la piste d'une espèce bloquée de ce biome. Une fois débloquée, elle peut sortir dans vos tirages.</span>
+                                }
+                                else
+                                {
+                                    <span>Toutes les espèces bloquées de ce biome sont débloquées.</span>
+                                }
+                            </div>
+                        </div>
+                    }
 
                     @if (!_selectedHotspot.IsOpenInCurrentSeason)
                     {
@@ -233,7 +256,13 @@ else
                             <div style="color: #68C587; font-weight: 700;">+@_lastSouvenirMission.RewardCurrency cr. · +@_lastSouvenirMission.RewardXp XP</div>
                             @if (!string.IsNullOrEmpty(_lastSouvenirMission.DiscoveredSpeciesName))
                             {
-                                <div style="color: var(--figma-gold);">Nouvelle espèce découverte : <strong>@_lastSouvenirMission.DiscoveredSpeciesName</strong></div>
+                                <div class="exp-unlock-found">
+                                    @if (!string.IsNullOrWhiteSpace(_lastUnlockedImageUrl))
+                                    {
+                                        <img src="@_lastUnlockedImageUrl" alt="@_lastSouvenirMission.DiscoveredSpeciesName" />
+                                    }
+                                    <span>Espèce débloquée pour les tirages : <strong>@_lastSouvenirMission.DiscoveredSpeciesName</strong></span>
+                                </div>
                             }
                         </div>
                     </div>
@@ -249,7 +278,13 @@ else
                         @foreach (var item in _overview.CompletedMissions.Take(6))
                         {
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--figma-text-soft);">
-                                <span>@item.CardCommonName → @item.HotspotName</span>
+                                <span>
+                                    @item.CardCommonName → @item.HotspotName
+                                    @if (!string.IsNullOrEmpty(item.DiscoveredSpeciesName))
+                                    {
+                                        <span class="exp-unlock-tag">Débloquée : @item.DiscoveredSpeciesName</span>
+                                    }
+                                </span>
                                 <span style="font-weight: 700; color: @(item.Status == ExpeditionStatus.Succes ? "#68C587" : item.Status == ExpeditionStatus.Annulee ? "var(--figma-text-muted)" : "var(--figma-gold)");">
                                     @(item.Status == ExpeditionStatus.Succes ? $"+{item.RewardCurrency} cr · +{item.RewardXp} XP" : item.Status.ToString())
                                 </span>
@@ -372,6 +407,8 @@ else
         finally { _busy = false; }
     }
 
+    private string? _lastUnlockedImageUrl;
+
     private async Task ClaimAsync(Guid missionId)
     {
         if (_busy) return;
@@ -384,6 +421,7 @@ else
             if (res.Success && res.Mission is not null)
             {
                 _lastSouvenirMission = res.Mission;
+                _lastUnlockedImageUrl = res.UnlockedSpeciesImageUrl;
             }
             if (res.UpdatedProfile is not null) Session.SetSession(res.UpdatedProfile);
             await ReloadAsync();

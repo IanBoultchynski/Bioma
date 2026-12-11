@@ -1,0 +1,215 @@
+@using Bioma.Application.DTOs
+@using Bioma.Domain.Enums
+
+@*
+    Progression de collection (par biome et par rareté), espèces débloquées en expédition
+    et historique d'expéditions. Utilisé par « Mon profil » et par le profil public d'un ami.
+*@
+
+@if (Insights is null)
+{
+    <section class="bioma-panel pp-panel">
+        <p class="pp-empty">Chargement de la progression…</p>
+    </section>
+}
+else
+{
+    int collectionPct = Percent(Insights.OwnedSpecies, Insights.CatalogueSpecies);
+    int unlockPct = Percent(Insights.UnlockedSpecies, Insights.LockedSpecies);
+
+    <section class="pp-summary" aria-label="Résumé de la progression">
+        <div class="pp-summary-card">
+            <span class="pp-summary-label">Collection</span>
+            <span class="pp-summary-value">@Insights.OwnedSpecies <small>/ @Insights.CatalogueSpecies</small></span>
+            <div class="pp-bar"><span style="width: @(collectionPct)%;"></span></div>
+            <span class="pp-summary-sub">@collectionPct % du catalogue</span>
+        </div>
+        <div class="pp-summary-card">
+            <span class="pp-summary-label">Espèces débloquées</span>
+            <span class="pp-summary-value">@Insights.UnlockedSpecies <small>/ @Insights.LockedSpecies</small></span>
+            <div class="pp-bar pp-bar-gold"><span style="width: @(unlockPct)%;"></span></div>
+            <span class="pp-summary-sub">bloquées au tirage jusqu'à une expédition</span>
+        </div>
+        <div class="pp-summary-card">
+            <span class="pp-summary-label">Expéditions réussies</span>
+            <span class="pp-summary-value">@Insights.ExpeditionsSucceeded <small>/ @Insights.ExpeditionsFinished</small></span>
+            <span class="pp-summary-sub">
+                @(Insights.ExpeditionsFinished == 0 ? "aucune expédition terminée" : $"{Percent(Insights.ExpeditionsSucceeded, Insights.ExpeditionsFinished)} % de réussite")
+            </span>
+        </div>
+    </section>
+
+    <div class="pp-grid">
+        <!-- Progression par biome -->
+        <section class="bioma-panel pp-panel">
+            <div class="figma-section-header pp-head">
+                <h2 class="figma-section-title">Progression par biome</h2>
+                <span class="pp-head-note">espèces possédées</span>
+            </div>
+            @if (Insights.ByBiome.Count == 0)
+            {
+                <p class="pp-empty">Le catalogue est vide pour le moment.</p>
+            }
+            else
+            {
+                <div class="pp-rows">
+                    @foreach (var row in Insights.ByBiome)
+                    {
+                        <div class="pp-row">
+                            <div class="pp-row-top">
+                                <span class="pp-row-label">@row.Label</span>
+                                <span class="pp-row-count"><strong>@row.Owned</strong> / @row.Total</span>
+                            </div>
+                            <div class="pp-bar"><span style="width: @(Percent(row.Owned, row.Total))%;"></span></div>
+                            @if (row.LockedTotal > 0)
+                            {
+                                <div class="pp-row-lock">
+                                    <BiomaIcon Name="@(row.Unlocked >= row.LockedTotal ? "unlock" : "lock")" Size="11" />
+                                    <span>@row.Unlocked / @row.LockedTotal espèce(s) bloquée(s) débloquée(s)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <!-- Progression par rareté -->
+        <section class="bioma-panel pp-panel">
+            <div class="figma-section-header pp-head">
+                <h2 class="figma-section-title">Progression par rareté</h2>
+                <span class="pp-head-note">espèces possédées</span>
+            </div>
+            <div class="pp-rows">
+                @foreach (var row in Insights.ByRarity)
+                {
+                    var rarity = Enum.TryParse<CardRarity>(row.Key, out var parsed) ? parsed : CardRarity.Commune;
+                    <div class="pp-row">
+                        <div class="pp-row-top">
+                            <span class="rarity-badge @PolaroidPrint.RarityCss(rarity) pp-rarity-badge">@row.Label</span>
+                            <span class="pp-row-count"><strong>@row.Owned</strong> / @row.Total</span>
+                        </div>
+                        <div class="@($"pp-bar pp-bar-{PolaroidPrint.RarityCss(rarity)}")"><span style="width: @(Percent(row.Owned, row.Total))%;"></span></div>
+                        @if (row.LockedTotal > 0)
+                        {
+                            <div class="pp-row-lock">
+                                <BiomaIcon Name="@(row.Unlocked >= row.LockedTotal ? "unlock" : "lock")" Size="11" />
+                                <span>@row.Unlocked / @row.LockedTotal débloquée(s)</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+
+    <!-- Espèces débloquées en expédition -->
+    <section class="bioma-panel pp-panel">
+        <div class="figma-section-header pp-head">
+            <h2 class="figma-section-title">Espèces débloquées en expédition</h2>
+            <span class="pp-head-note">@Insights.UnlockedSpeciesList.Count espèce(s)</span>
+        </div>
+        @if (Insights.UnlockedSpeciesList.Count == 0)
+        {
+            <div class="pp-empty-box">
+                <span>@(IsOwnProfile ? "Aucune espèce débloquée pour l'instant. Une expédition réussie peut révéler la piste d'une espèce bloquée." : "Aucune espèce débloquée pour l'instant.")</span>
+                @if (IsOwnProfile)
+                {
+                    <a href="/expeditions" class="btn-sand ico-inline pp-cta">
+                        <BiomaIcon Name="globe" Size="13" />
+                        <span>Expéditions</span>
+                    </a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="pp-unlock-grid">
+                @foreach (var sp in Insights.UnlockedSpeciesList)
+                {
+                    <div class="pp-unlock-card">
+                        <div class="pp-unlock-img">
+                            <img src="@sp.ImageUrl" alt="@sp.CommonName" loading="lazy" />
+                            <span class="rarity-badge @PolaroidPrint.RarityCss(sp.Rarity) pp-unlock-rarity">@sp.RarityLabel</span>
+                        </div>
+                        <div class="pp-unlock-body">
+                            <div class="pp-unlock-name" title="@sp.CommonName">@sp.CommonName</div>
+                            <div class="pp-unlock-sci">@sp.ScientificName</div>
+                            <div class="pp-unlock-meta">@sp.HotspotName · @sp.UnlockedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                            <span class="pp-unlock-state @(sp.Owned ? "owned" : "")">@(sp.Owned ? "Dans la collection" : "À obtenir au tirage")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    @if (ShowExpeditions)
+    {
+        <!-- Historique d'expéditions -->
+        <section class="bioma-panel pp-panel">
+            <div class="figma-section-header pp-head">
+                <h2 class="figma-section-title">Historique d'expéditions</h2>
+                @if (IsOwnProfile)
+                {
+                    <a href="/expeditions" class="pp-link">Nouvelle expédition</a>
+                }
+            </div>
+            @if (Insights.RecentExpeditions.Count == 0)
+            {
+                <p class="pp-empty">Aucune expédition terminée.</p>
+            }
+            else
+            {
+                <div class="pp-exp-list">
+                    @foreach (var exp in Insights.RecentExpeditions)
+                    {
+                        string statusCss = exp.Status switch
+                        {
+                            ExpeditionStatus.Succes => "ok",
+                            ExpeditionStatus.Echec => "hard",
+                            _ => "cancel"
+                        };
+                        <div class="pp-exp-row">
+                            @if (!string.IsNullOrWhiteSpace(exp.CardImageUrl))
+                            {
+                                <img class="pp-exp-thumb" src="@exp.CardImageUrl" alt="@exp.CardCommonName" loading="lazy" />
+                            }
+                            <div class="pp-exp-main">
+                                <div class="pp-exp-title">@exp.CardCommonName <span>→ @exp.HotspotName</span></div>
+                                <div class="pp-exp-meta">
+                                    @exp.HotspotBiomeLabel · @exp.EndsAt.ToLocalTime().ToString("dd/MM HH:mm")
+                                    @if (exp.Status != ExpeditionStatus.Annulee)
+                                    {
+                                        <span> · +@exp.RewardCurrency cr. · +@exp.RewardXp XP</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(exp.UnlockedSpeciesName))
+                                {
+                                    <div class="pp-exp-unlock"><BiomaIcon Name="unlock" Size="11" /> <span>Débloquée : @exp.UnlockedSpeciesName</span></div>
+                                }
+                            </div>
+                            <span class="pp-exp-status @statusCss">@exp.StatusLabel</span>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter]
+    public ProfileInsightsDto? Insights { get; set; }
+
+    /// <summary>Affiche l'historique d'expéditions.</summary>
+    [Parameter]
+    public bool ShowExpeditions { get; set; } = true;
+
+    /// <summary>Profil du joueur connecté (affiche les liens d'action vers les expéditions).</summary>
+    [Parameter]
+    public bool IsOwnProfile { get; set; } = true;
+
+    private static int Percent(int part, int total) =>
+        total <= 0 ? 0 : Math.Clamp((int)Math.Round(part * 100.0 / total), 0, 100);
+}

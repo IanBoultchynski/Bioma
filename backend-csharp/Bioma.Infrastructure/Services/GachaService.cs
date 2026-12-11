@@ -299,10 +299,17 @@ public class GachaService : IGachaService
                 .AsNoTracking()
                 .ToListAsync(ct);
 
-            var uniquePool = allPool
+            var catalogueUnique = allPool
                 .GroupBy(c => c.ScientificName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First())
                 .ToList();
+
+            // Espèces bloquées : absentes des tirages tant qu'une expédition ne les a pas débloquées
+            var unlockedNames = await SpeciesUnlockRules.GetUnlockedScientificNamesAsync(_db, playerId, ct);
+            var uniquePool = catalogueUnique
+                .Where(s => SpeciesUnlockRules.IsDrawableFor(s, unlockedNames))
+                .ToList();
+            int stillLocked = catalogueUnique.Count - uniquePool.Count;
 
             var packs = PackDefinitions
                 .Select(p => new GachaPackInfoDto(
@@ -338,7 +345,8 @@ public class GachaService : IGachaService
                 secondsUntilNext,
                 fullAtUtc,
                 packs,
-                activePack);
+                activePack,
+                stillLocked);
         }
         finally
         {
@@ -405,10 +413,16 @@ public class GachaService : IGachaService
             return Fail("Le catalogue d'espèces est vide : ajoutez des espèces depuis l'explorateur.", player.VirtualCurrency);
         }
 
+        var unlockedNames = await SpeciesUnlockRules.GetUnlockedScientificNamesAsync(_db, player.Id, ct);
         var allUnique = pool
             .GroupBy(s => s.ScientificName, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
+            .Where(s => SpeciesUnlockRules.IsDrawableFor(s, unlockedNames))
             .ToList();
+        if (allUnique.Count == 0)
+        {
+            return Fail("Aucune espèce disponible au tirage : débloquez des espèces en expédition.", player.VirtualCurrency);
+        }
 
         var filteredPool = packCode == "all"
             ? allUnique

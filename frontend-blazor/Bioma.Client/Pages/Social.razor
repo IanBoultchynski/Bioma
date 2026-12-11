@@ -176,13 +176,18 @@ else
             {
                 <div class="social-row @(_composerFriend?.PlayerId == friend.PlayerId ? "active" : "")">
                     <div class="social-row-main">
-                        <img class="social-avatar" src="@friend.AvatarUrl" alt="" />
+                        <a href="/joueur/@friend.PlayerId" title="Voir le profil de @friend.Username">
+                            <img class="social-avatar" src="@friend.AvatarUrl" alt="" />
+                        </a>
                         <div>
-                            <div class="social-name">@friend.Username</div>
+                            <a href="/joueur/@friend.PlayerId" class="social-name social-name-link">@friend.Username</a>
                             <div class="social-meta">Niveau @friend.Level · @friend.TotalCards carte(s)</div>
                         </div>
                     </div>
                     <div class="social-actions">
+                        <a href="/joueur/@friend.PlayerId" class="btn-outline social-btn" title="Voir son profil">
+                            <span>Profil</span>
+                        </a>
                         <a href="/vitrine/@friend.PlayerId" class="btn-outline social-btn" title="Visiter sa Vitrine 3D">
                             <span>Vitrine</span>
                         </a>

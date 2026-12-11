@@ -12,6 +12,7 @@
 @inject IBattleService BattleService
 @inject IBiomaGameService BiodiversityService
 @inject IShowcase3DService ShowcaseService
+@inject IProfileInsightsService InsightsService
 @inject UserSessionState Session
 @inject ProtectedLocalStorage LocalStorage
 @inject NavigationManager Navigation
@@ -193,184 +194,36 @@
         </div>
     </section>
 
-    <!-- 3. CORPS EN 2 COLONNES -->
-    <div class="profil-layout-grid">
-        <!-- COLONNE GAUCHE : Répartition + Deck Actif (US-03) + Historique 1v1 (US-60) -->
-        <div class="profil-stack">
-            <section class="bioma-panel" style="padding: 1.3rem;">
-                <div class="figma-section-header" style="margin-bottom: 0.35rem;">
-                    <h2 class="figma-section-title">Répartition par rareté</h2>
-                    <span style="font-size: 0.74rem; color: var(--figma-text-soft);">@profile.Inventory.Count carte(s)</span>
-                </div>
+    <!-- 3. ONGLETS DU PROFIL -->
+    <nav class="profil-tabs" role="tablist" aria-label="Sections du profil">
+        <button type="button" role="tab" aria-selected="@(_profileTab == "apercu")"
+                class="profil-tab @(_profileTab == "apercu" ? "active" : "")"
+                @onclick='() => _profileTab = "apercu"'>
+            <BiomaIcon Name="user" Size="14" />
+            <span>Vue d'ensemble</span>
+        </button>
+        <button type="button" role="tab" aria-selected="@(_profileTab == "collection")"
+                class="profil-tab @(_profileTab == "collection" ? "active" : "")"
+                @onclick='() => _profileTab = "collection"'>
+            <BiomaIcon Name="globe" Size="14" />
+            <span>Collection &amp; expéditions</span>
+        </button>
+        <button type="button" role="tab" aria-selected="@(_profileTab == "parametres")"
+                class="profil-tab @(_profileTab == "parametres" ? "active" : "")"
+                @onclick='() => _profileTab = "parametres"'>
+            <BiomaIcon Name="settings" Size="14" />
+            <span>Paramètres</span>
+        </button>
+    </nav>
 
-                @if (profile.Inventory.Count > 0)
-                {
-                    <div class="profil-rarity-bar">
-                        @if (rarityCounts.Legendaire > 0)
-                        {
-                            <div class="profil-rarity-seg-legendaire" style="width: @(FormatPercent(rarityCounts.Legendaire, totalOwned))%; min-width: 6px;" title="Légendaire : @rarityCounts.Legendaire"></div>
-                        }
-                        @if (rarityCounts.Hybride > 0)
-                        {
-                            <div class="profil-rarity-seg-hybride" style="width: @(FormatPercent(rarityCounts.Hybride, totalOwned))%; min-width: 6px;" title="Hybride : @rarityCounts.Hybride"></div>
-                        }
-                        @if (rarityCounts.Rare > 0)
-                        {
-                            <div class="profil-rarity-seg-rare" style="width: @(FormatPercent(rarityCounts.Rare, totalOwned))%; min-width: 6px;" title="Rare : @rarityCounts.Rare"></div>
-                        }
-                        @if (rarityCounts.PeuCommune > 0)
-                        {
-                            <div class="profil-rarity-seg-peucommune" style="width: @(FormatPercent(rarityCounts.PeuCommune, totalOwned))%; min-width: 6px;" title="Peu commune : @rarityCounts.PeuCommune"></div>
-                        }
-                        @if (rarityCounts.Commune > 0)
-                        {
-                            <div class="profil-rarity-seg-commune" style="width: @(FormatPercent(rarityCounts.Commune, totalOwned))%; min-width: 6px;" title="Commune : @rarityCounts.Commune"></div>
-                        }
-                    </div>
-
-                    <div class="profil-rarity-legend">
-                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-legendaire" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Légendaire : <strong>@rarityCounts.Legendaire</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-rare" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Rare : <strong>@rarityCounts.Rare</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-peucommune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Peu commune : <strong>@rarityCounts.PeuCommune</strong></span>
-                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-commune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Commune : <strong>@rarityCounts.Commune</strong></span>
-                        @if (rarityCounts.Hybride > 0)
-                        {
-                            <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-hybride" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <p style="font-size: 0.82rem; color: var(--figma-text-soft); margin: 0.4rem 0 0;">
-                        Aucune carte dans votre inventaire pour le moment.
-                    </p>
-                }
-            </section>
-
-            <!-- Mon Deck Actif & Inventaire Rapide (US-03) -->
-            <section class="bioma-panel" style="padding: 1.3rem;">
-                <div class="figma-section-header" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.6rem;">
-                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-                        <button type="button"
-                                class="pill-tab @(_cardsTab == "deck" ? "active" : "")"
-                                @onclick='() => _cardsTab = "deck"'>
-                            Deck actif (@profile.ActiveDeck.Count / 8)
-                        </button>
-                        <button type="button"
-                                class="pill-tab @(_cardsTab == "top" ? "active" : "")"
-                                @onclick='() => _cardsTab = "top"'>
-                            Meilleures cartes (@profile.Inventory.Count)
-                        </button>
-                    </div>
-                    <a href="/collection" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
-                        Gérer les decks
-                    </a>
-                </div>
-
-                @{
-                    var cardsToDisplay = _cardsTab == "deck"
-                        ? profile.ActiveDeck.Take(8).ToList()
-                        : profile.Inventory
-                            .OrderByDescending(c => RarityOrder(c.Rarity))
-                            .ThenByDescending(c => c.CurrentAttack + c.CurrentDefense + c.CurrentSpeed)
-                            .Take(8)
-                            .ToList();
-                }
-
-                @if (cardsToDisplay.Count > 0)
-                {
-                    <div class="profil-deck-grid">
-                        @foreach (var card in cardsToDisplay)
-                        {
-                            string rCss = RarityCssFromString(card.Rarity);
-                            <div class="profil-mini-card">
-                                <div class="profil-mini-card-img-wrap">
-                                    <img src="@card.ImageUrl" alt="@card.CommonName" class="profil-mini-card-img" loading="lazy" />
-                                    <span class="rarity-badge @rCss" style="position: absolute; top: 5px; right: 5px; font-size: 0.56rem; padding: 2px 6px;">
-                                        @card.RarityLabel
-                                    </span>
-                                    <span style="position: absolute; bottom: 5px; left: 5px; font-size: 0.6rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(10, 22, 15, 0.85); color: var(--figma-cream);">
-                                        Niv.@card.Level · @card.Stage
-                                    </span>
-                                </div>
-                                <div class="profil-mini-card-body">
-                                    <div class="profil-mini-card-name" title="@card.CommonName">@card.CommonName</div>
-                                    <div class="profil-mini-card-meta">
-                                        <span>ATK @card.CurrentAttack</span>
-                                        <span>DEF @card.CurrentDefense</span>
-                                        <span>VIT @card.CurrentSpeed</span>
-                                    </div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px dashed var(--figma-border-strong); font-size: 0.82rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <span>Aucune carte dans votre deck actif.</span>
-                        <a href="/collection" class="btn-sand" style="width: auto; padding: 0.42rem 0.9rem; font-size: 0.76rem;">Configurer</a>
-                    </div>
-                }
-            </section>
-
-            <!-- Derniers Combats 1v1 (US-60) -->
-            <section class="bioma-panel" style="padding: 1.3rem;">
-                <div class="figma-section-header" style="margin-bottom: 0.85rem;">
-                    <h2 class="figma-section-title">Derniers combats 1v1</h2>
-                    <a href="/batailles" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
-                        Tout voir
-                    </a>
-                </div>
-
-                @if (_recentMatches.Count > 0)
-                {
-                    <div class="profil-match-list">
-                        @foreach (var match in _recentMatches)
-                        {
-                            string badgeCss = match.Outcome == BattleOutcome.Victoire
-                                ? "win"
-                                : match.Outcome == BattleOutcome.Defaite ? "loss" : "draw";
-                            string outcomeLabel = match.Outcome == BattleOutcome.Victoire
-                                ? "Victoire"
-                                : match.Outcome == BattleOutcome.Defaite ? "Défaite" : "Égalité";
-                            string eloText = match.EloDelta >= 0 ? $"+{match.EloDelta}" : match.EloDelta.ToString();
-
-                            <div class="profil-match-row">
-                                <div style="min-width: 0;">
-                                    <div style="font-weight: 700; color: var(--figma-text);">
-                                        vs @match.OpponentUsername
-                                    </div>
-                                    <div style="font-size: 0.71rem; color: var(--figma-text-soft);">
-                                        @match.ArenaBiomeLabel · @match.PlayedAt.ToLocalTime().ToString("dd/MM HH:mm")
-                                    </div>
-                                </div>
-
-                                <div style="display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0;">
-                                    <span style="font-weight: 700; color: @(match.EloDelta >= 0 ? "#86EFAC" : "#FCA5A5"); font-size: 0.76rem;">
-                                        @eloText Elo
-                                    </span>
-                                    <span class="profil-match-badge @badgeCss">@outcomeLabel</span>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px solid var(--figma-border); font-size: 0.8rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <span>Aucun match enregistré pour le moment.</span>
-                        <a href="/batailles" class="btn-outline ico-inline" style="width: auto; padding: 0.4rem 0.85rem; font-size: 0.75rem;">
-                            <BiomaIcon Name="swords" Size="13" />
-                            <span>Arène 1v1</span>
-                        </a>
-                    </div>
-                }
-            </section>
-        </div>
-
-        <!-- COLONNE DROITE : Photo de profil (US-05) + Paramètres & Notifications (US-66, US-01) -->
-        <div class="profil-stack">
+    @if (_profileTab == "collection")
+    {
+        <ProfileProgressPanel Insights="_insights" IsOwnProfile="true" />
+    }
+    else if (_profileTab == "parametres")
+    {
+        <div class="profil-layout-grid profil-layout-even">
+            <div class="profil-stack">
             <!-- Photo de profil (US-05) : Mes espèces + Importer une image -->
             <section class="bioma-panel" style="padding: 1.3rem;">
                 <div class="figma-section-header" style="margin-bottom: 0.45rem;">
@@ -468,6 +321,9 @@
                 }
             </section>
 
+            </div>
+
+            <div class="profil-stack">
             <!-- Paramètres & Notifications Push (US-66, US-01) -->
             <section class="bioma-panel" style="padding: 1.3rem;">
                 <h2 class="figma-section-title" style="margin-bottom: 0.85rem;">Paramètres du compte</h2>
@@ -736,8 +592,232 @@
                     </div>
                 </div>
             </section>
+            </div>
         </div>
-    </div>
+    }
+    else
+    {
+        <div class="profil-layout-grid">
+            <!-- COLONNE GAUCHE : Répartition + Deck Actif (US-03) -->
+            <div class="profil-stack">
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <div class="figma-section-header" style="margin-bottom: 0.35rem;">
+                    <h2 class="figma-section-title">Répartition par rareté</h2>
+                    <span style="font-size: 0.74rem; color: var(--figma-text-soft);">@profile.Inventory.Count carte(s)</span>
+                </div>
+
+                @if (profile.Inventory.Count > 0)
+                {
+                    <div class="profil-rarity-bar">
+                        @if (rarityCounts.Legendaire > 0)
+                        {
+                            <div class="profil-rarity-seg-legendaire" style="width: @(FormatPercent(rarityCounts.Legendaire, totalOwned))%; min-width: 6px;" title="Légendaire : @rarityCounts.Legendaire"></div>
+                        }
+                        @if (rarityCounts.Hybride > 0)
+                        {
+                            <div class="profil-rarity-seg-hybride" style="width: @(FormatPercent(rarityCounts.Hybride, totalOwned))%; min-width: 6px;" title="Hybride : @rarityCounts.Hybride"></div>
+                        }
+                        @if (rarityCounts.Rare > 0)
+                        {
+                            <div class="profil-rarity-seg-rare" style="width: @(FormatPercent(rarityCounts.Rare, totalOwned))%; min-width: 6px;" title="Rare : @rarityCounts.Rare"></div>
+                        }
+                        @if (rarityCounts.PeuCommune > 0)
+                        {
+                            <div class="profil-rarity-seg-peucommune" style="width: @(FormatPercent(rarityCounts.PeuCommune, totalOwned))%; min-width: 6px;" title="Peu commune : @rarityCounts.PeuCommune"></div>
+                        }
+                        @if (rarityCounts.Commune > 0)
+                        {
+                            <div class="profil-rarity-seg-commune" style="width: @(FormatPercent(rarityCounts.Commune, totalOwned))%; min-width: 6px;" title="Commune : @rarityCounts.Commune"></div>
+                        }
+                    </div>
+
+                    <div class="profil-rarity-legend">
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-legendaire" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Légendaire : <strong>@rarityCounts.Legendaire</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-rare" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Rare : <strong>@rarityCounts.Rare</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-peucommune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Peu commune : <strong>@rarityCounts.PeuCommune</strong></span>
+                        <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-commune" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Commune : <strong>@rarityCounts.Commune</strong></span>
+                        @if (rarityCounts.Hybride > 0)
+                        {
+                            <span class="profil-rarity-legend-item"><span class="profil-rarity-seg-hybride" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span> Hybride : <strong>@rarityCounts.Hybride</strong></span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p style="font-size: 0.82rem; color: var(--figma-text-soft); margin: 0.4rem 0 0;">
+                        Aucune carte dans votre inventaire pour le moment.
+                    </p>
+                }
+            </section>
+
+            <!-- Mon Deck Actif & Inventaire Rapide (US-03) -->
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <div class="figma-section-header" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.6rem;">
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        <button type="button"
+                                class="pill-tab @(_cardsTab == "deck" ? "active" : "")"
+                                @onclick='() => _cardsTab = "deck"'>
+                            Deck actif (@profile.ActiveDeck.Count / 8)
+                        </button>
+                        <button type="button"
+                                class="pill-tab @(_cardsTab == "top" ? "active" : "")"
+                                @onclick='() => _cardsTab = "top"'>
+                            Meilleures cartes (@profile.Inventory.Count)
+                        </button>
+                    </div>
+                    <a href="/collection" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
+                        Gérer les decks
+                    </a>
+                </div>
+
+                @{
+                    var cardsToDisplay = _cardsTab == "deck"
+                        ? profile.ActiveDeck.Take(8).ToList()
+                        : profile.Inventory
+                            .OrderByDescending(c => RarityOrder(c.Rarity))
+                            .ThenByDescending(c => c.CurrentAttack + c.CurrentDefense + c.CurrentSpeed)
+                            .Take(8)
+                            .ToList();
+                }
+
+                @if (cardsToDisplay.Count > 0)
+                {
+                    <div class="profil-deck-grid">
+                        @foreach (var card in cardsToDisplay)
+                        {
+                            string rCss = RarityCssFromString(card.Rarity);
+                            <div class="profil-mini-card">
+                                <div class="profil-mini-card-img-wrap">
+                                    <img src="@card.ImageUrl" alt="@card.CommonName" class="profil-mini-card-img" loading="lazy" />
+                                    <span class="rarity-badge @rCss" style="position: absolute; top: 5px; right: 5px; font-size: 0.56rem; padding: 2px 6px;">
+                                        @card.RarityLabel
+                                    </span>
+                                    <span style="position: absolute; bottom: 5px; left: 5px; font-size: 0.6rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(10, 22, 15, 0.85); color: var(--figma-cream);">
+                                        Niv.@card.Level · @card.Stage
+                                    </span>
+                                </div>
+                                <div class="profil-mini-card-body">
+                                    <div class="profil-mini-card-name" title="@card.CommonName">@card.CommonName</div>
+                                    <div class="profil-mini-card-meta">
+                                        <span>ATK @card.CurrentAttack</span>
+                                        <span>DEF @card.CurrentDefense</span>
+                                        <span>VIT @card.CurrentSpeed</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px dashed var(--figma-border-strong); font-size: 0.82rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span>Aucune carte dans votre deck actif.</span>
+                        <a href="/collection" class="btn-sand" style="width: auto; padding: 0.42rem 0.9rem; font-size: 0.76rem;">Configurer</a>
+                    </div>
+                }
+            </section>
+
+            </div>
+
+            <!-- COLONNE DROITE : Progression (collection & expéditions) + Derniers combats (US-60) -->
+            <div class="profil-stack">
+                <section class="bioma-panel profil-progress-teaser">
+                    <div class="figma-section-header" style="margin-bottom: 0.75rem;">
+                        <h2 class="figma-section-title">Progression</h2>
+                        <button type="button" class="profil-text-link" @onclick='() => _profileTab = "collection"'>Tout voir</button>
+                    </div>
+                    @if (_insights is null)
+                    {
+                        <p class="pp-empty">Chargement…</p>
+                    }
+                    else
+                    {
+                        int teaserCollectionPct = _insights.CatalogueSpecies > 0 ? (int)Math.Round(_insights.OwnedSpecies * 100.0 / _insights.CatalogueSpecies) : 0;
+                        int teaserUnlockPct = _insights.LockedSpecies > 0 ? (int)Math.Round(_insights.UnlockedSpecies * 100.0 / _insights.LockedSpecies) : 0;
+                        <div class="profil-teaser-row">
+                            <div class="profil-teaser-top">
+                                <span>Collection</span>
+                                <strong>@_insights.OwnedSpecies / @_insights.CatalogueSpecies espèces</strong>
+                            </div>
+                            <div class="pp-bar"><span style="width: @(teaserCollectionPct)%;"></span></div>
+                        </div>
+                        <div class="profil-teaser-row">
+                            <div class="profil-teaser-top">
+                                <span>Espèces débloquées en expédition</span>
+                                <strong>@_insights.UnlockedSpecies / @_insights.LockedSpecies</strong>
+                            </div>
+                            <div class="pp-bar pp-bar-gold"><span style="width: @(teaserUnlockPct)%;"></span></div>
+                        </div>
+                        @if (_insights.RecentExpeditions.Count > 0)
+                        {
+                            var lastExp = _insights.RecentExpeditions[0];
+                            <div class="profil-teaser-last">
+                                Dernière expédition : <strong>@lastExp.HotspotName</strong> (@lastExp.StatusLabel)
+                                @if (!string.IsNullOrEmpty(lastExp.UnlockedSpeciesName))
+                                {
+                                    <span> · a débloqué <strong>@lastExp.UnlockedSpeciesName</strong></span>
+                                }
+                            </div>
+                        }
+                    }
+                </section>
+
+            <!-- Derniers Combats 1v1 (US-60) -->
+            <section class="bioma-panel" style="padding: 1.3rem;">
+                <div class="figma-section-header" style="margin-bottom: 0.85rem;">
+                    <h2 class="figma-section-title">Derniers combats 1v1</h2>
+                    <a href="/batailles" style="font-size: 0.76rem; color: var(--figma-gold); text-decoration: none; font-weight: 600;">
+                        Tout voir
+                    </a>
+                </div>
+
+                @if (_recentMatches.Count > 0)
+                {
+                    <div class="profil-match-list">
+                        @foreach (var match in _recentMatches)
+                        {
+                            string badgeCss = match.Outcome == BattleOutcome.Victoire
+                                ? "win"
+                                : match.Outcome == BattleOutcome.Defaite ? "loss" : "draw";
+                            string outcomeLabel = match.Outcome == BattleOutcome.Victoire
+                                ? "Victoire"
+                                : match.Outcome == BattleOutcome.Defaite ? "Défaite" : "Égalité";
+                            string eloText = match.EloDelta >= 0 ? $"+{match.EloDelta}" : match.EloDelta.ToString();
+
+                            <div class="profil-match-row">
+                                <div style="min-width: 0;">
+                                    <div style="font-weight: 700; color: var(--figma-text);">
+                                        vs @match.OpponentUsername
+                                    </div>
+                                    <div style="font-size: 0.71rem; color: var(--figma-text-soft);">
+                                        @match.ArenaBiomeLabel · @match.PlayedAt.ToLocalTime().ToString("dd/MM HH:mm")
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; align-items: center; gap: 0.55rem; flex-shrink: 0;">
+                                    <span style="font-weight: 700; color: @(match.EloDelta >= 0 ? "#86EFAC" : "#FCA5A5"); font-size: 0.76rem;">
+                                        @eloText Elo
+                                    </span>
+                                    <span class="profil-match-badge @badgeCss">@outcomeLabel</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div style="padding: 0.9rem; border-radius: 9px; background: rgba(11, 24, 17, 0.65); border: 1px solid var(--figma-border); font-size: 0.8rem; color: var(--figma-text-soft); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span>Aucun match enregistré pour le moment.</span>
+                        <a href="/batailles" class="btn-outline ico-inline" style="width: auto; padding: 0.4rem 0.85rem; font-size: 0.75rem;">
+                            <BiomaIcon Name="swords" Size="13" />
+                            <span>Arène 1v1</span>
+                        </a>
+                    </div>
+                }
+            </section>
+            </div>
+        </div>
+    }
 }
 else
 {
@@ -758,6 +838,12 @@ else
     private string? _feedbackMessage;
     private bool _feedbackSuccess = true;
     private string _cardsTab = "top";
+    private string _profileTab = "apercu";
+    private ProfileInsightsDto? _insights;
+
+    /// <summary>Onglet ouvert au chargement : /profil?onglet=collection ou /parametres.</summary>
+    [SupplyParameterFromQuery(Name = "onglet")]
+    public string? InitialTab { get; set; }
     private string _avatarTab = "species";
     private string _customAvatarUrl = string.Empty;
     private bool _isSavingAvatar;
@@ -786,6 +872,16 @@ else
     protected override void OnInitialized()
     {
         Session.OnChange += HandleSessionChanged;
+
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].Trim('/');
+        if (InitialTab is "apercu" or "collection" or "parametres")
+        {
+            _profileTab = InitialTab;
+        }
+        else if (path.Equals("parametres", StringComparison.OrdinalIgnoreCase))
+        {
+            _profileTab = "parametres";
+        }
     }
 
     protected override Task OnInitializedAsync()
@@ -824,10 +920,20 @@ else
 
         try
         {
-            var savedCards = await BiodiversityService.GetSavedCardsAsync();
-            _catalogTotalSpecies = savedCards.Count;
+            // Progression de collection, espèces débloquées et historique d'expéditions
+            _insights = await InsightsService.GetInsightsAsync(playerId);
+            _catalogTotalSpecies = _insights.CatalogueSpecies;
         }
-        catch { }
+        catch
+        {
+            _insights = null;
+            try
+            {
+                var savedCards = await BiodiversityService.GetSavedCardsAsync();
+                _catalogTotalSpecies = savedCards.Count;
+            }
+            catch { }
+        }
 
         try
         {
